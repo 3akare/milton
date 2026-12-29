@@ -23,3 +23,7 @@ The desktop studies show the content area of a 1280 × 820 window. Retain each o
 ## Source
 
 The static sheets use Newsreader for headings, DM Sans for labels and Lucide glyphs. Font and icon licenses are included. The optional compose.cjs source generates the HTML with Node, React 19, React DOM 19 and lucide-react 1.96.0. It does not implement any application behavior.
+
+## Combined direction
+
+Milton-Android-hybrid.png shows the combined library and the same page with controls hidden and visible. Milton-Desktop-hybrid.png shows a desktop library. Open hybrid.html to inspect both boards. Chapter text is from Herman Melville’s Moby Dick, chapter 47, via Project Gutenberg #2701. Progress and remaining pages are illustrative. The glass treatment and cover-derived colors are static mockups.

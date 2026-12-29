@@ -46,3 +46,16 @@ for(const wide of [false,true]){
 const plates=variants.map((v,i)=>'<article><label><span>'+v.toUpperCase()+'</span>'+names[i]+'</label>'+plate(v,wide)+'</article>')
 fs.writeFileSync((wide?'desktop':'android')+'.html','<!doctype html><html lang="en">'+head+'<body class="'+(wide?'wide':'compact')+'"><div class="board">'+plates.join('')+'</div></body></html>')
 }
+
+// Books shelf with glass controls. The two reader states share identical text bounds.
+function combined(wide){
+ const resume='<div class="continue">'+cover(0)+'<div><small>Continue reading</small><b>Moby Dick</b><div class="percent">'+prog(38)+' 38%</div></div><div class="read glass">'+ic('BookOpen',20)+(wide?'Resume':'')+'</div></div>'
+ return '<section class="'+(wide?'desktop':'phone')+' b hybrid">'+(wide?side():status())+'<main>'+header('a',wide)+resume+sub('a',wide)+shelf('a',wide)+'</main>'+(wide?'':nav('b'))+'</section>'
+}
+function reader(open){
+ const top='<div class="bar"><div class="glass">'+ic('X',21)+'</div>Moby Dick<div class="glass">'+ic('Bookmark',20)+'</div></div>'
+ const bottom='<div class="actions"><div class="pagebar">'+prog(38)+'38%</div><div class="glass">'+ic('List',22)+ic('Search',22)+'<span>Aa</span>'+ic('Ellipsis',22)+'</div></div>'
+ return '<section class="phone reader '+(open?'open':'quiet')+'">'+status()+top+'<div class="passage"><small>CHAPTER 47</small><h2>The Mat-Maker</h2><p>It was a cloudy, sultry afternoon; the seamen were lazily lounging about the decks, or vacantly gazing over into the lead-coloured waters. Queequeg and I were mildly employed weaving what is called a sword-mat, for an additional lashing to our boat. So still and subdued and yet somehow preluding was all the scene, and such an incantation of reverie lurked in the air, that each silent sailor seemed resolved into his own invisible self.</p><p>I was the attendant or page of Queequeg, while busy at the mat. As I kept passing and repassing the filling or woof of marline between the long yarns of the warp, using my own hand for the shuttle, and as Queequeg, standing sideways, ever and anon slid</p></div>'+(open?bottom:'<div class="pagecount">6 pages left in chapter</div>')+'<div class="gesture"></div></section>'
+}
+const studies=[combined(false),reader(false),reader(true)].map((s,i)=>'<article><label>'+['Library','Reading','Reading controls'][i]+'</label>'+s+'</article>').join('')
+fs.writeFileSync('hybrid.html','<!doctype html><html lang="en">'+head+'<link rel="stylesheet" href="hybrid.css"><body class="wide"><div class="board phones">'+studies+'</div><div class="board large">'+combined(true)+'</div></body></html>')
