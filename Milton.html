@@ -1,0 +1,131 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Milton · Android design study</title>
+<style>
+@font-face{font-family:News;src:url('fonts/bodonimoda.ttf')}@font-face{font-family:Source;src:url('fonts/sourceserif4.ttf')}
+@page{size:780px 1136px;margin:0}
+*{box-sizing:border-box}body{margin:0;color:#151518;background:#eceef0;font:15.6px/1.37 Arial,sans-serif;-webkit-print-color-adjust:exact}
+section{width:780px;height:1136px;padding:53px 58px;position:relative;margin:auto;background:white;break-after:page}section:last-child{break-after:auto}
+header,footer{display:flex;align-items:baseline;justify-content:space-between;border-bottom:1px solid #d6d6d8;padding-bottom:12px}
+header b{font:590 26px News;letter-spacing:-1px}header span,footer,small{font:600 11.5px Arial;text-transform:uppercase;letter-spacing:1.55px;color:#60646d}
+footer{position:absolute;bottom:38px;left:58px;right:58px;border-top:1px solid #d6d6d8;border-bottom:none;padding:16px 0 0}
+h1,h2,h3,p{margin:0}h1{font:580 44px/1.12 News;letter-spacing:-1.9px;margin:32px 0 12px}h2{font:580 25px/1.12 News;letter-spacing:-.7px;margin:23px 0 7px}p{margin-bottom:13px}
+.lead{font:400 19.5px/1.31 Source;letter-spacing:-.3px;color:#43464b;margin-bottom:26px}
+a{color:#294971;text-decoration:underline;text-underline-offset:3px}table{border-collapse:collapse;width:100%;font:14.25px/1.35 Arial;margin-top:12px}td,th{padding:10px 10px 10px 0;vertical-align:top;border-bottom:1px solid #ddd;text-align:left}th{font-size:12px;letter-spacing:1px;text-transform:uppercase;color:#5a5d63}td:first-child{font-weight:bold;width:24%}td:last-child{padding-right:0}
+aside{margin:24px 0 0;background:#f4f5f6;border-radius:17px;padding:18px 21px;font:15px/1.38 Arial}aside small{display:block;margin-bottom:8px}
+.sources{position:absolute;bottom:92px;left:58px;right:58px;font:14px/1.7 Arial;color:#61636b}
+.hero{font:600 122px/1.08 News;letter-spacing:-6px;margin:40px 0 12px}
+.title{font-size:25px;margin:0 0 42px}.sample{font:400 21px/1.52 Source;max-width:540px;margin:28px auto 0}.sample::first-letter{float:left;font:500 58px/.9 News;margin:6px 6px 0 0}
+</style>
+<section><header><b>Design study</b><span>Direction</span></header><footer>Android &nbsp; / &nbsp; Design research<span>01 &nbsp; / &nbsp; 08</span></footer>
+<div class="hero">Milton</div>
+<p class="lead title">An Android library for your own books.</p>
+<div style="background:#eef0f3;display:flex;align-items:center;justify-content:center;gap:46px;height:370px;border-radius:22px"><img src="icons/Bodoni/mask-preview.svg" width="246" style="border-radius:24%"><img src="icons/Bodoni/mask-preview.svg" width="120" style="border-radius:50%"><img src="icons/Bodoni/mask-preview.svg" width="48" style="border-radius:50%"><img src="icons/Bodoni/mask-preview.svg" width="32" style="border-radius:50%"></div>
+<h2>One letter on the home screen.</h2>
+<p>The Android icon is a single capital M in Bodoni Moda, weight 600 at optical size 14, in black on white. Android applies the mask. The full name appears in the launcher label and brand wordmark. Themed icons may use system colors.</p>
+<p>Keep the library white in light mode and near black in dark mode. Let the covers provide the color. Use glass where the reader reaches for controls.</p>
+<div class="sources">Design proposal · Android only · No app implementation or device tests in this study.</div>
+</section>
+<section><header><b>Milton</b><span>Reference study</span></header><footer>Android &nbsp; / &nbsp; Design research<span>02 &nbsp; / &nbsp; 08</span></footer>
+<h1>What makes Books feel calm?</h1>
+<p class="lead">The library answers “what should I read?” The open book answers “where was I?” Each screen has different priorities.</p>
+<h2>What the reference shows</h2>
+<p>Apple’s published iPhone Library example shows a large serif title and two columns of covers. Status and an overflow control sit immediately below each cover. Home has a separate compact Continue row. The open book places close and bookmark at opposite corners, with progress and a menu beneath the text.</p>
+<p>Themes &amp; Settings opens over the page. Readers can see the effect of a change while adjusting it. A bookmark is an explicit destination. The app already remembers the last position.</p>
+<h2>What Milton should borrow</h2>
+<table><tr><th>Reference</th><th>Design choice for Milton</th></tr>
+<tr><td>Apple Books</td><td>Open directly to Library. Use a small Continue row once someone has begun a book. Omit the store, profile and promotional artwork.</td></tr>
+<tr><td>KOReader</td><td>Make margins, line spacing, contrast and PDF fit available. Put advanced options one level deeper so first use stays simple.</td></tr>
+<tr><td>Librera</td><td>File variety is valuable on Android. Give each format useful controls and publish a tested support list before claiming compatibility.</td></tr>
+<tr><td>Android</td><td>Use Android’s document picker, system Back, selectable text, contextual actions and adjustable type. Adopt the visual hierarchy of Books with familiar Android behavior.</td></tr></table>
+<aside><small>Evidence boundary</small>Apple’s illustrations show layout and interaction patterns. All dimensions in the following proposal are Milton design targets unless identified as platform guidance. This is desk research, with no usability study yet.</aside>
+<div class="sources">Apple · <a href="https://support.apple.com/guide/iphone/read-books-iphc1af7c57/ios">Reading and appearance</a> / <a href="https://support.apple.com/guide/iphone/organize-books-iphab219b91/ios">Library</a> / <a href="https://support.apple.com/guide/iphone/annotate-books-iph17bf340c1/ios">Annotation</a> / <a href="https://support.apple.com/guide/iphone/read-pdfs-iphab2193d5/ios">PDFs</a><br>Reader comparisons · <a href="https://raw.githubusercontent.com/koreader/koreader/master/README.md">KOReader</a> / <a href="https://raw.githubusercontent.com/foobnix/LibreraReader/master/README.md">Librera</a></div>
+</section>
+<section><header><b>Milton</b><span>Library geometry</span></header><footer>Android &nbsp; / &nbsp; Design research<span>03 &nbsp; / &nbsp; 08</span></footer>
+<h1>Give the covers room.</h1>
+<p class="lead">On a 390 dp phone, two 166 dp covers fit between 20 dp outer margins with an 18 dp gap. Align the title, shelves and controls to the same edges.</p>
+<div style="display:flex;align-items:center;gap:28px;margin:22px 0">
+<div style="width:390px;flex:none;background:#f4f5f7;padding:16px 0;border-radius:18px;text-align:center;font:14px Arial">
+<div style="font:600 31px News;text-align:left;padding:0 20px 12px">Library</div>
+<div style="display:flex;align-items:center;font-size:11px"><span style="width:20px">20</span><b style="width:166px;background:#dadddf;padding:24px 0">166 dp</b><span style="width:18px">18</span><b style="width:166px;background:#dadddf;padding:24px 0">166 dp</b><span style="width:20px">20</span></div></div>
+<div style="font-size:15px"><small>Width study</small><p style="margin:6px 0 0">At 360 dp, use 16 dp margins and a 16 dp gutter. Each cover then has 156 dp of width.</p></div></div>
+<table><tr><th>Element</th><th>Proposed dimensions and behavior</th></tr>
+<tr><td>Header</td><td>12 dp after the system top inset. Align the serif title with the first cover. Keep import and display options at the trailing edge in 48 dp touch areas. Leave 20 dp before the shelf.</td></tr>
+<tr><td>Cover</td><td>Reserve a 2:3 slot, bottom align artwork and preserve the original aspect ratio. Fit wide PDFs without cropping. Try a 3 dp corner and subtle contact shadow. No card behind a book.</td></tr>
+<tr><td>Caption</td><td>4 dp visual gap, then one status line and an overflow button in a 48 dp row. Leave 12 dp to the next shelf. Show title and author in list mode. Always include them in accessibility descriptions.</td></tr>
+<tr><td>Spacing</td><td>Use 4, 8, 12, 16, 20, 24 and 32 dp for related groups. Compute column widths from available space. Reserve the bottom control height, gesture inset and 12 dp under the final row.</td></tr>
+<tr><td>Wider layouts</td><td>Below 600 dp start with two columns. At 600–839 dp test three. From 840 dp test four or more with a navigation rail. Recalculate after the rail, hinge and insets. Switch to rows if type needs room.</td></tr></table>
+<div class="sources">Android · <a href="https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes">Window classes</a> / <a href="https://developer.android.com/develop/ui/compose/layouts/adaptive/build-adaptive-navigation">Adaptive navigation</a> / <a href="https://developer.android.com/develop/ui/compose/system/insets">Insets</a> / <a href="https://developer.android.com/guide/topics/ui/accessibility/apps">Touch targets</a></div>
+</section>
+<section><header><b>Milton</b><span>Type and reading</span></header><footer>Android &nbsp; / &nbsp; Design research<span>04 &nbsp; / &nbsp; 08</span></footer>
+<h1>Three jobs for type.</h1>
+<p class="lead">Bodoni Moda gives the library a voice. Android’s system sans explains the controls. Source Serif 4 carries the book.</p>
+<table><tr><th>Role</th><th>Size / line in sp</th><th>Proposed treatment at default scale</th></tr>
+<tr><td style="font:600 24px News">Library</td><td>34 / 41</td><td>Bodoni Moda 600. Collapse to 22 / 28 on scroll.</td></tr>
+<tr><td style="font:570 20px News">Continue</td><td>23 / 29</td><td>Bodoni Moda 560. One heading per shelf.</td></tr>
+<tr><td>Book title</td><td>17 / 23</td><td>System medium. Two lines in list mode.</td></tr>
+<tr><td>Author</td><td>15 / 21</td><td>System regular. Keep full names accessible.</td></tr>
+<tr><td>Progress</td><td>13 / 18</td><td>System medium. Tabular numbers when available.</td></tr>
+<tr><td>Book text</td><td>20 / 31</td><td>Source Serif 4 regular, or the publisher’s face. Offer a system sans and user controls.</td></tr></table>
+<p class="sample">When the train turned east, the light came over the roofs all at once. She marked the sentence with a finger and looked out across the waking city.</p>
+<h2>Keep the same sentence in view.</h2>
+<p>Start at 24 dp side margins on phones. Offer 16, 24 and 32 dp presets. On tablets, aim for 55–70 Latin characters per line and allow a narrower measure. Use start alignment by default. Let readers change line height, paragraph space, font and theme independently.</p>
+<p>Respect Android’s nonlinear font scaling up to 200%. Use sp for UI text and line height. For HTML, map the selected size to a relative base and avoid double scaling. Test Arabic shaping, CJK line breaks, italics, footnotes and long titles.</p>
+<div class="sources">Guidance · <a href="https://developer.android.com/about/versions/14/features">Android font scaling</a> / <a href="https://developer.android.com/develop/ui/compose/designsystems/material3">Material 3</a> / <a href="https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation.html">WCAG visual presentation</a> / <a href="https://www.w3.org/TR/epub-rs-33/">EPUB reading systems</a></div>
+</section>
+<section><header><b>Milton</b><span>Glass and symbols</span></header><footer>Android &nbsp; / &nbsp; Design research<span>05 &nbsp; / &nbsp; 08</span></footer>
+<h1>Glass belongs at the edges.</h1>
+<p class="lead">A cover may pass behind the navigation bar. A sentence should never have to compete with it.</p>
+<h2>One floating layer</h2>
+<p>Use a bottom capsule for Library, Collections and Search. The selected item has a filled glyph, a text label and a subtle solid field. Start at 64 dp high with 8 dp internal padding, 16 dp side margins and 12 dp above the navigation inset. Expand for large text. When a sheet opens, remove the floating bar behind it.</p>
+<p>Try a 20 dp backdrop blur with a 78% white surface or an 84% near-black surface. Treat these as starting values. Add a faint inner edge, keeping the label layer sharp. Test against white pages, black covers and busy images. Raise opacity until ordinary text reaches 4.5:1 contrast and essential symbols reach 3:1.</p>
+<h2>Recognizable actions</h2>
+<table><tr><th>Action</th><th>Material Symbols</th><th>Behavior</th></tr>
+<tr><td>Library / groups</td><td>local_library / folder</td><td>Show the current destination in fill.</td></tr>
+<tr><td>Find / import</td><td>search / add</td><td>Import opens Android’s picker.</td></tr>
+<tr><td>Read / save</td><td>menu_book / bookmark</td><td>Fill a saved bookmark. Announce state.</td></tr>
+<tr><td>Adjust / more</td><td>text_fields / more_horiz</td><td>Name the specific book in TalkBack.</td></tr></table>
+<p style="margin-top:16px">Start with Rounded, 24 dp, optical size 24, weight 400, inside 48 dp targets. Mirror directional arrows for RTL. Avoid decorative symbols and baked-in text.</p>
+<aside><small>Platform constraint</small>Compose’s blur modifier softens its own content on Android 12+. A backdrop needs a separate source. Evaluate Haze on a small region. Keep an opaque surface ready for old devices, motion sensitivity, unsupported effects or missed frames.</aside>
+<div class="sources"><a href="https://developer.apple.com/videos/play/wwdc2025/219/">Meet Liquid Glass</a> / <a href="https://developer.apple.com/videos/play/wwdc2025/356/">Design system</a> / <a href="https://developer.android.com/develop/ui/compose/graphics/images/customize">Compose blur</a> / <a href="https://source.android.com/docs/core/display/window-blurs">Window blur</a> / <a href="https://raw.githubusercontent.com/chrisbanes/haze/main/README.md">Haze</a> / <a href="https://developers.google.com/fonts/docs/material_symbols">Material Symbols</a></div>
+</section>
+<section><header><b>Milton</b><span>Reading behavior</span></header><footer>Android &nbsp; / &nbsp; Design research<span>06 &nbsp; / &nbsp; 08</span></footer>
+<h1>Open a book in one tap.</h1>
+<p class="lead">Return to the same passage, even after a font change, a rotation or a restart. A reader should never need a bookmark just to stop for lunch.</p>
+<h2>From a file to a page</h2>
+<p>On first launch, show a single “Add books” action. Offer Android’s document picker and accept shared files. Explain whether Milton copies the document or retains a link. Prefer a private local copy for offline access, with a storage check, cancellation and duplicate detection. Never delete the original through a library action.</p>
+<h2>While reading</h2>
+<p>Tap the center to show controls. Put close and bookmark at the top. Place contents, page navigation and appearance at the bottom. Keep the text anchored when controls appear. Hide controls on a second tap. A long press selects text without turning the page. Provide buttons alongside gestures.</p>
+<table><tr><th>Format</th><th>What the reader needs</th></tr>
+<tr><td>Reflowable EPUB</td><td>Page or scroll mode, table of contents, links, footnotes, selection, search and highlights. Keep publisher styles where appropriate. Save a resource locator, progression and a short text anchor for restoration.</td></tr>
+<tr><td>PDF</td><td>Fit width or page, pinch zoom, double tap, thumbnails and text search when available. Restore page and normalized position. Never show a fake font control. Explain when a scan lacks searchable text.</td></tr>
+<tr><td>Fixed EPUB / CBZ</td><td>Respect page geometry and reading direction. Offer zoom and a single-page view. Test landscape spreads and natural order for 2.jpg and 10.jpg.</td></tr>
+<tr><td>TXT / Markdown</td><td>Detect encoding issues. Let people switch to plain text. Disable remote resource loading and active embedded content by default.</td></tr></table>
+<div class="sources">References · <a href="https://developer.android.com/training/data-storage/shared/documents-files">Android file access</a> / <a href="https://developer.android.com/develop/ui/compose/system/predictive-back">Predictive Back</a> / <a href="https://readium.org/architecture/models/locators/">Readium locators</a> / <a href="https://developer.android.com/media/grow/pdf-viewer">Android PDF viewer</a></div>
+</section>
+<section><header><b>Milton</b><span>Feasibility</span></header><footer>Android &nbsp; / &nbsp; Design research<span>07 &nbsp; / &nbsp; 08</span></footer>
+<h1>Decisions before a build.</h1>
+<p class="lead">Use native Android controls for the library and a dedicated renderer for each family of books. Keep one shared library, search experience and history.</p>
+<h2>Recommended starting point</h2>
+<p>Kotlin and Jetpack Compose fit the inset, navigation, typography and accessibility requirements. Use Material 3 for behavior, then tune the appearance. Blood remains an option for isolated processing if it adds a measurable benefit. A second language and an NDK bridge add packaging and testing costs.</p>
+<table><tr><th>Question</th><th>Evidence and decision</th></tr>
+<tr><td>Which EPUB engine?</td><td>Evaluate Readium Kotlin first. Its toolkit lists EPUB 2 and 3, search and decorations. Test complex CSS, embedded fonts, navigation, TalkBack and restore after reflow. Plain-text extraction discards too much.</td></tr>
+<tr><td>Which PDF engine?</td><td>Compare Jetpack PDF with Readium’s adapter approach. Check library stability, SDK extension requirements, licenses, device coverage, text selection and scans. Make a fallback decision before setting the minimum Android version.</td></tr>
+<tr><td>What ships first?</td><td>Prioritize DRM-free EPUB and PDF. Add TXT after the core experience works. Readium Kotlin marks CBZ support as in progress. Verify it separately before promising comics. Defer DRM, OCR, cloud sync and proprietary formats.</td></tr>
+<tr><td>Where can it fail?</td><td>Bound decompression size and decoded image memory. Reject unsafe paths and malformed archives. Handle encrypted files, missing providers, duplicate books and storage pressure without corrupting the shelf.</td></tr></table>
+<aside><small>Design skill installed</small>Use <b>mobile-android-design</b> for Compose patterns, accessible targets and adaptive navigation. Check examples against current Android documentation. Apple Books supplies the visual reference only.</aside>
+<div class="sources"><a href="https://raw.githubusercontent.com/readium/kotlin-toolkit/develop/README.md">Readium Kotlin</a> / <a href="https://raw.githubusercontent.com/readium/kotlin-toolkit/develop/docs/guides/pdf.md">PDF adapters</a> / <a href="https://developer.android.com/jetpack/androidx/releases/pdf">Jetpack PDF releases</a> / <a href="https://github.com/wshobson/agents/tree/6bd882757248cbe78282d8625b61fec169bf3045/plugins/ui-design/skills/mobile-android-design">Design skill source</a></div>
+</section>
+<section><header><b>Milton</b><span>Validation plan</span></header><footer>Android &nbsp; / &nbsp; Design research<span>08 &nbsp; / &nbsp; 08</span></footer>
+<h1>What to test on the phone.</h1>
+<p class="lead">The following checks are proposed for the first prototype. The icon geometry has been checked digitally. Device and reader behavior remain untested.</p>
+<table><tr><th>Test</th><th>Passing result</th></tr>
+<tr><td>Launcher</td><td>Identify Milton at 48 and 32 dp under round, rounded-square and themed masks. Check the hairlines, the central vertex and the serifs of the M on a low-density screen.</td></tr>
+<tr><td>One-handed use</td><td>Import a file without account setup. Resume with one tap from Library. Back dismisses a dialog before leaving the book. The same shelf and scroll position return.</td></tr>
+<tr><td>Type and input</td><td>Test at 100%, 130% and 200% font size. Every action has a name, role and state in TalkBack. Touch areas are at least 48 × 48 dp. Switch Access and a keyboard can reach every command.</td></tr>
+<tr><td>Glass</td><td>Scroll mixed covers under the bar in light and dark modes. Compare screenshots with opaque controls. Verify contrast, reduced animation and a sharp fallback. Profile frame times on a midrange phone.</td></tr>
+<tr><td>Continuity</td><td>Bookmark a paragraph, increase text size, rotate, kill and reopen. Return to that paragraph. Repeat on a zoomed PDF. Undo a jump to a footnote or search result.</td></tr>
+<tr><td>Windows</td><td>Test 320, 360, 390, 600 and 840 dp widths, split screen, a hinge, landscape, a cutout and both Android navigation modes. No essential control sits under an inset.</td></tr>
+<tr><td>Library stress</td><td>Try 1,000 covers, a long multilingual title, a 500-page scan, a malformed EPUB and an unavailable cloud file. Verify recovery offline and inspect memory during rapid scrolling.</td></tr></table>
+<h2>First review</h2>
+<p>Compare the library, an open novel and a zoomed PDF on the same Android phone. Verify spacing and reading comfort before expanding the feature list.</p>
+<div class="sources"><a href="https://developer.android.com/docs/quality-guidelines/adaptive-app-quality">Adaptive app quality</a> / <a href="https://developer.android.com/guide/topics/ui/accessibility/apps">Accessibility</a> / <a href="https://developer.android.com/develop/ui/views/launch/icon_design_adaptive">Adaptive icons</a> / <a href="https://developer.android.com/distribute/google-play/resources/icon-design-specifications">Google Play artwork</a></div>
+</section></html>
