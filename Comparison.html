@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Milton · Icon spacing</title>
+<style>
+@font-face{font-family:News;src:url(fonts/newsreader.ttf)}
+*{box-sizing:border-box}body{width:990px;background:#eff0f2;margin:0;padding:42px 54px;color:#171719;font:16px Arial}header,footer{display:flex;justify-content:space-between;align-items:baseline}header{padding-bottom:16px;border-bottom:1px solid #cdced1}h1{font:580 52px/1 News;margin:0;letter-spacing:-2px}
+small{font:600 12px Arial;letter-spacing:1.7px;text-transform:uppercase;color:#56595f}
+main{display:flex;justify-content:space-between;padding:36px 0 30px}
+article{text-align:center;width:256px}
+img{width:215px;display:block;margin:auto;border-radius:24%;box-shadow:0 1px 2px #1111,0 4px 13px #21213508}
+h2{font:560 24px/1.3 News;margin:24px 0 3px;letter-spacing:-.5px}
+p{margin:0;color:#505358;font-size:15px}
+aside{display:flex;gap:21px;align-items:center;justify-content:center;margin-top:23px}aside img{margin:0;width:48px;border-radius:50%}aside img+img{width:32px}aside img+img+img{width:24px}
+footer{border-top:1px solid #cdced1;padding-top:20px;color:#55575c;font-size:14px}
+</style>
+<header><h1>Milton</h1><small>Android &nbsp; / &nbsp; Optical alignment</small></header>
+<main></main>
+<footer><span>Round masks at 48, 32 and 24 logical pixels</span><span>Recommended &nbsp; · &nbsp; Newsreader, optically centered</span></footer>
+<script>
+for (let [url,name,caption] of [['comparison/bodoni','Bodoni Moda','Original'],['comparison/geometric','Newsreader','Geometric center'],['icons/Newsreader/mask-preview','Newsreader','Optical center']]){
+ const img='<img alt="" src="'+url+'.svg">'
+ document.querySelector('main').innerHTML+='<article>'+img+'<h2>'+name+'</h2><p>'+caption+'</p><aside>'+img.repeat(3)+'</aside></article>'
+}
+</script></html>

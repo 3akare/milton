@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><title>Milton · Android design study</title>
 <style>
-@font-face{font-family:News;src:url('fonts/bodonimoda.ttf')}@font-face{font-family:Source;src:url('fonts/sourceserif4.ttf')}
+@font-face{font-family:News;src:url('fonts/newsreader.ttf')}@font-face{font-family:Source;src:url('fonts/sourceserif4.ttf')}
 @page{size:780px 1136px;margin:0}
 *{box-sizing:border-box}body{margin:0;color:#151518;background:#eceef0;font:15.6px/1.37 Arial,sans-serif;-webkit-print-color-adjust:exact}
 section{width:780px;height:1136px;padding:53px 58px;position:relative;margin:auto;background:white;break-after:page}section:last-child{break-after:auto}
@@ -18,11 +18,12 @@ aside{margin:24px 0 0;background:#f4f5f6;border-radius:17px;padding:18px 21px;fo
 <section><header><b>Design study</b><span>Direction</span></header><footer>Android &nbsp; / &nbsp; Design research<span>01 &nbsp; / &nbsp; 08</span></footer>
 <div class="hero">Milton</div>
 <p class="lead title">An Android library for your own books.</p>
-<div style="background:#eef0f3;display:flex;align-items:center;justify-content:center;gap:46px;height:370px;border-radius:22px"><img src="icons/Bodoni/mask-preview.svg" width="246" style="border-radius:24%"><img src="icons/Bodoni/mask-preview.svg" width="120" style="border-radius:50%"><img src="icons/Bodoni/mask-preview.svg" width="48" style="border-radius:50%"><img src="icons/Bodoni/mask-preview.svg" width="32" style="border-radius:50%"></div>
+<div style="background:#eef0f3;display:flex;align-items:center;justify-content:center;gap:46px;height:370px;border-radius:22px"><img src="icons/Newsreader/mask-preview.svg" width="246" style="border-radius:24%"><img src="icons/Newsreader/mask-preview.svg" width="120" style="border-radius:50%"><img src="icons/Newsreader/mask-preview.svg" width="48" style="border-radius:50%"><img src="icons/Newsreader/mask-preview.svg" width="32" style="border-radius:50%"></div>
 <h2>One letter on the home screen.</h2>
-<p>The Android icon is a single capital M in Bodoni Moda, weight 600 at optical size 14, in black on white. Android applies the mask. The full name appears in the launcher label and brand wordmark. Themed icons may use system colors.</p>
+<p>The Android icon is a single capital M in Newsreader, weight 580 at optical size 32, in black on white. Android applies the mask. The full name appears in the launcher label and brand wordmark. Themed icons may use system colors.</p>
 <p>Keep the library white in light mode and near black in dark mode. Let the covers provide the color. Use glass where the reader reaches for controls.</p>
-<div class="sources">Design proposal · Android only · No app implementation or device tests in this study.</div>
+<p>The M’s thick right stem pulls its visual weight right. The artwork sits 0.85 dp left and 0.35 dp above geometric center on a 108 dp adaptive layer. These are design judgments based on the outline and small previews.</p>
+<div class="sources"><a href="https://developer.apple.com/design/human-interface-guidelines/icons">Optical alignment</a> &nbsp; / &nbsp; Android design proposal · No device or eye-tracking tests.</div>
 </section>
 <section><header><b>Milton</b><span>Reference study</span></header><footer>Android &nbsp; / &nbsp; Design research<span>02 &nbsp; / &nbsp; 08</span></footer>
 <h1>What makes Books feel calm?</h1>
@@ -57,10 +58,10 @@ aside{margin:24px 0 0;background:#f4f5f6;border-radius:17px;padding:18px 21px;fo
 </section>
 <section><header><b>Milton</b><span>Type and reading</span></header><footer>Android &nbsp; / &nbsp; Design research<span>04 &nbsp; / &nbsp; 08</span></footer>
 <h1>Three jobs for type.</h1>
-<p class="lead">Bodoni Moda gives the library a voice. Android’s system sans explains the controls. Source Serif 4 carries the book.</p>
+<p class="lead">Newsreader gives the library a voice. Android’s system sans explains the controls. Source Serif 4 carries the book.</p>
 <table><tr><th>Role</th><th>Size / line in sp</th><th>Proposed treatment at default scale</th></tr>
-<tr><td style="font:600 24px News">Library</td><td>34 / 41</td><td>Bodoni Moda 600. Collapse to 22 / 28 on scroll.</td></tr>
-<tr><td style="font:570 20px News">Continue</td><td>23 / 29</td><td>Bodoni Moda 560. One heading per shelf.</td></tr>
+<tr><td style="font:600 24px News">Library</td><td>34 / 41</td><td>Newsreader 600. Collapse to 22 / 28 on scroll.</td></tr>
+<tr><td style="font:570 20px News">Continue</td><td>23 / 29</td><td>Newsreader 560. One heading per shelf.</td></tr>
 <tr><td>Book title</td><td>17 / 23</td><td>System medium. Two lines in list mode.</td></tr>
 <tr><td>Author</td><td>15 / 21</td><td>System regular. Keep full names accessible.</td></tr>
 <tr><td>Progress</td><td>13 / 18</td><td>System medium. Tabular numbers when available.</td></tr>
