@@ -6,15 +6,9 @@ Android design research and identity assets. Open Milton.pdf or the editable Mil
 
 Use only the black Newsreader capital M on white as the launcher icon. The full wordmark in icons/wordmark.svg is reserved for branding. Both use weight 580 and optical size 32. The fonts in fonts/ are from Google Fonts with the included SIL licenses.
 
-## Optical alignment
+## Icon alignment
 
-Open Milton-comparison.png for the old Bodoni M, geometrically centered Newsreader M and recommended optical placement. The rounded masks are previews only. The exported files are unmasked.
-
-Geometric centering places the midpoint of the visible glyph bounds at (54, 54) on the 108 dp adaptive canvas. At 50 dp wide, the Newsreader M’s ink centroid then falls near (55.10, 54.00). This is a measurement of the silhouette with antialiasing, not a measurement of human gaze. The right stem draws more attention. A full correction would give the thin side less whitespace than necessary.
-
-The recommended outline center is (53.15, 53.65). The 0.85 dp shift left balances the thick stem and the 0.35 dp lift gives the feet a little breathing room. These decisions were reviewed visually at 48, 32 and 24 logical pixels. Apply the offset once in artwork, never again in layout. The Play image uses the same proportional correction at its own scale. The separate full wordmark has a small rightward and upward correction because more ink sits to the left and below its geometric center.
-
-Reference [optical alignment for icons](https://developer.apple.com/design/human-interface-guidelines/icons) and [Android adaptive icon geometry](https://developer.android.com/develop/ui/views/launch/icon_design_adaptive).
+Use the middle Newsreader M in Milton-comparison.png. Its visible bounds are centered at (54, 54) on the 108 dp canvas. Apply no horizontal or vertical offset. The right-hand version is retained only as a comparison. The launcher preview matches comparison/geometric.svg byte for byte.
 
 ## Android assets
 

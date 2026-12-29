@@ -11,11 +11,11 @@ p{margin:0;color:#505358;font-size:15px}
 aside{display:flex;gap:21px;align-items:center;justify-content:center;margin-top:23px}aside img{margin:0;width:48px;border-radius:50%}aside img+img{width:32px}aside img+img+img{width:24px}
 footer{border-top:1px solid #cdced1;padding-top:20px;color:#55575c;font-size:14px}
 </style>
-<header><h1>Milton</h1><small>Android &nbsp; / &nbsp; Optical alignment</small></header>
+<header><h1>Milton</h1><small>Android &nbsp; / &nbsp; Icon alignment</small></header>
 <main></main>
-<footer><span>Round masks at 48, 32 and 24 logical pixels</span><span>Recommended &nbsp; · &nbsp; Newsreader, optically centered</span></footer>
+<footer><span>Round masks at 48, 32 and 24 logical pixels</span><span>Selected &nbsp; · &nbsp; Newsreader, geometrically centered</span></footer>
 <script>
-for (let [url,name,caption] of [['comparison/bodoni','Bodoni Moda','Original'],['comparison/geometric','Newsreader','Geometric center'],['icons/Newsreader/mask-preview','Newsreader','Optical center']]){
+for (let [url,name,caption] of [['comparison/bodoni','Bodoni Moda','Original'],['comparison/geometric','Newsreader','Geometric center'],['comparison/offset','Newsreader','Offset study']]){
  const img='<img alt="" src="'+url+'.svg">'
  document.querySelector('main').innerHTML+='<article>'+img+'<h2>'+name+'</h2><p>'+caption+'</p><aside>'+img.repeat(3)+'</aside></article>'
 }
