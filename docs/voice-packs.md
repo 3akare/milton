@@ -6,6 +6,17 @@ Milton has one voice, a calm male speaker from **Supertonic 2** (speaker 6, int8
 
 Nobody has heard it on a phone yet. The numbers below come from servers. They show which voice is lighter. They do not show that a given phone keeps up.
 
+
+**In 0.9 the same voice is rearranged** by [voice_fast.py](../motion/voice_fast.py) when the app is built. The upstream int8 files do much of their work in plain numbers. The rearranged ones do it in whole numbers, which phone chips handle faster, and are 19 MB smaller. Seconds of work for each second of speech, on an ARM Neoverse N2 server, not a phone:
+
+| Threads, 5 steps | As published | Rearranged |
+| --- | --- | --- |
+| 1 | 0.186 | 0.099 |
+| 2 | 0.100 | 0.056 |
+| 4 | 0.060 | 0.037 |
+
+With the instructions of an older phone chip, one thread went from 0.177 to 0.105. Transcribed by Whisper, the errors stayed within its noise: 8 of 522 words as published, 5 rearranged. The last layer of the vocoder stays in plain numbers. In whole numbers it turned speech into noise.
+
 ## Speed
 
 Seconds of work per second of speech on an ARM server (Neoverse-N2, sherpa-onnx 1.13.2). Lower is better, and above 1 cannot keep up. The second row of each pair hides the i8mm, dot-product and SVE instructions, which many slower phones lack.

@@ -18,23 +18,25 @@ Android matches intent action, categories, URI and reported MIME type. It does n
 
 ## Format coverage
 
-The second column describes the 0.8 code. The third is what still needs testing. A manifest entry only establishes eligibility. It does not prove a file can be read.
+The second column describes the 0.9 code. The third is what still needs testing. A manifest entry only establishes eligibility. It does not prove a file can be read.
 
 | Format | In the code | Still to test |
 | --- | --- | --- |
 | **Markdown** — .md, .markdown | text/markdown and text/x-markdown, plus named files arriving as text/plain. Headings, lists, tasks, emphasis, code, quotes and tables as rows. Heading links work and web links ask first. Remote images and HTML stay inert. 1 MiB. | Files from several providers, with and without a MIME type. |
-| **TXT** — .txt | UTF-8, UTF-16 with BOM and a Windows-1252 fallback. Line breaks and indentation are kept unless the file is hard-wrapped prose. 1 MiB. | Long lines and files near the limit. |
-| **PDF** — .pdf | application/pdf, Android rendering, pinch zoom, search, selection, highlights, outline, thumbnails and PDFBox text for listening. 128 MiB. No OCR. | Born-digital, rotated, two-column, scanned, annotated, very tall, encrypted and extraction-restricted files. |
+| **TXT** — .txt | UTF-8, UTF-16 with or without a mark, and a guess between Windows-1252, Windows-1251 and KOI8-R, announced on opening. Line breaks and indentation are kept unless the file is hard-wrapped prose. 1 MiB. | Long lines and files near the limit. Asian encodings are not guessed. |
+| **PDF** — .pdf | application/pdf, Android rendering, pinch zoom, search, selection, highlights, outline, thumbnails and PDFBox text for listening. A page that is only a picture is read on the phone, in the Latin alphabet. 128 MiB. | Real scans, rotated, annotated, very tall and extraction-restricted files. Sideways and handwritten pages are not read. |
 | **EPUB** — .epub | application/epub+zip, spine-ordered reflowable text, selected styles, headings and raster images. Also HTML entities, the publisher’s contents, links, in-place footnotes, right-to-left page turns and repair of chapters that are not valid XML. 32 MiB. | Nested contents are shown flat. Check links, footnotes, emphasis, captions, right-to-left text, illustrations and fixed layouts. Preserve supported content and report unsupported features. No DRM support. |
 | **Word** — .docx | Headings, bold, italic, lists, tables as rows, links, footnotes, endnotes and pictures. Tracked deletions and comments are left out. 32 MiB. | Test real documents with text boxes, equations, nested tables and unusual styles. The older .doc is unsupported. |
 | **Web page** — .html, .htm, .xhtml | A saved page as text, using its article when it marks one. Nothing is fetched and scripts never run. Pictures show their description only. 12 MiB. | Test pages from several browsers and old encodings. .mhtml is unsupported. |
-| **FB2** — .fb2 | application/x-fictionbook+xml, UTF-8 XML, basic sections and metadata. 11 MiB. | Include non-Latin titles, verse, nested sections, embedded cover, notes and invalid XML. Investigate .fb2.zip separately. |
+| **FB2** — .fb2 | application/x-fictionbook+xml, zipped (.fb2.zip, .fbz) or plain, in the encoding the file names. Notes open in place, and pictures show. 11 MiB. | Real books with verse, nested sections and tables. |
+| **RTF** — .rtf | application/rtf and text/rtf. Headings, bold, italic, lists, tables as rows, links, footnotes, PNG and JPEG pictures, and the code pages RTF names. 24 MiB. | Real files from WordPad, TextEdit and Word. |
+| **OpenDocument** — .odt | application/vnd.oasis.opendocument.text. The same as Word files. Tracked deletions, comments and printed contents lists stay silent. A password is refused with a reason. 32 MiB. | Real files from LibreOffice and Google Docs. |
 | **CBZ** — .cbz | application/vnd.comicbook+zip or application/x-cbz, JPEG/PNG/WebP images, numeric ordering. 128 MiB. | Test folders, pages 1/2/10, mixed image sizes, orientation, zoom, RTL progression, unreadable entries and memory pressure. |
 | **CBR** — .cbr | application/vnd.comicbook-rar or application/x-cbr. RAR4 and RAR5, including solid archives, which are unpacked once into the cache. Passwords are refused with a reason. 128 MiB. | Real RAR4, RAR5 and solid archives, and the messages for locked and split ones. Junrar licensing is part of REL-3. |
 
 Current secondary limits include 5,000 fixed pages or legacy sections, bounded archive expansion and image sizes. See [the parser and renderer map](architecture.md#find-the-implementation). Keep the limits visible in errors. Do not imply a book that fits the file-size limit is guaranteed to parse.
 
-**Next formats.** Proposed for 0.9: FB2 notes, .fb2.zip, RTF and ODT. Still candidates: DRM-free MOBI/AZW3, DjVu, image folders, Markdown aliases such as .mdown, and table formats such as CSV with a useful table view. Each needs a real parser, file samples, size limits, a reading and location model, and Android routing tests before registration. Keep protected formats, arbitrary ZIP/RAR, executables and generic binaries outside advertised support. Do not advertise “all formats.”
+**Next formats.** Candidates: DRM-free MOBI/AZW3, DjVu, image folders, Markdown aliases such as .mdown, and table formats such as CSV with a useful table view. Each needs a real parser, file samples, size limits, a reading and location model, and Android routing tests before registration. Keep protected formats, arbitrary ZIP/RAR, executables and generic binaries outside advertised support. Do not advertise “all formats.”
 
 ## How files are recognized and read
 
@@ -44,7 +46,7 @@ Milton keeps a private copy and never changes or deletes the source. Identical b
 
 Markdown is parsed with CommonMark and the GitHub table, task and strikethrough extensions, then laid out as a book. Raw HTML stays inert, nothing is fetched and web links ask first. Saved places count rendered text, so a parser change needs a map from the old offsets.
 
-Still planned: a **Rendered / Source** toggle that keeps source read-only, a notice when the encoding was guessed, and local images read only from places the reader has authorized.
+**Show Markdown source**, in Aa, shows the file as written, for reading and copying only. A relative picture shows when the file came from a linked folder, because only then may Milton read what lies beside it. It is copied to `files/pictures/<id>/` and is not part of a backup.
 
 ## Routing checks still to run
 

@@ -36,7 +36,7 @@ def main():
         check(cert == signer(args.previous), "Signing certificate changed")
     run("zipalign", "-c", "-P", "16", "4", args.apk)
     info = run("aapt", "dump", "badging", args.apk)
-    for item in ("name='app.readmilton.study'", "versionCode='8'", "versionName='0.8'",
+    for item in ("name='app.readmilton.study'", "versionCode='9'", "versionName='0.9'",
                  "sdkVersion:'28'", "targetSdkVersion:'35'"):
         check(item in info, f"Incorrect package metadata for {item}")
     for item in ("application-debuggable", "android.permission.INTERNET",
@@ -51,7 +51,7 @@ def main():
         check(apk.testzip() is None, "APK CRC failure")
         files = set(apk.namelist())
         for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"):
-            for lib in ("libonnxruntime.so", "libsherpa-onnx-jni.so"):
+            for lib in ("libonnxruntime.so", "libonnxruntime4j_jni.so", "libsherpa-onnx-jni.so"):
                 check(f"lib/{abi}/{lib}" in files, f"Missing {lib} for {abi}")
         for item in ("assets/dexopt/baseline.prof", "assets/notices/Reading.txt", "assets/notices/OpenRAIL-M.txt",
                      "assets/voice/tts.json", "assets/voice/unicode_indexer.bin", "assets/voice/voice.bin"):
@@ -61,7 +61,10 @@ def main():
             check(("Lcom/k2fsa/sherpa/onnx/" + klass + ";").encode() in dex,
                   f"Speech JNI class missing after shrinking: {klass}")
         model = {f"assets/voice/{part}.int8.onnx" for part in ("duration_predictor", "text_encoder", "vector_estimator", "vocoder")}
-        check({name for name in files if name.endswith(".onnx")} == model and not files & {"assets/kokoro.zip", "assets/quick.zip"},
+        reading = {"assets/reading/find.onnx", "assets/reading/latin.onnx"}
+        check("assets/reading/latin.txt" in files, "Missing the letters of the scanned-page reader")
+        check(b"PaddleOCR" in apk.read("assets/notices/Reading.txt"), "The scanned-page reader is not credited")
+        check({name for name in files if name.endswith(".onnx")} == model | reading and not files & {"assets/kokoro.zip", "assets/quick.zip"},
               "Milton ships exactly one voice")
         check(all(apk.getinfo(name).compress_type == zipfile.ZIP_STORED for name in model), "The voice must be readable in place")
         check(b"Supertone" in apk.read("assets/notices/Reading.txt"), "The voice is not credited")

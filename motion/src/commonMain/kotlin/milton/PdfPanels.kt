@@ -55,7 +55,7 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
     val state=when{
         term.trim().length<2->"Enter a word or phrase."
         !done->"${hits.size} found  ·  checking page ${checked+1} of ${b.count}"
-        hits.isEmpty()&&!readable->"This PDF has no searchable text. Scanned pages need OCR."
+        hits.isEmpty()&&!readable->"No words found in this PDF."
         hits.isEmpty()->"No matches"
         hits.size>=500->"First ${hits.size} matches"
         else->"${hits.size} ${if(hits.size==1)"match" else "matches"}"

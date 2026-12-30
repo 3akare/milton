@@ -99,7 +99,8 @@ def started():
 
 
 def clips():
-    return int(shell(f"ls /data/data/{APP}/cache/speech | grep -v part | wc -l").strip() or 0)
+    # Each recording may have a small file beside it that says where its sentences begin.
+    return int(shell(f"ls /data/data/{APP}/cache/speech | grep -vc -e part -e pack -e '[.]s$'").strip() or 0)
 
 
 adb("root")
@@ -114,13 +115,26 @@ def launch():
 
 
 def reach(want):
-    """Tap a row in the settings sheet, scrolling to it first."""
-    for _ in range(5):
+    """Tap a row in a sheet or on the settings page, scrolling to it first."""
+    for _ in range(10):
         if seen(want) is not None:
             break
         shell(f"input swipe {width // 2} {int(height * .82)} {width // 2} {int(height * .5)} 300")
         time.sleep(1)
     tap(want)
+
+
+def field():
+    """Tap the only text field on the screen, whatever hint it shows."""
+    end = time.time() + 20
+    while time.time() < end:
+        for node in nodes():
+            if node.get("class") == "android.widget.EditText":
+                a, b, c, d = map(int, re.findall(r"\d+", node.get("bounds")))
+                shell(f"input tap {(a + c) // 2} {(b + d) // 2}")
+                time.sleep(1.5)
+                return
+    wait("^A text field$", 1)
 
 
 def pick(name):
@@ -233,7 +247,7 @@ time.sleep(45)
 made = clips()
 if made < 2 or not shell("pidof " + APP).strip():
     sys.exit(f"::error::Only {made} speech clips after playback began")
-note(f"First sound after {first:.1f}s, including one-time setup. {made} sentences saved 45s later.")
+note(f"First sound after {first:.1f}s, including one-time setup. {made} recordings saved 45s later.")
 
 # The screen goes dark. Speech must go on, and the lock screen must control it.
 def service():
@@ -250,12 +264,12 @@ shell("input keyevent KEYCODE_SLEEP")
 time.sleep(4)
 heard = set()
 begin = time.time()
-while time.time() - begin < 40:
+while time.time() - begin < 90:
     heard.add(started())
     time.sleep(1)
 dark = "Awake" not in shell("dumpsys power | grep mWakefulness=")
 if len(heard) < 3 or not service() or not dark:
-    sys.exit(f"::error::Screen off: {len(heard)} sentences started, service {service()}, dark {dark}, session {session()}")
+    sys.exit(f"::error::Screen off: {len(heard)} recordings started, service {service()}, dark {dark}, session {session()}")
 # Headsets reach the media session. `input keyevent` goes to the focused window instead, and a
 # dark screen has none, so Android would report the app as not responding.
 shell("cmd media_session dispatch pause")
@@ -274,7 +288,7 @@ if started() == paused:
     sys.exit(f"::error::Next did not play from the dark screen. Session {session()}")
 shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 time.sleep(3)
-note(f"With the screen off, {len(heard)} sentences started in 40s. Headset pause and next worked.")
+note(f"With the screen off, {len(heard)} recordings started in 90s. Headset pause and next worked.")
 
 # The same controls in the notification shade. Android's compact player shows the output
 # device, which Milton never does, and leaves out Stop.
@@ -332,11 +346,89 @@ shot("5b-web")
 note("A Word file and a saved web page opened.")
 shell("input keyevent BACK")
 
+# The formats new in 0.9.
+rtf = Path("device-check.rtf")
+rtf.write_text("{\\rtf1\\ansi{\\info{\\title A rich file}}\\pard Rich text opens too.\\par}")
+odt = Path("device-check.odt")
+with zipfile.ZipFile(odt, "w") as z:
+    ns = " ".join(f"xmlns:{k}='urn:oasis:names:tc:opendocument:xmlns:{k}:1.0'" for k in ("office", "text"))
+    z.writestr("content.xml", f"<office:document-content {ns}><office:body><office:text><text:p>An open document opens too.</text:p></office:text></office:body></office:document-content>")
+fb2 = Path("device-check.fb2")
+fb2.write_text("<?xml version='1.0' encoding='utf-8'?><FictionBook><body><section><p>A fiction book opens too.</p></section></body></FictionBook>")
+for path, kind, words in ((rtf, "text/rtf", "Rich text opens"), (odt, "application/vnd.oasis.opendocument.text", "An open document"),
+                          (fb2, "application/x-fictionbook+xml", "A fiction book")):
+    send(path, kind)
+    path.unlink()
+    wait(words, 40, path.name)
+    shell("input keyevent BACK")
+    wait("^Settings$", 20)
+note("RTF, OpenDocument and FictionBook files opened.")
+
+# A scanned page has no text of its own. Finding a word in it means that the phone read the picture.
+send(HERE / "fixtures/scan.pdf", "application/pdf")
+wait(r"^\s*1\s*/\s*2$", 60, "the scanned PDF")
+start = time.time()
+tap("^Find text$")
+field()
+shell("input text harbor")
+wait("bench near the harbor", 90, "a word on the scanned page")
+shot("8-scan")
+note(f"A scanned page was read in {time.time() - start:.1f}s or less.")
+# Close the keyboard, the search and the book. One more Back would leave Milton.
+for _ in range(5):
+    if seen("^Settings$") is not None:
+        break
+    shell("input keyevent BACK")
+    time.sleep(1.5)
+
+# Search above the covers, a collection that opens in place, and its end.
+tap("^Search$")
+field()
+shell("input text rich")
+wait("^Results$", 20)
+wait("^Options for A rich file$", 20, "the book that was searched for")
+shot("9-search")
+tap("^Close search$")
+wait("^More books$", 20)
+tap("^Options for ")
+reach("^Add to collection$")
+field()
+shell("input text Weekend")
+tap("^Create and add book$")
+tap("^Collections$")
+shot("10-collections")
+tap("^Weekend$")
+wait("^Delete collection$", 20, "the collection's own list")
+shot("11-collection")
+tap("^Options for ")
+reach("^Remove from .Weekend.$")
+wait("then Add to collection", 20, "the empty collection")
+tap("^Delete collection$")
+wait("Its books stay in Milton", 20)
+tap("^Delete collection$")
+time.sleep(1)
+if seen("^Weekend$") is not None:
+    sys.exit("::error::The deleted collection is still there")
+tap("^Library$")
+note("Search, a collection, taking a book out of it and deleting it all worked.")
+
 # Back up, lose everything, and restore.
 tap("^Settings$")
+wait("^Link a folder$", 20, "the settings page")
+time.sleep(1)
+shot("12-settings")
+reach("^Licences$")
+wait("^What Milton includes$", 20, "the licences")
+shell("input keyevent BACK")
+time.sleep(1)
+report = seen("^Test build, for the voice")
+if report is not None:
+    note(report.get("text"))
+for _ in range(6):
+    shell(f"input swipe {width // 2} {int(height * .35)} {width // 2} {int(height * .85)} 200")
 reach("^Back up library$")
 tap("(?i)^save$", 40)
-wait("^Backed up 4 books", 40, "the backup message")
+wait("^Backed up 8 books", 40, "the backup message")
 adb("uninstall", APP)
 print(adb("install", sys.argv[1]).strip())
 launch()
@@ -346,7 +438,7 @@ if pick("^Milton backup .*zip"):
     wait("Reading a research note", 60, "the restored note")
     wait("^A Word file", 20, "the restored Word file")
     shot("7-restored")
-    note("Backup, uninstall and restore brought back all four books.")
+    note("Backup, uninstall and restore brought back all eight books.")
 else:
     shot("7-picker")
     print("::warning title=Not checked::Restoring a backup. Android's picker ignored every automated touch.", flush=True)

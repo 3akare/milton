@@ -178,4 +178,4 @@ MILTON_LAYOUT_REVIEW=1 ./gradlew previewMotion # screen drawings for your own re
 
 ## Later, not now
 
-Scanned PDFs, RTF and ODT files, reliability work, books in the cloud and a computer app are still wanted. They come after v0.9. `docs/unmerged/README.md` lists saved work that may help.
+Scanned PDFs, RTF and ODT files, reliability work, books in the cloud and a computer app are still wanted. Later the owner moved all of it except the cloud and the computer app into v0.9. **This prompt is history: start from HANDOFF.md.**

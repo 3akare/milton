@@ -26,6 +26,12 @@ internal fun reviewLayouts(){
             s.query="carroll"
             save("search")
             s.search(false)
+            s.addFolder={};s.backUp={};s.version="0.9";s.licences={emptyList()}
+            s.folders["a"]="Papers"
+            s.settings=true
+            save("settings")
+            s.theme=2;save("settings-dark");s.theme=0
+            s.settings=false
             s.tab=1
             s.addShelf("Weekend",s.books[2]);s.addShelf("Weekend",s.books[3])
             save("collections")

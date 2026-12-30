@@ -50,26 +50,43 @@ internal class Catalog(context:Context):SQLiteOpenHelper(context,"catalog.db",nu
     }
 }
 
-internal data class Entry(val uri:Uri,val stamp:String)
+/** [path] holds the folders above a document, from the linked folder down. */
+internal class Entry(val uri:Uri,val stamp:String,val path:List<String> = emptyList())
+/** A file named by a relative path beside [from], never outside the linked folder. */
+internal fun ContentResolver.beside(from:Entry,path:String):Uri? {
+    val folders=from.path.toMutableList()
+    val steps=Uri.decode(path.substringBefore('?').substringBefore('#')).split('/').filter{it.isNotEmpty()&&it!="."}
+    for((i,name) in steps.withIndex()){
+        if(name==".."){folders.removeLastOrNull();if(folders.isEmpty())return null;continue}
+        val children=DocumentsContract.buildChildDocumentsUriUsingTree(from.uri,folders.lastOrNull()?:return null)
+        val id=query(children,arrayOf(Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME),null,null,null)?.use{c->
+            generateSequence{if(c.moveToNext())c.getString(0) to c.getString(1) else null}.firstOrNull{it.second==name}?.first
+        }?:return null
+        if(i==steps.lastIndex)return DocumentsContract.buildDocumentUriUsingTree(from.uri,id)
+        folders.add(id)
+    }
+    return null
+}
 internal suspend fun ContentResolver.findBooks(tree:Uri):List<Entry>{
-    val dirs=ArrayDeque<String>()
-    dirs.add(DocumentsContract.getTreeDocumentId(tree))
+    val dirs=ArrayDeque<List<String>>()
+    dirs.add(listOf(DocumentsContract.getTreeDocumentId(tree)))
     val visited=hashSetOf<String>()
     val all=mutableListOf<Entry>()
     val fields=arrayOf(Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,
         Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED)
     while(dirs.isNotEmpty()){
         currentCoroutineContext().ensureActive()
-        val id=dirs.removeFirst()
+        val path=dirs.removeFirst()
+        val id=path.last()
         if(!visited.add(id))continue
         val children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id)
         checkNotNull(query(children,fields,null,null,null)).use{c->
             while(c.moveToNext()){
                 val child=c.getString(0)
                 val name=c.getString(1).orEmpty()
-                if(c.getString(2)==Document.MIME_TYPE_DIR)dirs.add(child)
+                if(c.getString(2)==Document.MIME_TYPE_DIR)dirs.add(path+child)
                 else if(BookType.named(name)!=null){
-                    all.add(Entry(DocumentsContract.buildDocumentUriUsingTree(tree,child),"$name|${c.getLong(3)}|${c.getLong(4)}"))
+                    all.add(Entry(DocumentsContract.buildDocumentUriUsingTree(tree,child),"$name|${c.getLong(3)}|${c.getLong(4)}",path))
                 }
             }
         }

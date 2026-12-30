@@ -242,7 +242,8 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
                 Box(Modifier.fillMaxSize().onGloballyPositioned{root.value=it.positionInRoot()}
                     .graphicsLayer{alpha=maxOf(shelfAlpha,(pull/screenHeight*3f).coerceIn(0f,1f),s.leaving.coerceIn(0f,1f))}
                     .then(if(s.reader!=null)Modifier.clearAndSetSemantics{} else Modifier)){
-                    Library(s,shelfBook,import)
+                    Box(if(s.settings)Modifier.clearAndSetSemantics{} else Modifier){Library(s,shelfBook,import)}
+                    Settings(s)
                 }
                 // Keep the outgoing reader mounted until its return to the shelf finishes.
                 if(opening.targetState || opening.currentState || travel>0f){

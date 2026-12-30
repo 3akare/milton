@@ -61,7 +61,11 @@ internal data class Book(
     val illustrate:(suspend (String)->ImageBitmap)?=null,
     val indexedCount:Int=0,val indexedLength:Int=0,
     /** The publisher says pages turn from right to left. */
-    val rtl:Boolean=false
+    val rtl:Boolean=false,
+    /** The file's own text, for a format that is written by hand. */
+    val raw:String="",
+    /** The language family assumed for a text file that does not say how it was written. */
+    val guess:String=""
 ) {
     val stub get()=indexedCount>0
     val count get()=if(stub)indexedCount else pdf?.count ?: pages.size
@@ -92,7 +96,7 @@ internal data class Book(
     val kind get()=if(cover==0)id.substringAfterLast('.', "txt").uppercase() else "Sample"
 }
 
-internal enum class Panel { Appearance, Sort, Options, Notes, Note, Contents, Find, LibrarySettings, Shelves, Shelf, Unshelve, Storage, Remove, Link, Sleep }
+internal enum class Panel { Appearance, Sort, Options, Notes, Note, Contents, Find, Shelves, Shelf, Unshelve, Remove, Link, Sleep, Licences }
 internal data class Passage(val at:Int,val end:Int)
 internal class State(
     val load:(String)->String?={null},
@@ -104,6 +108,11 @@ internal class State(
     /** Linked folders, as address to name. */
     val folders=mutableStateMapOf<String,String>()
     var backUp:(()->Unit)?=null
+    /** The settings page is open over the library. */
+    var settings by mutableStateOf(false)
+    var version=""
+    /** The licence texts in the app, by name. */
+    var licences:(()->List<Pair<String,String>>)?=null
     var restore:()->Unit={}
     /** A backup or restore in progress. */
     var busy by mutableStateOf("")
@@ -276,6 +285,8 @@ internal class State(
     /** The collection a book's menu was opened from, or empty. */
     var within by mutableStateOf("")
     var searching by mutableStateOf(false)
+    /** Show a Markdown file as it was written. */
+    fun source(b:Book)=b.raw.isNotEmpty()&&item("source:"+b.id)=="1"
     fun search(on:Boolean){searching=on;query="";if(on)tab=0}
     fun listed(b:Book)=when(filter){
         "Favorites"->item("favorite"+b.id)=="1"
@@ -401,6 +412,7 @@ internal class State(
         if(b.stub){panel=null;hydrate(b,notes);return}
         if(listening)endListening()
         panel=null
+        settings=false
         origin=coverBounds[b.id]
         put("history",(listOf(b.id)+(history-b.id)).take(500).joinToString(","))
         recent=b.id
@@ -478,6 +490,7 @@ internal class State(
             panel!=null -> panel=null
             listening -> endListening()
             reader!=null -> reader=null
+            settings -> settings=false
             searching -> search(false)
             else -> tab=0
         }

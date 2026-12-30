@@ -25,8 +25,29 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import milton.*
 
-/** One open renderer and one open text document, shared by every PDF. */
-internal class PdfEngine {
+/** One open renderer and one open text document, shared by every PDF. [asset] opens a file from the app itself. */
+internal class PdfEngine(private val asset:(String)->ByteArray){
+    private val looking=Mutex()
+    private var eyes:Eyes?=null
+    private var rest:Job?=null
+    /** Read the words in a scan. One page at a time, on half the processor, and the reader is put away a minute later. */
+    suspend fun look(page:Gray):List<Glyph> =withContext(Dispatchers.Default){
+        looking.withLock{
+            rest?.cancel()
+            try{
+                val now=eyes?:Eyes(asset("reading/find.onnx"),asset("reading/latin.onnx"),asset("reading/latin.txt").decodeToString(),
+                    (Runtime.getRuntime().availableProcessors()/2).coerceIn(1,4)).also{eyes=it}
+                now.glyphs(page){ensureActive()}
+            }catch(e:OutOfMemoryError){
+                eyes?.close();eyes=null
+                throw IOException("Not enough memory for this page",e)
+            }finally{
+                @OptIn(DelicateCoroutinesApi::class)
+                rest=GlobalScope.launch{delay(60_000);shut()}
+            }
+        }
+    }
+    suspend fun shut()=looking.withLock{eyes?.close();eyes=null}
     val pool=PagePool((Runtime.getRuntime().maxMemory()/8).coerceAtMost(36L*1024*1024))
     private var active:File?=null
     private var renderer:PdfRenderer?=null
@@ -84,6 +105,7 @@ internal class PdfEngine {
     /** Listening with the screen off still needs the text, and opening a long book again is slow. */
     suspend fun release(keepText:Boolean=false){
         pool.releaseRenderer(::close)
+        if(!keepText)shut()
         if(!keepText)withContext(Dispatchers.IO){reading.withLock{closeText();broken=null}}
     }
     fun bitmap(w:Int,h:Int):Bitmap {
@@ -95,7 +117,8 @@ internal class PdfEngine {
     }
 }
 
-internal class Pages(val file:File,val engine:PdfEngine):Pdf {
+/** [scans] keeps the words read from scanned pages. They can be read again, so it lies in the cache. */
+internal class Pages(val file:File,val engine:PdfEngine,private val scans:File):Pdf {
     @Volatile private var firstRatio=1.414f
     private val ratios=java.util.concurrent.ConcurrentHashMap<Int,Float>()
     override val count=try{engine.open(file)}catch(_:SecurityException){throw Refused("This PDF is locked with a password")}.use{pdf->
@@ -157,19 +180,60 @@ internal class Pages(val file:File,val engine:PdfEngine):Pdf {
     override fun known(index:Int)=synchronized(layers){layers[index]}
     override suspend fun layer(index:Int):PageText? {
         known(index)?.let{return it.takeIf{t->t.rows.isNotEmpty()}}
+        val saved=File(scans,"$index")
+        if(saved.isFile)return scanned(index,withContext(Dispatchers.IO){unpackGlyphs(saved.readText())})
+        var picture=false
         val result=engine.read(file){doc->
             known(index)?:run{
                 if(!doc.currentAccessPermission.canExtractContent())return@run PageText("",FloatArray(0),emptyList())
                 fun scan(n:Int)=PageScan(doc.getPage(n)).also{edges[n]=it.edges()}
                 val page=scan(index)
+                // A picture of a page. Read it with the document closed to nobody else.
+                if(page.glyphs.count{it.text.isNotBlank()}<16&&page.covered>.45f){picture=true;return@run PageText("",FloatArray(0),emptyList())}
                 // Running heads alternate on facing pages, so look two pages away as well.
                 val near=listOf(index-2,index-1,index+1,index+2).filter{it in 0 until count}
                 // A skipped page stops here instead of keeping the next one waiting.
                 near.filter{!edges.containsKey(it)}.forEach{ensureActive();runCatching{scan(it)}}
                 analyze(page.glyphs,page.ratio,page.figures(),near.flatMap{edges[it].orEmpty()}.toSet())
-            }.also{keep(index,it)}
+            }.also{if(!picture)keep(index,it)}
+        }
+        if(picture){
+            val seen=engine.look(photo(index))
+            withContext(Dispatchers.IO){runCatching{
+                scans.mkdirs()
+                val part=File(scans,"$index.part")
+                part.writeText(packGlyphs(seen))
+                part.renameTo(saved)
+            }}
+            return scanned(index,seen)
         }
         return result.takeIf{it.rows.isNotEmpty()}
+    }
+    private fun scanned(index:Int,glyphs:List<Glyph>):PageText? {
+        val near=listOf(index-2,index-1,index+1,index+2).flatMap{edges[it].orEmpty()}.toSet()
+        val ratio=ratio(index)
+        edges[index]=runningLabels(glyphs,ratio)
+        return analyze(glyphs,ratio,emptyList(),near).also{keep(index,it)}.takeIf{it.rows.isNotEmpty()}
+    }
+    /** The page in gray, large enough to read. A spread of two pages gets more pixels. */
+    private suspend fun photo(index:Int):Gray=engine.pool.direct{
+        engine.document(file).openPage(index).use{page->
+            val ratio=page.height.toFloat()/page.width.coerceAtLeast(1)
+            ratios[index]=ratio
+            val w=minOf(if(ratio<.9f)2400f else 1600f,kotlin.math.sqrt(4_500_000/ratio)).toInt()
+            val h=(w*ratio).toInt().coerceAtLeast(1)
+            val bitmap=engine.bitmap(w,h)
+            try{
+                page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                val row=IntArray(w)
+                val out=ByteArray(w*h)
+                for(y in 0 until h){
+                    bitmap.getPixels(row,0,w,0,y,w,1)
+                    for(x in 0 until w){val c=row[x];out[y*w+x]=(((c shr 16 and 255)*77+(c shr 8 and 255)*151+(c and 255)*28) shr 8).toByte()}
+                }
+                Gray(w,h,out)
+            }finally{bitmap.recycle()}
+        }
     }
     override suspend fun outline():List<Heading> = engine.read(file){doc->
         val root=doc.documentCatalog.documentOutline?:return@read emptyList()
@@ -203,6 +267,9 @@ private class PageScan(page:PDPage):PDFTextStripper(){
     private val columns=48
     private val lines=(columns*ratio).roundToInt().coerceIn(8,240)
     private val ink=BooleanArray(columns*lines)
+    /** How much of the page pictures fill. A scan is often cut into strips. */
+    var covered=0f
+        private set
     private var path:Rect?=null
     private val fonts=HashMap<Any,Int>()
 
@@ -269,10 +336,11 @@ private class PageScan(page:PDPage):PDFTextStripper(){
                 "v","y"->{extend(n(0),n(1));extend(n(2),n(3))}
                 "S","s","f","F","f*","B","B*","b","b*"->{path?.let(::paint);path=null}
                 "n"->path=null
+                "BI"->{val a=point(0f,0f);val b=point(1f,1f);covered+=kotlin.math.abs((a.first-b.first)*(a.second-b.second))/ratio}
                 "Do"->if(resources.isImageXObject(args[0] as COSName)){
                     path=null
                     for((x,y) in listOf(0f to 0f,1f to 0f,0f to 1f,1f to 1f))extend(x,y)
-                    path?.let(::paint)
+                    path?.let{covered+=(it.width.coerceAtMost(1.05f)*it.height.coerceAtMost(ratio*1.05f))/ratio;paint(it)}
                     path=null
                 }
             }
@@ -306,7 +374,9 @@ private class PageScan(page:PDPage):PDFTextStripper(){
         }
         return out
     }
-    fun edges():Set<String> = glyphs.filter{it.bottom<ratio*.075f||it.top>ratio*.925f}
-        .groupBy{(it.bottom*200).roundToInt()}.values.map{row->edgeLabel(row.sortedBy{it.left}.joinToString(""){it.text})}
-        .filter{it.length>3}.toSet()
+    fun edges()=runningLabels(glyphs,ratio)
 }
+/** Lines at the very top and bottom, which may be the title or number that every page carries. */
+private fun runningLabels(glyphs:List<Glyph>,ratio:Float):Set<String> = glyphs.filter{it.bottom<ratio*.075f||it.top>ratio*.925f}
+    .groupBy{(it.bottom*200).roundToInt()}.values.map{row->edgeLabel(row.sortedBy{it.left}.joinToString(""){it.text})}
+    .filter{it.length>3}.toSet()

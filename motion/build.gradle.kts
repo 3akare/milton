@@ -30,16 +30,19 @@ kotlin {
             implementation("androidx.core:core-splashscreen:1.0.1")
             implementation("androidx.profileinstaller:profileinstaller:1.4.0")
             implementation(files(".voices/sherpa.aar"))
+            // Reads scanned pages with the ONNX Runtime inside the speech library.
+            implementation(files(".voices/onnxruntime.jar"))
             implementation("com.tom-roush:pdfbox-android:2.0.27.0")
             rar.forEach{implementation(it)}
         }
-        val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs);implementation(web);rar.forEach{implementation(it)};markdown.forEach{implementation(it)} } }
+        val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs);implementation("com.microsoft.onnxruntime:onnxruntime:1.28.0");implementation(web);rar.forEach{implementation(it)};markdown.forEach{implementation(it)} } }
     }
 }
 android {
     namespace="app.readmilton.study"
     compileSdk=35
     sourceSets.getByName("main").assets.srcDirs("src/androidMain/assets", ".voices/assets")
+    sourceSets.getByName("main").jniLibs.srcDirs(".voices/jni")
     // The voice is read in place. Compressed, it would have to be unpacked into memory first.
     androidResources.noCompress+="onnx"
     packaging.jniLibs {
@@ -54,7 +57,7 @@ android {
         checkDependencies = false
         lintConfig = file("lint.xml")
     }
-    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=8; versionName="0.8" }
+    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=9; versionName="0.9" }
     buildTypes {
         getByName("release") {
             isMinifyEnabled=true

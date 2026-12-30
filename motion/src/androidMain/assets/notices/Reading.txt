@@ -9,17 +9,26 @@ Copyright (c) 2026 Supertone Inc. BigScience Open RAIL-M License, in OpenRAIL-M.
 The voice has its own licence. It is not covered by the licence of Milton's code.
 If you use the voice or pass it on, its use restrictions apply to you. They are
 paragraph 5 and Attachment A of that licence. Pass the licence on with the voice.
-Modified: the sherpa-onnx authors converted it to int8. Milton includes their files as published:
+Modified twice. The sherpa-onnx authors converted it to int8:
 https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+Milton then rearranged those files so that a phone needs less time for them. The steps are in
+motion/voice_fast.py in Milton's source. The voice itself was not trained further.
 Milton uses speaker 6. Everything Milton reads aloud is spoken by a machine, not a person.
 
 sherpa-onnx 2.0.4, the sherpa-onnx authors
 https://github.com/k2-fsa/sherpa-onnx/tree/v2.0.4
 Apache License 2.0. The libraries inside it are in SherpaNative.txt.
 
-ONNX Runtime 1.28.2, Microsoft
+ONNX Runtime 1.28.2, and its Java interface 1.28.0, Microsoft
 https://github.com/microsoft/onnxruntime
 MIT license, in ONNXRuntime.txt.
+Modified: the interface library names version 1.28.2 instead of 1.28.0, so that it finds the runtime above.
+
+The reader of scanned pages: PP-OCRv4 text detection and PP-OCRv3 Latin text recognition,
+PaddleOCR, PaddlePaddle authors
+https://github.com/PaddlePaddle/PaddleOCR
+Apache License 2.0, in Apache-2.0.txt. Converted to ONNX by the eSearch-OCR project:
+https://github.com/xushengfeng/eSearch-OCR/releases/tag/4.0.0
 
 PDFBox-Android 2.0.27.0, Tom Roush and Apache PDFBox contributors
 https://github.com/TomRoush/PdfBox-Android

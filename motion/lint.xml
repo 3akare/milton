@@ -16,4 +16,6 @@
     <issue id="UsableSpace"><ignore path="**/Voice.kt"/></issue>
     <!-- Bouncy Castle comes with PDFBox. Milton has no Internet permission and opens no TLS connection. -->
     <issue id="TrustAllX509TrustManager"><ignore regexp="bcpkix"/></issue>
+    <!-- Android 12 asks for a 288 dp splash picture. It is drawn once at start. -->
+    <issue id="VectorRaster"><ignore path="**/splash.xml"/></issue>
 </lint>

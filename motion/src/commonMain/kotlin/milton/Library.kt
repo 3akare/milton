@@ -78,7 +78,7 @@ import milton.assets.*
                         Tap(Res.drawable.icsearch,"Search"){s.search(!s.searching)}
                         Tap(Res.drawable.icplus,"Import a file",fn=import)
                     }
-                    Tap(Res.drawable.icsettings,"Settings"){focus.clearFocus();s.panel=Panel.LibrarySettings}
+                    Tap(Res.drawable.icsettings,"Settings"){focus.clearFocus();s.settings=true}
                 }
             }
             tab.AnimatedContent(Modifier.fillMaxSize(),transitionSpec={

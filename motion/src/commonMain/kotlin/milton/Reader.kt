@@ -25,6 +25,24 @@ import milton.assets.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.platform.LocalDensity
 
+/** A Markdown file as it was written, for reading and copying only. It opens at the words last read. */
+@Composable private fun Source(s:State,b:Book){
+    val lines=remember(b){b.raw.split('\n')}
+    val start=remember(b){
+        val words=b.text.substring(s.position.coerceIn(0,b.length-1)).trimStart().lineSequence().first().split(' ').take(4).joinToString(" ")
+        val near=(b.raw.length.toLong()*s.position/b.length).toInt()
+        // The nearest line that holds these words, or the same share of the way through.
+        val found=Regex(Regex.escape(words)).findAll(b.raw).map{it.range.first}.minByOrNull{kotlin.math.abs(it-near)}?.takeIf{words.length>3}
+        b.raw.substring(0,found?:near).count{it=='\n'}
+    }
+    val list=androidx.compose.foundation.lazy.rememberLazyListState(if(s.position==0)0 else start)
+    androidx.compose.foundation.text.selection.SelectionContainer(Modifier.fillMaxSize().background(colors.current.bg)){
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().pageTaps(s),list,contentPadding=PaddingValues(s.margin.dp,72.dp,s.margin.dp,128.dp)){
+            items(lines.size){Text(lines[it],Modifier.fillMaxWidth().widthIn(max=680.dp),fontFamily=FontFamily.Monospace,fontSize=(s.size*.8f).sp,lineHeight=(s.size*1.25f).sp)}
+        }
+    }
+}
+
 /** Reuse measured pages on a return trip to the library, including a quick
  * switch between books. A geometry or typography change invalidates the set. */
 @Composable internal fun BoxWithConstraintsScope.readingLayout(s:State,b:Book?):Layout?{
@@ -63,6 +81,7 @@ import androidx.compose.ui.platform.LocalDensity
     val ms=if(s.motion)1 else 0
     val id=b.key(s.position)
     val saved=s.item("bookmark$id")=="1"
+    val source=s.source(b)
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)){
         DisposableEffect(layout){s.turns.clear();onDispose{}}
         val pos=s.position.coerceIn(0,b.length-1)
@@ -254,7 +273,8 @@ import androidx.compose.ui.platform.LocalDensity
                 }
             }
         }
-        AnimatedVisibility(!s.chrome,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(ms*140)),exit=fadeOut(tween(ms*110))){
+        if(source)Source(s,b)
+        AnimatedVisibility(!s.chrome&&!source,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(ms*140)),exit=fadeOut(tween(ms*110))){
             Box(Modifier.background(p.bg).padding(12.dp)){Detail(if(b.pdf==null)b.label(pos) else "${pos+1}  /  ${b.count}",12)}
         }
         AnimatedVisibility(s.chrome,Modifier.align(Alignment.TopCenter),enter=fadeIn(tween(ms*140))+slideInVertically(tween(ms*210)){-it/4},exit=fadeOut(tween(ms*130))){
@@ -277,7 +297,7 @@ import androidx.compose.ui.platform.LocalDensity
             exit=fadeOut(tween(ms*125))+slideOutVertically(tween(ms*155)){it/5}){
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg)))
                 .padding(12.dp,12.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                Row(verticalAlignment=Alignment.CenterVertically){
+                if(!source)Row(verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.icarrowleft,if(rtl)"Next page" else "Previous page"){settle(if(rtl)1 else -1)}
                     var target by remember(pos){mutableStateOf(pos.toFloat())}
                     var scrubbing by remember(pos){mutableStateOf(false)}
@@ -307,7 +327,7 @@ import androidx.compose.ui.platform.LocalDensity
                 Row(Modifier.frost().padding(6.dp,4.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.iclist,"Contents"){s.panel=Panel.Contents}
                     if(b.pdf?.printed!=false)Tap(Res.drawable.icsearch,"Find text"){s.panel=Panel.Find}
-                    Box(Modifier.size(48.dp).press("Appearance"){s.panel=Panel.Appearance},contentAlignment=Alignment.Center){H("Aa",21)}
+                    Box(Modifier.size(48.dp).press("Appearance"){s.panel=Panel.Appearance},contentAlignment=Alignment.Center){H("Aa",(21/LocalDensity.current.fontScale.coerceAtLeast(1f)).toInt())}
                     Tap(Res.drawable.icnotebookpen,"Highlights & notes"){s.panel=Panel.Notes}
                 }
             }

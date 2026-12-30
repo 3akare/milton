@@ -36,7 +36,7 @@ import milton.assets.*
         if(checked)Glyph(Res.drawable.iccheck,19,muted)
     }
 }
-@Composable private fun Toggle(label:String,value:Boolean,fn:()->Unit){
+@Composable internal fun Toggle(label:String,value:Boolean,fn:()->Unit){
     val p=colors.current
     val t by animateFloatAsState(if(value)1f else 0f,if(moving.current)spring(.84f,710f) else snap())
     Row(Modifier.fillMaxWidth().heightIn(min=56.dp).semantics { role=Role.Switch;toggleableState=ToggleableState(value);stateDescription=if(value)"On" else "Off" }.press(label,.986f,action=fn),
@@ -49,7 +49,7 @@ import milton.assets.*
         }
     }
 }
-@Composable private fun Step(label:String,n:Int,change:(Int)->Unit){
+@Composable internal fun Step(label:String,n:Int,change:(Int)->Unit){
     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().padding(vertical=2.dp)){
         Text(label,Modifier.weight(1f))
         Row(Modifier.clip(CircleShape).background(colors.current.field),verticalAlignment=Alignment.CenterVertically){
@@ -59,7 +59,7 @@ import milton.assets.*
         }
     }
 }
-@Composable private fun Appearance(s:State){
+@Composable internal fun Themes(s:State){
     Toggle("Use system theme",s.auto){val now=s.theme;if(s.auto)s.theme=now else s.auto=true;s.preferences()}
     Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         listOf("Light","Sepia","Dark","OLED").forEachIndexed{i,name->
@@ -74,23 +74,34 @@ import milton.assets.*
             }
         }
     }
-    if(s.reader!=null&&s.reader?.pdf==null){
-        Step("Text size",s.size){s.size=(s.size+it).coerceIn(14,34);s.preferences()}
-        Step("Line spacing",s.spacing){s.spacing=(s.spacing+it).coerceIn(1,6);s.preferences()}
-        Step("Margins",s.margin){s.margin=(s.margin+4*it).coerceIn(12,48);s.preferences()}
-        Toggle("Sans serif",s.sans){s.sans=!s.sans;s.preferences()}
-    }
+}
+@Composable internal fun Type(s:State){
+    Step("Text size",s.size){s.size=(s.size+it).coerceIn(14,34);s.preferences()}
+    Step("Line spacing",s.spacing){s.spacing=(s.spacing+it).coerceIn(1,6);s.preferences()}
+    Step("Margins",s.margin){s.margin=(s.margin+4*it).coerceIn(12,48);s.preferences()}
+    Toggle("Sans serif",s.sans){s.sans=!s.sans;s.preferences()}
+}
+@Composable internal fun Scrolling(s:State)=Toggle("Continuous scrolling",s.continuous){
+    s.continuous=!s.continuous;s.zoom=1f;s.clearSelection();s.preferences();s.tick()
+}
+@Composable internal fun Feel(s:State){
+    Toggle("Reduce motion",s.reduce||s.systemReduce){if(!s.systemReduce){s.reduce=!s.reduce;s.preferences()}}
+    if(s.systemReduce)Detail("Animations are disabled in system settings.")
+    Toggle("Haptic feedback",s.feedback){s.feedback=!s.feedback;s.tick();s.preferences()}
+}
+/** What the open book can change without leaving it. [Settings] holds the same choices and the rest. */
+@Composable private fun Appearance(s:State){
+    Themes(s)
+    if(s.reader!=null&&s.reader?.pdf==null)Type(s)
+    s.reader?.takeIf{it.raw.isNotEmpty()}?.let{b->Toggle("Show Markdown source",s.source(b)){s.clearSelection();s.put("source:"+b.id,if(s.source(b))"" else "1");s.tick()}}
+    s.reader?.guess?.takeIf{it.isNotEmpty()}?.let{Hint("This file doesn’t say how its letters are stored. Milton reads it as $it.")}
     if(s.reader?.pdf?.printed==true){
         Toggle("Match pages to theme",s.tint){s.tint=!s.tint;s.preferences()}
         if(s.theme==0)Detail("Choose Sepia, Dark or OLED to see tinted pages.")
     }
     s.reader?.let{b->if(b.kind in listOf("CBZ","CBR","EPUB","PDF"))Toggle("Pages turn right to left",s.rtl(b)){s.put("rtl:"+b.id,if(s.rtl(b))"0" else "1");s.tick()}}
-    if(s.reader!=null)Toggle("Continuous scrolling",s.continuous){
-        s.continuous=!s.continuous;s.zoom=1f;s.clearSelection();s.preferences();s.tick()
-    }
-    Toggle("Reduce motion",s.reduce||s.systemReduce){if(!s.systemReduce){s.reduce=!s.reduce;s.preferences()}}
-    if(s.systemReduce)Detail("Animations are disabled in system settings.")
-    Toggle("Haptic feedback",s.feedback){s.feedback=!s.feedback;s.tick();s.preferences()}
+    if(s.reader!=null)Scrolling(s)
+    Feel(s)
 }
 @Composable internal fun Sheets(s:State){
     val show=s.panel!=null
@@ -112,7 +123,7 @@ import milton.assets.*
         val panel=s.panel?:held.value?:return@AnimatedVisibility
         val b=if(panel==Panel.Options||panel==Panel.Shelves||panel==Panel.Remove)s.selected else s.reader
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
-            Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(if(panel==Panel.Shelf).9f else .78f).wrapContentHeight(Alignment.Bottom)
+            Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(if(panel==Panel.Shelf||panel==Panel.Licences).9f else .78f).wrapContentHeight(Alignment.Bottom)
                 .padding(10.dp).onSizeChanged{height=it.height.coerceAtLeast(1)}
                 // Track in the stationary parent coordinate space. The first pass lets
                 // a tap reach the handle, but takes over after downward touch slop.
@@ -166,9 +177,8 @@ import milton.assets.*
                     }
                     val title=when(panel){
                         Panel.Appearance->"Appearance"
-                        Panel.LibrarySettings->"Settings"
                         Panel.Options->b?.title.orEmpty()
-                        Panel.Storage->"Files & storage"
+                        Panel.Licences->"Licences"
                         Panel.Remove->"Remove local copy?"
                         Panel.Sort->"Sort books"
                         Panel.Shelves->"Add to collection"
@@ -187,47 +197,10 @@ import milton.assets.*
                 Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()).padding(bottom=14.dp)){
                 when(panel){
                     Panel.Appearance->Appearance(s)
-                    Panel.LibrarySettings->{
-                        Appearance(s)
-                        if(s.addFolder!=null)Line("Files & storage"){s.panel=Panel.Storage}
-                        s.backUp?.let{save->
-                            HorizontalDivider()
-                            if(s.busy.isNotEmpty())Text(s.busy,Modifier.padding(vertical=14.dp))
-                            else{
-                                Line("Back up library"){save()}
-                                Line("Restore from a backup"){s.restore()}
-                            }
-                            Hint("One file with your books, notes, highlights and places. Restoring adds to this library and never removes anything.")
-                        }
-                    }
                     Panel.Sort->{
                         listOf("Recent","Title","Author").forEachIndexed{i,t->Line(t,checked=s.sort==i){s.sort=i;s.panel=null}}
                     }
-                    Panel.Storage->{
-                        val imported=s.books.count{it.cover==0}
-                        Detail("$imported imported  ·  ${s.bytes/1048576} MB of book files")
-                        Spacer(Modifier.height(14.dp))
-                        Text("Milton keeps a private copy of each import. Originals stay where they are.")
-                        Spacer(Modifier.height(14.dp))
-                        HorizontalDivider()
-                        s.folders.entries.sortedBy{it.value.lowercase()}.forEach{(address,name)->
-                            Row(verticalAlignment=Alignment.CenterVertically){
-                                Text(name,Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
-                                Tap(Res.drawable.icx,"Stop checking $name"){s.unlink(address)}
-                            }
-                        }
-                        if(s.scanInfo.isNotEmpty())Detail(s.scanInfo)
-                        if(s.folders.isNotEmpty()&&!s.scanning)Line("Check for new books",Res.drawable.icsearch){s.scanFolder()}
-                        Line(if(s.folders.isEmpty())"Link a folder" else "Link another folder",Res.drawable.icfolder){s.addFolder?.invoke()}
-                        if(s.folders.isEmpty())Hint("Milton checks linked folders and their subfolders when you return to the app.")
-                        if(s.audioBytes>1048576)Line("Clear saved audio  ·  ${s.audioBytes/1048576} MB",Res.drawable.ictrash2){s.clearAudio()}
-                        if(s.lost.isNotEmpty()){
-                            HorizontalDivider()
-                            Text("Missing files",Modifier.padding(top=14.dp))
-                            s.lost.take(20).forEach{Detail(it)}
-                            Text("Import the same file again and its notes and place come back.",Modifier.padding(vertical=8.dp),fontSize=14.sp,color=muted)
-                        }
-                    }
+                    Panel.Licences->Licences(s)
                     Panel.Remove->if(b!=null){
                         Text("Remove “${b.title}” and its reading data from Milton? The original file will stay untouched.")
                         Line("Remove from Milton",Res.drawable.ictrash2){s.panel=null;s.removeBook(b)}
@@ -377,4 +350,4 @@ import milton.assets.*
 }
 
 /** An explanation, always shown in full. */
-@Composable private fun Hint(text:String)=Text(text,Modifier.padding(vertical=4.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)
+@Composable internal fun Hint(text:String)=Text(text,Modifier.padding(vertical=4.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)

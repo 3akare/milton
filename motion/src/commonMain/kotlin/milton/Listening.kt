@@ -337,7 +337,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         nothing()
     }
     private fun nothing(){
-        error=if((script?.failed?:0)>0)"Couldn’t read the text in this document." else "No readable text here. Scanned pages need OCR."
+        error=if((script?.failed?:0)>0)"Couldn’t read the text in this document." else "No words found on these pages."
         s.playing=false
         engine?.stop()
     }

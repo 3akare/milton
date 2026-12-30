@@ -28,7 +28,7 @@ import java.io.File
 import java.util.UUID
 
 class MainActivity:ComponentActivity(){
-    private val engine=PdfEngine()
+    private val engine=PdfEngine{name->assets.open(name).use{it.readBytes()}}
     private val voice by lazy { Voice(applicationContext){state?.playing=false} }
     private val cleanup=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val handler=Handler(Looper.getMainLooper())
@@ -192,12 +192,18 @@ class MainActivity:ComponentActivity(){
         catch(e:OutOfMemoryError){engine.pool.clear();throw Crowded(e)}
     private suspend fun read(f:File,title:String):Book {
         val pdf=when(f.extension){
-            "pdf"->Pages(f,engine)
+            "pdf"->Pages(f,engine,File(cacheDir,"scan-"+f.name))
             "cbz","cbr"->Comics(f,engine.pool,File(cacheDir,"comic-"+f.name))
             else->null
         }
-        val edition=when(f.extension){"epub"->edition(f);"fb2"->fiction(f);"md"->markdown(decodeText(f.readBytes()));"docx"->wordFile(f);"html"->webPage(f.readBytes());else->null}
-        val source=edition?.source ?: if(pdf==null) plainText(decodeText(f.readBytes())) else null
+        val edition=when(f.extension){"epub"->edition(f);"fb2"->fiction(f);"md"->markdown(decodeText(f.readBytes()));"docx"->wordFile(f);"odt"->openText(f);"rtf"->richText(f.readBytes())
+            "html"->webPage(f.readBytes());else->null}
+        val words=if(f.extension in setOf("txt","md"))decoded(f.readBytes()) else null
+        val beside=picturesOf(f.name)
+        val source=(edition?.source ?: words?.let{plainText(it.text)})?.let{x->
+            // Only pictures that were copied in take up room on a page.
+            if(f.extension=="md"&&x.pictures.isNotEmpty())TextSource(x.text,x.marks,x.chapters,x.pictures.filter{File(beside,pictureName(it.path)).isFile},x.quiet,x.links) else x
+        }
         val pages=if(source==null)emptyList() else splitPages(source.text)
         val cover=try {
             when {
@@ -209,14 +215,45 @@ class MainActivity:ComponentActivity(){
             }
         }catch(e:CancellationException){throw e}catch(_:Exception){null}
         val imageLoader:(suspend (String)->androidx.compose.ui.graphics.ImageBitmap)?=
-            if(f.extension !in setOf("epub","docx"))null else {path->withContext(Dispatchers.IO) {
-                ZipFile(f).use{decodePicture(it.readBounded(path),800)}
+            if(source?.pictures.isNullOrEmpty())null else {path->withContext(Dispatchers.IO) {
+                decodePicture(when(f.extension){
+                    "fb2"->fictionPicture(f,path)
+                    "rtf"->richPicture(f,path)
+                    "md"->File(beside,pictureName(path)).readBytes()
+                    else->ZipFile(f).use{it.readBounded(path)}
+                },800)
             }}
         val b=Book(f.name,edition?.title.orEmpty().ifBlank{title},edition?.author.orEmpty().ifBlank{"On this device"},
-            0,title,pages,pdf,source,cover,imageLoader,rtl=edition?.rtl==true||(pdf as? Comics)?.rtl==true)
+            0,title,pages,pdf,source,cover,imageLoader,rtl=edition?.rtl==true||(pdf as? Comics)?.rtl==true,
+            raw=if(f.extension=="md")words!!.text else "",guess=words?.guess.orEmpty())
         require(b.count in 1..5000)
         if(pdf==null)b.starts
         return b
+    }
+    private fun picturesOf(id:String)=File(filesDir,"pictures/$id")
+    private fun pictureName(path:String)=path.hashCode().toUInt().toString(16)
+    /** Copy the pictures a Markdown file names from the linked folder it lives in. Nothing else on the phone is read. */
+    private suspend fun gather(id:String,from:Entry){
+        val home=picturesOf(id)
+        var room=60_000_000L
+        for(pic in markdown(decodeText(File(shelf,id).readBytes())).source.pictures.distinctBy{it.path}){
+            currentCoroutineContext().ensureActive()
+            val to=File(home,pictureName(pic.path))
+            if(to.isFile||room<=0)continue
+            val part=File(home,to.name+".part")
+            try{
+                val uri=contentResolver.beside(from,pic.path)?:continue
+                home.mkdirs()
+                contentResolver.openInputStream(uri)!!.use{input->part.outputStream().use{out->
+                    val bytes=ByteArray(65536)
+                    var size=0L
+                    while(true){val n=input.read(bytes);if(n<0)break;size+=n;if(size>12_000_000)throw java.io.IOException("Too large");out.write(bytes,0,n)}
+                    room-=size
+                }}
+                part.renameTo(to)
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
+            finally{part.delete()}
+        }
     }
     private val catalog by lazy{Catalog(applicationContext)}
     private val incoming=kotlinx.coroutines.channels.Channel<List<android.net.Uri>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
@@ -443,6 +480,7 @@ class MainActivity:ComponentActivity(){
                 currentCoroutineContext().ensureActive()
                 try{
                     val b=importFile(entry.uri,entry,tries)
+                    if(b.id.endsWith(".md"))withContext(Dispatchers.IO){runCatching{gather(b.id,entry)}}
                     if(s.books.none{it.id==b.id}){
                         s.books.add(0,b)
                         added++
@@ -473,6 +511,8 @@ class MainActivity:ComponentActivity(){
             if(!edit.commit())android.util.Log.w("Milton","A removal was not saved")
             coverFile(f).delete()
             File(cacheDir,"comic-"+f.name).deleteRecursively()
+            File(cacheDir,"scan-"+f.name).deleteRecursively()
+            picturesOf(f.name).deleteRecursively()
             (!f.exists()||f.delete()).also{if(it)mark.delete()}
         }}
         if(!removed)android.util.Log.w("Milton","A removed copy is deleted at the next start")
@@ -575,6 +615,14 @@ class MainActivity:ComponentActivity(){
                         .putExtra(Intent.EXTRA_SUBJECT,title).putExtra(Intent.EXTRA_TEXT,text),null))
                 }
                 s.loadCover=::cover
+                s.version=packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
+                s.licences={
+                    // The list of parts first, then the licence files it names.
+                    assets.list("notices").orEmpty().sortedBy{it!="Reading.txt"}.map{name->
+                        (if(name=="Reading.txt")"What Milton includes" else name.removeSuffix(".txt").removeSuffix("-LICENSE").replace('-',' ')) to
+                            assets.open("notices/$name").bufferedReader().use{it.readText()}
+                    }
+                }
                 s.addFolder={folder.launch(null)}
                 s.scanFolder={refreshed.trySend(Unit)}
                 s.unlink={address->
@@ -662,7 +710,7 @@ class MainActivity:ComponentActivity(){
                             if(batch.size==1){
                                 // A newer request, or a book opened meanwhile, wins over a slow one.
                                 val open=turn==latest&&s.visit==visit
-                                s.message=if(existing!=null)"Already in your library" else if(open)"" else "Added to your library"
+                                s.message=if(existing!=null)"Already in your library" else if(open&&b.guess.isNotEmpty())"Read as ${b.guess} text. If letters look wrong, save the file as UTF-8." else if(open)"" else "Added to your library"
                                 if(open)s.open(existing?:b)
                             }
                         }catch(e:CancellationException){throw e}
@@ -687,7 +735,7 @@ class MainActivity:ComponentActivity(){
                 if(on)delay(600_000)
                 window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            PredictiveBackHandler(s.reader!=null||s.panel!=null||s.tab!=0||s.searching){progress->
+            PredictiveBackHandler(s.reader!=null||s.panel!=null||s.tab!=0||s.searching||s.settings){progress->
                 val peek=s.reader!=null&&s.panel==null&&!s.listening
                 try{
                     progress.collect{if(peek)s.leaving=it.progress}

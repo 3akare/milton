@@ -151,6 +151,7 @@ fun main(){
     val out=File("build/review").apply{mkdirs()}
     // MILTON_PART=screens or =parts runs one half, to work on it faster.
     val part=System.getenv("MILTON_PART").orEmpty()
+    if(part=="eyes"){checkEyes();return}
     if(part!="screens"){
     checkPool()
     checkAnchors()
@@ -160,11 +161,13 @@ fun main(){
     checkFormats()
     checkBackup()
     checkDocuments()
+    checkMoreDocuments()
     checkComics()
     checkScale()
     checkTurns()
     checkPlay()
     checkTakes()
+    checkEyes()
     }
     if(part=="parts")return
     val s=State()
@@ -480,11 +483,25 @@ fun main(){
             s.backUp={}
             s.folders["a"]="Books"
             s.folders["b"]="Papers/2026"
-            s.panel=Panel.LibrarySettings
-            hold("settings")
+            s.version="0.9"
+            s.licences={listOf("What Milton includes" to "The voice.")}
+            s.tab=0
+            hold("shelf")
+            tap(348,51)
+            check(s.settings)
             s.scanInfo="6 checked · 2 added"
-            s.panel=Panel.Storage
-            hold("storage")
+            hold("settings")
+            // The library beneath takes no touch, and Back leaves Settings before anything else.
+            tap(300,840)
+            check(s.settings&&s.tab==0&&s.panel==null)
+            s.panel=Panel.Licences
+            hold("licences")
+            s.back()
+            check(s.settings)
+            hold("settingsAgain")
+            tap(36,51)
+            check(!s.settings)
+            hold("settingsClosed")
             s.filter="Favorites";s.panel=Panel.Shelf
             hold("history")
             checkTouch(s,scene,density,{clock},{frame(false)},{hold(it)})
@@ -647,7 +664,7 @@ fun main(){
             // Only a document with no words at all says so.
             t=listenTo(1,pages("","",""))
             hold("nothing")
-            check(t.list.isEmpty()&&"OCR" in t.error&&!s.playing)
+            check(t.list.isEmpty()&&"No words" in t.error&&!s.playing)
             t=listenTo(2,pages("These are words.","",""))
             check(t.current!!.words=="These are words."&&t.error.isEmpty())
             s.endListening()

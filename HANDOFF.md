@@ -3,36 +3,17 @@
 Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-tracker), which lists done, doing and to do for every version. State as of 30 December 2026.
 
 
-**Latest: [v0.8](https://github.com/3akare/milton/releases/tag/v0.8) is published** from dc04c96, with every CI job green. The owner tried it on their phone: it looks good, but the audio is slow to start, stops between sentences and does not flow. **Next: [the plan for v0.9](docs/v0.9-plan.md). Approved and in progress: everything in 0.9 except the cloud and the computer app.** Older notes below that call 0.8 unpublished, and the agent table, are out of date. No agents are running.
-
-To continue with a new agent, give it [this prompt](docs/next-agent-prompt.md). Work that never reached the app is saved in [docs/unmerged](docs/unmerged/README.md).
+**Latest: [v0.8](https://github.com/3akare/milton/releases/tag/v0.8).** The owner tried it on their phone: it looks good, but the audio is slow to start, stops between sentences and does not flow. **Next: [v0.9](docs/v0.9-plan.md)**, which is everything except the cloud and the computer app. It is built and passes its host checks. The tracker says what each part still needs.
 
 ## Where things stand
 
-- **Latest numbered release:** [v0.7](https://github.com/3akare/milton/releases/tag/v0.7), commit [d20afa5](https://github.com/3akare/milton/commit/d20afa5). The owner tried 0.7 on their phone, and their feedback sets the work for 0.8.
-- **Next release:** v0.8. It is not published, and the owner asked for it to be finished now. Work started on 0.9 and 1.0 is paused until then.
-- **Focus:** finish 0.8 now, and get the Android app running perfectly. Work for later versions is paused until 0.8 is out. [Books in the cloud](docs/cloud-sync.md) and the computer app are parked until about 3 January 2027; do not ask about them before then. Licences, upgrades, privacy and release checks belong to every release.
-- **The [rolling test link](https://github.com/3akare/milton/releases/download/test/Milton.apk) is not v0.8.** It holds an early 0.8 snapshot from [87f094b](https://github.com/3akare/milton/commit/87f094b) with none of the fixes from the 0.7 feedback. Its emulator check failed at the restore step.
-- **Integration branch:** `claude/pensive-faraday-812wfc`. At [7b3f2e3](https://github.com/3akare/milton/commit/7b3f2e3) no app build has completed since 87f094b’s. It holds a stopgap with two quick voices and a Heart and George file that was never published, so that file cannot be downloaded. `main` is behind and holds nothing after the 0.5 era plans.
-- **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms (REL-3). The chosen voice, not yet merged, is under Open RAIL-M, which restricts some uses and is not an open-source licence; the owner has to be told.
-- **Before pushing app changes:** run [device.py](motion/checks/device.py) on a local Android emulator. One without hardware acceleration boots on the build machine, slowly; in 0.6 it was too slow to finish speech synthesis, so note which steps did not finish.
-- **Signing:** CI has signed with the owner's permanent key since 30 December 2026 ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. Builds older than that must be uninstalled once. The owner should keep an offline copy of the key; losing it ends updates for every installed copy. [Upgrade facts and the release checklist](docs/cloud-build.md#upgrades).
-- **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks.
-
-## Who is doing what
-
-| Agent | Branch | Work |
-| --- | --- | --- |
-| main (coordinator) | `claude/pensive-faraday-812wfc` | No page-turn flash (including Android’s automatic dark mode), no reading-time estimates, arrows only where they open a page, Continue reading ring. Merges, runs CI and publishes. |
-| voice | `wt-voice` | One fast bundled voice. Removes the voice list, phone voice and optional voice files. Committed as `f334260` (Supertonic 2), not merged. |
-| listen | `wt-listen` | Transcript of the whole document. No silently missing PDF text. |
-| marks | `wt-marks` | Highlights of exactly the selected words, and notes on them. |
-| speech | `wt-speech` | Narration that reads like a person: text cleanup before the voice. |
-| reliable | `wt-reliable` | 0.9: reliability, large libraries, battery, memory, device measurement. Paused until 0.8 is out. |
-| release | `wt-release` | 1.0: rights, signing, upgrades, release checks, privacy, distribution. |
-| docs | `wt-docs` | This handoff and the tracker. |
-
-reliable and release review each other's work. The `wt-` branches were local to the session and not pushed. If they are gone, check the integration branch for merges and redo what is missing from the tracker.
+- **Branch:** `claude/pensive-faraday-812wfc`. `main` is far behind.
+- **Before publishing 0.9:** every CI job passes, with `[stress]` in the commit message at least once. Then remove the line “Test build, for the voice” from `Settings.kt`, and push with `[release]`.
+- **Rolling test build:** [Milton.apk](https://github.com/3akare/milton/releases/download/test/Milton.apk), refreshed by each push whose checks pass.
+- **Parked:** [books in the cloud](docs/cloud-sync.md) and the computer app, until about 3 January 2027. Do not ask about them before then.
+- **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms. The voice is under Open RAIL-M, which restricts some uses.
+- **Signing:** CI signs with the owner's permanent key ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. The owner should keep an offline copy. Losing it ends updates for every installed copy.
+- **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks. The speed of the owner's phone is still unknown. The test build shows it in Settings.
 
 | If you need to… | Start here |
 | --- | --- |
@@ -60,6 +41,7 @@ Milton should feel like a quiet personal library. Take the quick access and clar
 This is the standing brief. Add to it when the owner says something new, and check work against it before publishing.
 
 - The reader should feel as polished and fluid as an Apple app. Gestures follow the finger, and nothing waits visibly.
+- Settings is a page of its own, with room for linked folders and, later, the cloud drive. Recordings for the owner go on a page they can play in the chat, not as downloads.
 - Keep working down the [delivery tracker](docs/implementation-plan.md#delivery-tracker). Do not stop after each item to report. Keep the tracker and guides current so another agent can take over.
 - Swiping should turn the page, very fluidly, in addition to the arrows beside the slider. Do not remove working controls unless the owner asks.
 - Listening must continue with the screen off. The app needs a splash screen.

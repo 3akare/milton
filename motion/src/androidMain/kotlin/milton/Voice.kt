@@ -15,7 +15,7 @@ import milton.*
 
 /** One recording to play. It says [parts], which begin at sentence [first] of the take, and starts at the
  * one numbered [seek] within it. [rest] is the silence after it. */
-private class Piece(val parts:List<String>,val first:Int,val rest:Int,val seek:Int=0){
+private class Chunk(val parts:List<String>,val first:Int,val rest:Int,val seek:Int=0){
     val text=parts.joinToString(" ")
     val seconds get()=text.length/Take.Pace
 }
@@ -57,8 +57,8 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     @Volatile private var speed=1f
     private var engine:OfflineTts?=null
     /** The pieces of the current take that have not started yet, and the one that has. */
-    private var waiting:List<Piece> =emptyList()
-    private var now:Piece?=null
+    private var waiting:List<Chunk> =emptyList()
+    private var now:Chunk?=null
     /** Where each sentence of [now] begins, in milliseconds. */
     private var marks=intArrayOf()
     /** The sentence last reported to [onReached]. */
@@ -211,12 +211,12 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     private fun saved(text:String)=clip(text).isFile
     private fun ready(text:String)=clip(text).let{it.isFile||it==making}
     private fun small(take:Take,from:Int=0)=lots(take).map{r->
-        Piece(take.parts.slice(r),from+r.first,if(r.last==take.parts.lastIndex)take.rest else Take.Turn)}
+        Chunk(take.parts.slice(r),from+r.first,if(r.last==take.parts.lastIndex)take.rest else Take.Turn)}
     /** How to play [take] from sentence [part]: what is saved, or else what will be heard soonest. */
-    private fun plan(take:Take,part:Int):List<Piece> {
+    private fun plan(take:Take,part:Int):List<Chunk> {
         for(from in part downTo 0){
             val some=take.from(from)
-            if(ready(some.text))return listOf(Piece(some.parts,from,take.rest,part-from))
+            if(ready(some.text))return listOf(Chunk(some.parts,from,take.rest,part-from))
         }
         val rest=take.from(part)
         val small=small(rest,part)
@@ -225,21 +225,21 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
             val head=small[0]
             return halves(head)+small.drop(1)
         }
-        return halves(Piece(rest.parts,part,take.rest))
+        return halves(Chunk(rest.parts,part,take.rest))
     }
     /** One long sentence on a slow phone starts with its first clause. */
-    private fun halves(piece:Piece):List<Piece> {
+    private fun halves(piece:Chunk):List<Chunk> {
         if(piece.parts.size>1||ready(piece.text))return listOf(piece)
         val two=opening(piece.text)
         if(two.size<2||!two.all{saved(it)}&&cost(piece.text)<4)return listOf(piece)
-        return listOf(Piece(listOf(two[0]),piece.first,Take.Clause),Piece(listOf(two[1]),piece.first,piece.rest))
+        return listOf(Chunk(listOf(two[0]),piece.first,Take.Clause),Chunk(listOf(two[1]),piece.first,piece.rest))
     }
     /** Make [take] for later, whole if [lead] seconds of speech in hand allow it. False to give up. */
     private fun store(take:Take,lead:Float,gone:()->Boolean):Boolean {
         val small=small(take)
         if(saved(take.text)||small.all{saved(it.text)})return true
         val whole=small.size==1||cost(take.text)<lead/maxOf(speed,1f)*.8f&&small.none{saved(it.text)}
-        for(piece in if(whole)listOf(Piece(take.parts,0,take.rest)) else small)
+        for(piece in if(whole)listOf(Chunk(take.parts,0,take.rest)) else small)
             if(gone()||runCatching{make(piece,lead)}.onFailure{android.util.Log.w("Milton","Speech failed",it)}.isFailure)return false
         return true
     }
@@ -250,7 +250,7 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     /** Where the sentences of a clip begin. */
     private fun notes(clip:File)=File(clip.path+".s")
     /** Runs on the worker. The clip appears under its final name only when complete. */
-    private fun make(piece:Piece,lead:Float){
+    private fun make(piece:Chunk,lead:Float){
         val f=clip(piece.text)
         if(f.isFile)return
         making=f

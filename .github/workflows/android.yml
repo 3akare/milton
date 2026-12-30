@@ -36,6 +36,13 @@ jobs:
         with: { distribution: temurin, java-version: '21', cache: gradle }
       - run: python3 checks/catalog.py
       - run: sudo apt-get update -q && sudo apt-get install -yq fonts-dejavu-core
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            motion/.voices/reading-*.zip
+            motion/.voices/onnxruntime-*.aar
+          key: reading-${{ hashFiles('motion/prepare-voices.py') }}
+      - run: python3 prepare-voices.py --reading
       - run: ./gradlew --max-workers=2 previewMotion
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
@@ -64,10 +71,12 @@ jobs:
           path: |
             motion/.voices/sherpa-*.aar
             motion/.voices/*.tbz
+            motion/.voices/reading-*.zip
+            motion/.voices/onnxruntime-*.aar
           key: voices-${{ hashFiles('motion/prepare-voices.py') }}
       - run: pip install --break-system-packages -q onnx==1.24.0 numpy==2.6.0
       - run: python3 prepare-voices.py
-      - run: ./gradlew --max-workers=2 assembleRelease
+      - run: ./gradlew --max-workers=2 lintRelease assembleRelease
       - name: Sign and verify
         id: package
         env:
@@ -93,6 +102,8 @@ jobs:
           mkdir -p build/dist
           ./sign.sh "build/dist/$apk"
           python3 checks/verify_package.py "build/dist/$apk"
+          # Only the permanent key can pass the release rules.
+          [ "$stable" = false ] || python3 checks/release.py "build/dist/$apk"
           (cd build/dist && sha256sum "$apk" > "$apk.sha256")
           { echo "version=$version"; echo "stable=$stable"; echo "apk=$apk"; } >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -113,22 +124,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { pattern: Milton-*, path: dist, merge-multiple: true }
       - name: Start an emulator
-        run: |
-          sudo chmod 666 /dev/kvm
-          # The two tools disagree about the default when XDG_CONFIG_HOME is set.
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          # The Android 14 image took the emulator down when the reader opened.
-          image="system-images;android-30;google_apis;x86_64"
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager emulator platform-tools "$image" >/dev/null
-          echo no | avdmanager create avd -n milton -k "$image" -d pixel_6 --force
-          nohup emulator -avd milton -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 -cores 4 >emulator.log 2>&1 &
-          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -40 emulator.log; exit 1; }
-          adb shell svc power stayon true
-          adb shell wm dismiss-keyguard
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+        run: checks/emulator.sh
       - name: Open, swipe, listen
         env:
           GH_TOKEN: ${{ github.token }}
@@ -146,11 +142,29 @@ jobs:
           path: motion/device
           if-no-files-found: ignore
 
+  # Damaged files, a 5,000-book shelf, interrupted work, memory and idle cost. It takes long, so it runs before
+  # a release or when a commit message says "[stress]".
+  stress:
+    needs: apk
+    if: contains(github.event.head_commit.message, '[stress]') || contains(github.event.head_commit.message, '[release]') || inputs.release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { part: [papers, long, listening, shelf] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: Milton-*, path: dist, merge-multiple: true }
+      - name: Start an emulator
+        run: checks/emulator.sh
+      - run: python3 checks/reliability.py --seed "$(ls ../dist/*.apk dist/*.apk 2>/dev/null | head -1)" --part ${{ matrix.part }}
+
   # Pushes refresh one rolling test release, so its download link never changes.
   # "[release]" in the commit message, or the manual tick box, also publishes v<version>.
   release:
-    if: github.event_name != 'pull_request'
-    needs: [checks, apk, device]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.checks.result == 'success' && needs.device.result == 'success' && (needs.stress.result == 'success' || needs.stress.result == 'skipped') }}
+    needs: [checks, apk, device, stress]
     runs-on: ubuntu-latest
     concurrency:
       group: milton-release
