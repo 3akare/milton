@@ -1,0 +1,25 @@
+# Times candidate voices on a real ARM processor. Runs only when this file changes.
+name: Voice speed
+on:
+  push:
+    paths: [.github/workflows/voice-speed.yml]
+permissions:
+  contents: read
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - run: |
+          lscpu | grep -E "Model name|^CPU\(s\)"
+          base=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          mkdir -p engine; curl -sL $base/v1.12.23/sherpa-onnx-v1.12.23-linux-aarch64-static.tar.bz2 | tar xj -C engine --strip-components=1
+          get() { mkdir -p "$1"; curl -sL "$base/tts-models/$1.tar.bz2" | tar xj -C "$1" --strip-components=1; }
+          for v in vits-piper-en_GB-northern_english_male-medium{,-int8} vits-piper-en_US-bryce-medium kokoro-int8-multi-lang-v1_0; do get "$v" & done; wait
+          text="Members agreed that the first proposal gave clear benefits to small businesses, although several questions about cost remained open."
+          say() { name=$1; shift; for t in 1 2 4; do
+            r=$(taskset -c 0-$((t-1)) /usr/bin/time -f "memory %M KB" engine/bin/sherpa-onnx-offline-tts --num-threads=$t --output-filename=x.wav "$@" "$text" 2>&1 | grep -E "RTF|memory" | tr '\n' ' ')
+            echo "::notice::$name, $t threads: $r"; done; }
+          for v in vits-piper-*; do say "$v" --vits-model=$(ls $v/*.onnx) --vits-tokens=$v/tokens.txt --vits-data-dir=$v/espeak-ng-data; done
+          k=kokoro-int8-multi-lang-v1_0
+          say kokoro --kokoro-model=$k/model.int8.onnx --kokoro-voices=$k/voices.bin --kokoro-tokens=$k/tokens.txt --kokoro-data-dir=$k/espeak-ng-data --kokoro-lang=en --sid=26
