@@ -17,6 +17,8 @@ shots = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 
 def adb(*args, raw=False):
     out = subprocess.run(["adb", *args], capture_output=True, timeout=240)
+    if out.returncode and b"error" in out.stderr:
+        print("adb", *args[:3], out.stderr.decode(errors="replace").strip()[-300:], flush=True)
     return out.stdout if raw else out.stdout.decode(errors="replace")
 
 
@@ -59,6 +61,9 @@ def wait(want, seconds, label=None):
         if node is not None:
             return node
     shot("failed")
+    print(adb("devices", "-l"), shell("dumpsys activity activities | grep -m3 -i resumed"), flush=True)
+    print("On screen:", [n.get("text") or n.get("content-desc") for n in nodes() if n.get("text") or n.get("content-desc")][:30])
+    print(shell("logcat -d -t 400 | grep -iE 'milton|ActivityTaskManager|lowmemory' | tail -25"), flush=True)
     alive = shell("pidof " + APP).strip()
     crash = shell("logcat -d -b crash")[-600:]
     sys.exit(f"::error::Did not see {label or want} in {seconds}s. Process {alive or 'gone'}. {crash!r}")
@@ -77,8 +82,10 @@ def send(path, kind):
     shell("content call --uri content://media --method scan_volume --arg external_primary")
     rows = shell("content query --uri content://media/external/file --projection _id:_display_name")
     ids = [re.search(r"_id=(\d+)", row).group(1) for row in rows.splitlines() if "=" + name in row]
-    shell(f"su 2000 am start -W -a android.intent.action.VIEW -d content://media/external/file/{ids[-1]} "
-          f"-t {kind} --grant-read-uri-permission -n {APP}/.MainActivity")
+    print(rows.count("Row:"), "files indexed,", name, ids, flush=True)
+    said = shell(f"su 2000 am start -W -a android.intent.action.VIEW -d content://media/external/file/{ids[-1]} "
+          f"-t {kind} --grant-read-uri-permission -n {APP}/.MainActivity 2>&1")
+    print(said.strip()[-400:], flush=True)
 
 
 def playing():
