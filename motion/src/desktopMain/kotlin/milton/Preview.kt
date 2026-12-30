@@ -31,12 +31,13 @@ fun main(){
             File(out,"$name.png").copyTo(File(out,"f${index++}.png"),true)
         }
     }
-    fun tap(x:Int,y:Int,settle:Int=12){
+    fun tap(x:Int,y:Int,settle:Int=12,quick:Boolean=false){
         fun touch(type:PointerEventType){
             scene.sendPointerEvent(type,Offset(x*density,y*density),type=PointerType.Touch,timeMillis=clock/1000000)
         }
         touch(PointerEventType.Press)
-        repeat(if(movie)3 else 1){frame()}
+        // Encode time is wall time for long-press detection. Never encode while holding the page.
+        if (!quick) repeat(if(movie)3 else 1){frame()}
         touch(PointerEventType.Release)
         repeat(if(movie)settle else 2){frame()}
     }
@@ -68,7 +69,7 @@ fun main(){
         tap(353,741)
         hold("turn",11)
         check(s.page==1)
-        tap(182,350)
+        tap(182,350,quick=true)
         hold("quiet",25)
         check(!s.chrome)
     }finally{scene.close()}
