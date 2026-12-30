@@ -119,7 +119,7 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
     val p=colors.current
     // Grow with large text, up to a point, so the number always fits inside.
     val scale=androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f,1.4f)
-    Box(Modifier.size((50*scale).dp).semantics(mergeDescendants=true){}.drawBehind{
+    Box(Modifier.size((52*scale).dp).drawBehind{
         val line=3.5.dp.toPx()
         val at=Offset(line/2,line/2)
         val area=androidx.compose.ui.geometry.Size(size.width-line,size.height-line)
@@ -128,7 +128,22 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
             style=androidx.compose.ui.graphics.drawscope.Stroke(line,cap=StrokeCap.Round))
     },contentAlignment=Alignment.Center){
         val fit=scale/androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-        Text("$n%",fontSize=(13*fit).sp,lineHeight=(16*fit).sp,fontWeight=FontWeight.Medium,maxLines=1,softWrap=false)
+        val size=(if(n<100)17 else 15)*fit
+        // Text boxes leave uneven room above and below digits, so center the digits themselves.
+        Layout({
+            Text(n.toString().padStart(2,'0'),fontSize=size.sp,fontWeight=FontWeight.Medium,maxLines=1,softWrap=false,
+                style=androidx.compose.ui.text.TextStyle(fontFeatureSettings="tnum"))
+            Text("%",fontSize=(8*fit).sp,fontWeight=FontWeight.Medium,color=muted,maxLines=1,softWrap=false)
+        },Modifier.fillMaxSize().clearAndSetSemantics{contentDescription="$n% read"}){parts,limits->
+            val (digits,sign)=parts.map{it.measure(androidx.compose.ui.unit.Constraints())}
+            val gap=1.dp.roundToPx()
+            val base=(limits.maxHeight/2f+size.sp.toPx()*.356f).toInt()
+            layout(limits.maxWidth,limits.maxHeight){
+                val left=(limits.maxWidth-digits.width-gap-sign.width)/2
+                digits.place(left,base-digits[androidx.compose.ui.layout.FirstBaseline])
+                sign.place(left+digits.width+gap,base-sign[androidx.compose.ui.layout.FirstBaseline])
+            }
+        }
     }
 }
 @Composable internal fun Progress(n:Int,width:Int){

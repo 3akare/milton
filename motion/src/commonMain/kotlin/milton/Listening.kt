@@ -297,7 +297,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
-            if(list.isEmpty())Text(error.ifEmpty{"Finding text…"},textAlign=TextAlign.Center)
+            if(list.isEmpty())Text(error,textAlign=TextAlign.Center)
             else LazyColumn(Modifier.fillMaxSize(),state=scroll,contentPadding=PaddingValues(top=24.dp,bottom=240.dp)){
                 itemsIndexed(list,key={_,line->line.at}){i,cue->
                     val active=index==i
@@ -312,11 +312,10 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         if(error.isNotEmpty()&&list.isNotEmpty())Detail(error)
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
             // One place for progress, the timer or the page, so large text never crowds it.
-            val waiting=if(!ready&&error.isEmpty())engine?.status?.ifEmpty{null}?:"Preparing speech…" else null
             Row(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Sleep timer"){talk.sleepLater()},verticalAlignment=Alignment.CenterVertically){
                 CompositionLocalProvider(colors provides if(talk.nap>0)p.copy(ink=p.accent) else p){Glyph(Res.drawable.icmoon,18)}
                 Spacer(Modifier.width(8.dp))
-                Detail(waiting?:talk.napLabel.ifEmpty{b.label(at)})
+                Detail(talk.napLabel.ifEmpty{b.label(at)})
             }
         }
         Row(Modifier.padding(bottom=14.dp).frost().padding(8.dp,6.dp),verticalAlignment=Alignment.CenterVertically){
@@ -324,11 +323,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
                 Text(listOf("1×","1.5×","2×")[talk.rate],softWrap=false)
             }
             Tap(Res.drawable.icprev,"Previous sentence"){talk.previous()}
-            Box(Modifier.background(p.accent,CircleShape)){
-                CompositionLocalProvider(colors provides p.copy(ink=p.bg)){
-                    Tap(if(s.playing)Res.drawable.icpause else Res.drawable.icplay,if(s.playing)"Pause" else "Play"){talk.play(!s.playing)}
-                }
-            }
+            PlayButton(s.playing,!ready&&error.isEmpty()){talk.play(!s.playing)}
             Tap(Res.drawable.icnext,"Next sentence"){talk.next()}
             Tap(Res.drawable.iclist,"Follow current sentence"){follow++}
         }
