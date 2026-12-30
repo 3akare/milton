@@ -16,6 +16,16 @@ The [Android implementation plan](docs/implementation-plan.md) tracks the next w
 
 [Download the latest test build](https://github.com/3akare/milton/releases/download/test/Milton.apk), or choose a version from [Releases](https://github.com/3akare/milton/releases). See [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) for signing and publishing.
 
+## Privacy
+
+This describes version 0.8 with its one bundled voice, which is not published yet. Earlier builds could also use the phone's own voice, a separate app with its own rules. Update this statement when [cloud upload](docs/cloud-sync.md) arrives.
+
+> Milton has no account, no ads and no analytics, and it collects nothing. It has no permission to use the internet. Books you add are copied into Milton's private storage on your phone, with your notes, highlights and places. Speech is made on the phone. Its audio is kept in a cache, which you can clear in Settings. A linked folder is only read. Your text leaves Milton only when you ask: sharing notes, saving a backup, looking up a word in another app, or opening a link in your browser. Android's cloud backup is off. When you set up a new phone directly from the old one, Android may copy your library across.
+
+## Licences
+
+Milton's code is [MIT](LICENSE). The 0.8 voice model is not: Supertonic 2 by Supertone is under BigScience OpenRAIL-M, which restricts some uses. Other bundled parts keep their own terms ([notices](motion/src/androidMain/assets/notices/), [sources](motion/SOURCES.md)).
+
 ## Build the app
 
 Open [motion](motion/) in Android Studio. See [the build and reading guide](motion/README.md) for format limits, performance checks and test commands. For a command-line build, set ANDROID_HOME and use JDK 21 with Android SDK platform 35.

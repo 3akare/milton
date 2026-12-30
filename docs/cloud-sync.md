@@ -38,6 +38,8 @@ It would list and download the same books. The desktop target runs the shared UI
 
 Whether removing a book from a device also removes it from the cloud.
 
+The [privacy statement](../README.md#privacy) says Milton has no internet permission. It must change in the same release as cloud upload.
+
 ## What has been checked
 
 | Claim | Basis |

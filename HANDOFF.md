@@ -11,7 +11,7 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 - **Integration branch:** `claude/pensive-faraday-812wfc`. At [7b3f2e3](https://github.com/3akare/milton/commit/7b3f2e3) no app build has completed since 87f094b’s. It holds a stopgap with two quick voices and a Heart and George file that was never published, so that file cannot be downloaded. `main` is behind and holds nothing after the 0.5 era plans.
 - **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms (REL-3). The chosen voice, not yet merged, is under Open RAIL-M, which restricts some uses and is not an open-source licence; the owner has to be told.
 - **Before pushing app changes:** run [device.py](motion/checks/device.py) on a local Android emulator. One without hardware acceleration boots on the build machine, slowly; in 0.6 it was too slow to finish speech synthesis, so note which steps did not finish.
-- **Signing:** CI has signed with the owner's permanent key since 30 December 2026 ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. Builds older than that must be uninstalled once.
+- **Signing:** CI has signed with the owner's permanent key since 30 December 2026 ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. Builds older than that must be uninstalled once. The owner should keep an offline copy of the key; losing it ends updates for every installed copy. [Upgrade facts and the release checklist](docs/cloud-build.md#upgrades).
 - **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks.
 
 ## Who is doing what
