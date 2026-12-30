@@ -6,6 +6,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,9 +26,9 @@ import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.*
 import milton.assets.*
 
-@Composable internal fun Library(s:State,import:()->Unit){
+@Composable internal fun Library(s:State,shelfBook:String,import:()->Unit){
     val p=colors.current
-    val current=s.books.firstOrNull{it.id==s.recent}?:s.books.first()
+    val current=s.books.firstOrNull{it.id==shelfBook}?:s.books.first()
     val tint=when(current.cover){
         1->Color(0xFFE4E8F2)
         2->Color(0xFFE2EBD9)
@@ -43,58 +44,65 @@ import milton.assets.*
     val icons=listOf(Res.drawable.iclibrary,Res.drawable.iclayers,Res.drawable.icsearch)
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(wash,p.bg),endY=with(androidx.compose.ui.platform.LocalDensity.current){365.dp.toPx()}))){
         val columns=if(maxWidth<500.dp)2 else if(maxWidth<790.dp)3 else 5
-        val scroll=rememberScrollState()
-        LaunchedEffect(s.tab,s.filter){scroll.scrollTo(0)}
+        val scroll=rememberLazyListState()
+        LaunchedEffect(s.tab,s.filter){scroll.scrollToItem(0)}
         val capture=if(canBlur)Modifier.drawWithContent{
             shelf.record { this@drawWithContent.drawContent() }
             drawLayer(shelf)
         }else Modifier
-        Column(Modifier.fillMaxSize().then(capture).verticalScroll(scroll).padding(horizontal=20.dp).padding(top=17.dp,bottom=110.dp)){
-            Row(Modifier.fillMaxWidth().heightIn(min=68.dp),verticalAlignment=Alignment.CenterVertically){
-                Box(Modifier.weight(1f)){
-                    AnimatedContent(names[s.tab],transitionSpec={fadeIn(tween(if(s.motion)150 else 0)) togetherWith fadeOut(tween(if(s.motion)95 else 0))}){H(it,37)}
-                }
-                Row(Modifier.frost()){
-                    Tap(Res.drawable.iclistfilter,"Library options"){s.panel=Panel.Sort}
-                    Tap(Res.drawable.icplus,"Import a file",fn=import)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            if(s.tab==0){
-                Box(Modifier.fillMaxWidth().press("Continue reading "+current.title,.982f){s.open(current)}
-                    .clip(RoundedCornerShape(23.dp)).background(wash)
-                    .border(1.dp,p.glass.copy(.62f),RoundedCornerShape(23.dp))){
-                    artwork(current)?.let{
-                        Image(it,null,Modifier.matchParentSize(),alignment=BiasAlignment(0f,.48f),
-                            contentScale=ContentScale.Crop,alpha=if(s.theme<2).39f else .26f)
+        LazyColumn(Modifier.fillMaxSize().then(capture),state=scroll,
+            contentPadding=PaddingValues(start=20.dp,end=20.dp,top=17.dp,bottom=110.dp)){
+            item("header"){
+                Row(Modifier.fillMaxWidth().heightIn(min=68.dp),verticalAlignment=Alignment.CenterVertically){
+                    Box(Modifier.weight(1f)){
+                        AnimatedContent(names[s.tab],transitionSpec={fadeIn(tween(if(s.motion)150 else 0)) togetherWith fadeOut(tween(if(s.motion)95 else 0))}){H(it,37)}
                     }
-                    Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                        0f to p.glass,.43f to wash,.66f to wash.copy(.84f),1f to wash.copy(.02f))))
-                    Row(Modifier.fillMaxWidth().padding(15.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
-                        Cover(current,Modifier.width(63.dp))
-                        Column(Modifier.weight(1f)){
-                            Detail("Continue reading",13)
-                            Spacer(Modifier.height(5.dp))
-                            H(current.title,23,2)
-                            Spacer(Modifier.height(4.dp))
-                            if(s.progress(current)>0)Progress(s.progress(current),66) else Detail(current.author,13)
+                    Row(Modifier.frost()){
+                        Tap(Res.drawable.iclistfilter,"Library options"){s.panel=Panel.Sort}
+                        Tap(Res.drawable.icplus,"Import a file",fn=import)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                if(s.tab==0){
+                    Box(Modifier.fillMaxWidth().press("Continue reading "+current.title,.982f){s.open(current)}
+                        .clip(RoundedCornerShape(23.dp)).background(wash)
+                        .border(1.dp,p.glass.copy(.62f),RoundedCornerShape(23.dp))){
+                        artwork(current)?.let{
+                            Image(it,null,Modifier.matchParentSize(),alignment=BiasAlignment(0f,.48f),
+                                contentScale=ContentScale.Crop,alpha=if(s.theme<2).39f else .26f)
                         }
-                        Box(Modifier.size(48.dp).frost(),contentAlignment=Alignment.Center){Glyph(Res.drawable.icbookopen,20)}
+                        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                            0f to p.glass,.43f to wash,.66f to wash.copy(.84f),1f to wash.copy(.02f))))
+                        Row(Modifier.fillMaxWidth().padding(15.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
+                            Cover(current,Modifier.width(63.dp))
+                            Column(Modifier.weight(1f)){
+                                Detail("Continue reading",13)
+                                Spacer(Modifier.height(5.dp))
+                                H(current.title,23,2)
+                                Spacer(Modifier.height(4.dp))
+                                BookStatus(s,current,66,current.author)
+                            }
+                            Box(Modifier.size(48.dp).frost(),contentAlignment=Alignment.Center){Glyph(Res.drawable.icbookopen,20)}
+                        }
                     }
                 }
+                if(s.tab==2) OutlinedTextField(s.query,{s.query=it},Modifier.fillMaxWidth(),singleLine=true,shape=CircleShape,placeholder={Text("Title, author or format")},leadingIcon={Glyph(Res.drawable.icsearch)})
             }
-            if(s.tab==2) OutlinedTextField(s.query,{s.query=it},Modifier.fillMaxWidth(),singleLine=true,shape=CircleShape,placeholder={Text("Title, author or format")},leadingIcon={Glyph(Res.drawable.icsearch)})
             if(s.tab==1&&s.filter==""){
-                listOf("Favorites","In progress","Bookmarks & notes","My imports").forEachIndexed { i,t->
-                    Line(t,listOf(Res.drawable.icheart,Res.drawable.icbookopen,Res.drawable.icbookmark,Res.drawable.icfiletext)[i]){s.filter=t}
+                item("collections"){
+                    listOf("Favorites","In progress","Bookmarks & notes","My imports").forEachIndexed { i,t->
+                        Line(t,listOf(Res.drawable.icheart,Res.drawable.icbookopen,Res.drawable.icbookmark,Res.drawable.icfiletext)[i]){s.filter=t}
+                    }
                 }
             }else{
-                Row(Modifier.fillMaxWidth().padding(top=13.dp,bottom=6.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-                    if(s.filter!="") Tap(Res.drawable.icarrowleft,"Back"){s.filter=""}
-                    Box(Modifier.weight(1f)){H(when(s.tab){0->"More books";1->s.filter;else->"Results"},if(s.tab==1)20 else 25)}
-                    Row(Modifier.height(48.dp).press("Sort"){s.panel=Panel.Sort},verticalAlignment=Alignment.CenterVertically){
-                        Text(listOf("Recent","Title","Author")[s.sort],fontSize=14.sp)
-                        Glyph(Res.drawable.icchevrondown,17)
+                item("sort"){
+                    Row(Modifier.fillMaxWidth().padding(top=13.dp,bottom=6.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
+                        if(s.filter!="") Tap(Res.drawable.icarrowleft,"Back"){s.filter=""}
+                        Box(Modifier.weight(1f)){H(when(s.tab){0->"More books";1->s.filter;else->"Results"},if(s.tab==1)20 else 25)}
+                        Row(Modifier.height(48.dp).press("Sort"){s.panel=Panel.Sort},verticalAlignment=Alignment.CenterVertically){
+                            Text(listOf("Recent","Title","Author")[s.sort],fontSize=14.sp)
+                            Glyph(Res.drawable.icchevrondown,17)
+                        }
                     }
                 }
                 val matches=s.books.filter{b->when(s.tab){
@@ -108,8 +116,10 @@ import milton.assets.*
                     else->"${b.title} ${b.author} ${b.kind}".contains(s.query.trim(),true)
                 }}
                 val sorted=when(s.sort){1->matches.sortedBy{it.title};2->matches.sortedBy{it.author};else->matches}
-                if(matches.isEmpty()) Detail(if(s.tab==1)"Books in this collection will appear here." else "No matching books")
-                sorted.chunked(columns).forEach{ group->
+                if(matches.isEmpty())item("empty"){
+                    Detail(if(s.tab==1)"Books in this collection will appear here." else "No matching books")
+                }
+                items(sorted.chunked(columns),key={row->row.first().id}){ group->
                     Row(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)){
                         repeat(columns){i->
                             val b=group.getOrNull(i)
@@ -122,7 +132,7 @@ import milton.assets.*
                                     })
                                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                                         Box(Modifier.weight(1f)){
-                                            if(s.progress(b)>0)Progress(s.progress(b),34) else Detail(b.kind,13)
+                                            BookStatus(s,b,34,b.kind)
                                         }
                                         Tap(Res.drawable.icellipsis,"Options for "+b.title,fn=::options)
                                     }
@@ -162,4 +172,9 @@ import milton.assets.*
             }
         }
     }
+}
+
+@Composable private fun BookStatus(s:State,b:Book,width:Int,placeholder:String){
+    val percent by remember(s,b){derivedStateOf{s.progress(b)}}
+    if(percent>0)Progress(percent,width) else Detail(placeholder,13)
 }

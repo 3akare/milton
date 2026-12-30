@@ -26,42 +26,76 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.platform.LocalDensity
 
 @Composable internal fun PdfView(pdf:Pdf,index:Int,width:Int,mod:Modifier){
-    var image by remember(pdf,index,width){mutableStateOf<ImageBitmap?>(null)}
+    var image by remember(pdf,index,width){mutableStateOf(pdf.cached(index,width))}
+    val fallback=remember(pdf,index,width){
+        if(width>pdf.baseWidth)pdf.cached(index,pdf.baseWidth) else if(width>160)pdf.cached(index,160) else null
+    }
+    var waiting by remember(pdf,index,width){mutableStateOf(false)}
+    if(image==null && fallback==null)LaunchedEffect(pdf,index,width){delay(160);waiting=true}
     var failed by remember(pdf,index,width){mutableStateOf(false)}
     LaunchedEffect(pdf,index,width){
-        try {image=pdf.render(index,width)}catch(e:CancellationException){throw e}catch(e:Exception){failed=true}
+        try {if(image==null)image=pdf.render(index,width)}catch(e:CancellationException){throw e}catch(e:Exception){failed=true}
     }
     Box(mod,contentAlignment=Alignment.Center){
-        val ready=image
+        val ready=image?:fallback
         if(ready!=null) Image(ready,"Page ${index+1}",Modifier.fillMaxWidth(),contentScale=ContentScale.FillWidth)
-        else if(failed) Detail("Page unavailable") else CircularProgressIndicator(Modifier.size(28.dp))
+        else if(failed) Detail("Page unavailable") else if(waiting)CircularProgressIndicator(Modifier.size(28.dp))
     }
 }
-@Composable internal fun Reader(s:State,b:Book){
-    val p=colors.current
-    val ms=if(s.motion)1 else 0
-    val id=b.key(s.position)
-    val saved=s.item("bookmark$id")=="1"
-    val marked=s.item("highlight$id")=="1"
+/** Reuse measured pages on a return trip to the library, including a quick
+ * switch between books. A geometry or typography change invalidates the set. */
+@Composable internal fun BoxWithConstraintsScope.readingLayout(s:State,b:Book?):Layout?{
     val density=LocalDensity.current
-    val measurer=rememberTextMeasurer(cacheSize=4)
+    // Compose's internal LRU isn't thread-safe. Cache final leaves ourselves.
+    val measurer=rememberTextMeasurer(cacheSize=0)
     val news=titleFont.current
     val textStyle=TextStyle(
         fontFamily=if(s.sans)FontFamily.SansSerif else prose.current,
         fontSize=s.size.sp,lineHeight=(s.size*(1.22+s.spacing*.095)).sp,
         letterSpacing=0.sp,lineBreak=LineBreak.Simple, textAlign=TextAlign.Start
     )
+    val columnWidth=(maxWidth-s.margin.dp*2).coerceIn(1.dp,680.dp)
+    val pixels=with(density){columnWidth.roundToPx().coerceAtLeast(1)}
+    val height=with(density){(maxHeight-208.dp).roundToPx().coerceAtLeast(1)}
+    val recent=remember(measurer,textStyle,pixels,height,news){mutableListOf<Layout>()}
+    return remember(recent,b,measurer,textStyle,pixels,height,news){
+        if(b==null||b.pdf!=null)null else {
+            val cached=recent.firstOrNull{it.book===b}
+            val window=with(density){
+                val lines=height/textStyle.lineHeight.toPx()+1
+                (lines*pixels*2.85f/textStyle.fontSize.toPx()).toInt().coerceIn(320,5400)
+            }
+            val layout=cached?:Layout(b,measurer,textStyle,news,pixels,height,window)
+            recent.remove(layout)
+            recent.add(0,layout)
+            if(recent.size>3)recent.removeAt(3)
+            layout
+        }
+    }
+}
+
+@Composable internal fun Reader(s:State,b:Book,layout:Layout?){
+    val p=colors.current
+    val ms=if(s.motion)1 else 0
+    val id=b.key(s.position)
+    val saved=s.item("bookmark$id")=="1"
+    val marked=s.item("highlight$id")=="1"
+    val density=LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)){
         val viewport=with(density){maxWidth.toPx()}
-        val columnWidth=(maxWidth-s.margin.dp*2).coerceIn(1.dp,680.dp)
-        val pixels=with(density){columnWidth.roundToPx().coerceAtLeast(1)}
-        val height=with(density){(maxHeight-208.dp).roundToPx().coerceAtLeast(1)}
-        val layout=remember(b,measurer,textStyle,pixels,height,news){
-            if(b.pdf!=null)null else Layout(b,measurer,textStyle,news,pixels,height)
-        }
+        val columnWidth=with(density){layout?.width?.toDp()?:maxWidth}
         DisposableEffect(layout){s.turns.clear();onDispose{}}
         val pos=s.position.coerceIn(0,b.length-1)
         val next=layout?.page(pos)?.next ?: pos+1
+        LaunchedEffect(b,pos,layout,s.reader,s.zoom){
+            if(s.reader!==b || s.zoom>1f)return@LaunchedEffect
+            // A quick swipe or scrub cancels the old neighborhood before doing work.
+            delay(90)
+            if(b.pdf!=null){
+                b.pdf.warm(next)
+                if(b.pdf.cached(pos,b.pdf.baseWidth)!=null)b.pdf.warm(pos-1)
+            }else layout?.warm(next)
+        }
         fun turn(direction:Int){
             if(direction>0){
                 if(next>=b.length){
@@ -97,7 +131,7 @@ import androidx.compose.ui.platform.LocalDensity
                 val leaf=layout.page(n)
                 val highlighted=s.item("highlight"+b.key(n))=="1"
                 val marker by animateColorAsState(if(highlighted) Color(0x69EDA824) else Color.Transparent,tween(ms*180))
-                val styled=buildAnnotatedString{
+                val styled=if(!highlighted && marker.alpha==0f && s.match.isEmpty())leaf.content else buildAnnotatedString{
                     append(leaf.content)
                     if(leaf.paragraphEnd>leaf.prefix)addStyle(SpanStyle(background=marker),leaf.prefix,leaf.paragraphEnd)
                     if(s.match.isNotEmpty()){
@@ -107,12 +141,12 @@ import androidx.compose.ui.platform.LocalDensity
                 }
                 Column(clickArea.verticalScroll(scroller).padding(top=72.dp,bottom=128.dp),
                     horizontalAlignment=Alignment.CenterHorizontally){
-                    Text(styled,Modifier.width(columnWidth),style=textStyle,color=p.ink)
+                    Text(styled,Modifier.width(columnWidth),style=layout.style,color=p.ink)
                 }
             }else if(b.pdf!=null){
                 Box(clickArea.verticalScroll(scroller).horizontalScroll(rememberScrollState()).padding(vertical=70.dp)){
                     val width=androidx.compose.ui.platform.LocalDensity.current
-                    PdfView(b.pdf,n,if(s.zoom>1)1850 else 1080,Modifier.width(with(width){(viewport*s.zoom).toDp()}))
+                    PdfView(b.pdf,n,if(s.zoom>1)minOf(1850,b.pdf.baseWidth*2) else b.pdf.baseWidth,Modifier.width(with(width){(viewport*s.zoom).toDp()}))
                 }
             }
         }

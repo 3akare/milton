@@ -7,6 +7,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.geometry.Offset
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.*
@@ -15,6 +16,43 @@ import androidx.compose.ui.unit.*
 import org.jetbrains.compose.resources.Font
 import milton.assets.*
 import app.readmilton.study.edition
+
+private fun checkPool()=kotlinx.coroutines.runBlocking {
+    val pool=PagePool(2L*32*32*4)
+    val a=PageKey("one.pdf",1,32)
+    val b=a.copy(index=2)
+    val c=a.copy(file="two.pdf")
+    val image=androidx.compose.ui.graphics.ImageBitmap(32,32)
+    val renders=java.util.concurrent.atomic.AtomicInteger()
+    val requests=List(12){
+        async { pool.load(a){renders.incrementAndGet();image} }
+    }
+    requests.forEach{check(it.await()===image)}
+    check(renders.get()==1)
+    pool.load(b){image}
+    check(pool.peek(a)===image)
+    pool.load(c){image}
+    check(pool.peek(b)==null && pool.peek(a)===image && pool.peek(c)===image)
+    val zoom=a.copy(width=90)
+    pool.load(zoom){androidx.compose.ui.graphics.ImageBitmap(90,90)}
+    check(pool.peek(zoom)==null && pool.peek(a)===image)
+    pool.clear()
+    check(pool.peek(a)==null && pool.peek(c)==null)
+    val entered=kotlinx.coroutines.CompletableDeferred<Unit>()
+    val latch=java.util.concurrent.CountDownLatch(1)
+    val slow=async {pool.load(a){entered.complete(Unit);latch.await();image}}
+    entered.await()
+    val canceled=async(start=kotlinx.coroutines.CoroutineStart.UNDISPATCHED){
+        pool.load(b){error("Canceled render was executed")}
+    }
+    canceled.cancel()
+    pool.clear()
+    latch.countDown()
+    slow.await()
+    canceled.join()
+    check(pool.peek(a)==null)
+    println("12 requests shared one decode. Eviction, size limits, cancellation and cache trim passed")
+}
 
 private fun checkAnchors(){
     val storage=mutableMapOf("p2701" to "2","bookmark2701:2" to "1","note2701:2" to "old note")
@@ -42,7 +80,7 @@ private fun checkFlow(book:Book,measurer:TextMeasurer,font:FontFamily){
     val source=book.text.filterNot{it.isWhitespace()}
     for((width,size) in listOf(390 to 24,515 to 20,820 to 16)){
         val style=TextStyle(fontFamily=font,fontSize=size.sp,lineHeight=(size*1.5f).sp)
-        val layout=Layout(book,measurer,style,font,width,960)
+        val layout=Layout(book,measurer,style,font,width,960,640)
         val read=StringBuilder()
         var pos=0
         var count=0
@@ -58,7 +96,9 @@ private fun checkFlow(book:Book,measurer:TextMeasurer,font:FontFamily){
             pos=leaf.next
         }
         check(read.toString().filterNot{it.isWhitespace()}==source)
-        check(layout.previous(layout.page(0).next)==0)
+        val first=layout.page(0)
+        check(layout.previous(first.next)==0)
+        repeat(100){check(layout.page(0)===first)}
         println("$count pages at $width px and $size sp without skipped or duplicated text")
     }
 }
@@ -66,6 +106,7 @@ private fun checkFlow(book:Book,measurer:TextMeasurer,font:FontFamily){
 /** Renders the shared screen with a controlled frame clock and simulated taps. */
 fun main(){
     val out=File("build/review").apply{mkdirs()}
+    checkPool()
     checkAnchors()
     val s=State()
     val epub=System.getenv("MILTON_TEST_EPUB")?.let{path->
@@ -120,7 +161,19 @@ fun main(){
         repeat(4){frame(false)}
         hold("library",23)
         tap(150,145)
-        check(s.reader!=null)
+        check(s.reader?.id=="2701")
+        hold("firstOpen",10)
+        tap(40,34)
+        hold("firstClose",9)
+        check(s.reader==null)
+        tap(78,382)
+        hold("secondOpen",12)
+        check(s.reader?.id=="64317")
+        tap(40,34)
+        hold("secondClose",9)
+        check(s.reader==null)
+        tap(78,382)
+        check(s.reader?.id=="2701")
         hold("reader",18)
         tap(350,34)
         check(s.item("bookmark2701:0")=="1")
@@ -156,6 +209,17 @@ fun main(){
             s.theme=0
             s.back()
             hold("resumed")
+            tap(150,145)
+            hold("reopened")
+            check(s.reader?.id=="2701" && s.position==pos)
+            // Reverse a close while the outgoing reader is still on screen.
+            s.back()
+            frame(false)
+            s.open(s.books[1])
+            hold("interrupted")
+            check(s.reader?.id=="64317" && s.position==0)
+            s.back()
+            hold("switched")
             if(epub!=null){
                 s.books.add(0,epub)
                 s.open(epub)

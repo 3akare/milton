@@ -23,6 +23,8 @@ internal fun splitPages(src: String): List<String> {
 
 internal interface Pdf {
     val count:Int
+    val baseWidth:Int get()=1080
+    fun cached(index:Int,width:Int):ImageBitmap?=null
     suspend fun render(index:Int,width:Int):ImageBitmap
 }
 
@@ -99,7 +101,11 @@ internal class State(
     var editing by mutableStateOf("")
     private val cache=mutableStateMapOf<String,String>()
     fun item(key:String)=cache[key]?:load(key).orEmpty()
-    fun put(key:String,s:String){cache[key]=s;save(key,s)}
+    fun put(key:String,s:String){
+        if(item(key)==s)return
+        cache[key]=s
+        save(key,s)
+    }
     fun tick(){if(feedback) haptic()}
     fun toggle(key:String){
         put(key,if(item(key)=="1") "" else "1")
@@ -163,4 +169,11 @@ internal class State(
             "feedback" to feedback,"reduce" to reduce,"sans" to sans).forEach{(k,v)->save(k,v.toString())}
     }
     fun annotated(key:String)=item("note$key").isNotEmpty()||item("highlight$key")=="1"||item("bookmark$key")=="1"
+}
+
+internal suspend fun Pdf.warm(index:Int){
+    if(index !in 0 until count || cached(index,baseWidth)!=null)return
+    try { render(index,baseWidth) }
+    catch(e:kotlinx.coroutines.CancellationException){throw e}
+    catch(_:Exception){ /* Let the visible page report any failure on demand. */ }
 }

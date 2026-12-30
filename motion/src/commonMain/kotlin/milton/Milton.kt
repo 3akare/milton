@@ -116,14 +116,31 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
     MaterialTheme(colorScheme=if(s.theme<2)lightColorScheme(primary=palette.accent) else darkColorScheme(primary=palette.accent)){
         CompositionLocalProvider(colors provides palette,LocalContentColor provides palette.ink,
             moving provides s.motion,titleFont provides news,prose provides novel){
-            Box(Modifier.fillMaxSize().background(palette.bg).safeDrawingPadding().imePadding()){
-                Library(s,import)
-                AnimatedVisibility(s.reader!=null,
-                    enter=fadeIn(tween(if(s.motion)220 else 0))+scaleIn(tween(if(s.motion)290 else 0),initialScale=.965f),
-                    exit=fadeOut(tween(if(s.motion)160 else 0))+scaleOut(tween(if(s.motion)180 else 0),targetScale=.98f)){
-                    var held by remember { mutableStateOf(s.reader) }
-                    s.reader?.let{SideEffect{held=it}}
-                    (s.reader?:held)?.let { Reader(s,it) }
+            BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg).safeDrawingPadding().imePadding()){
+                val book=s.reader?:s.books.firstOrNull{it.id==s.recent}
+                val layout=readingLayout(s,book)
+                val opening=updateTransition(s.reader!=null,label="Reading")
+                var shelfBook by remember { mutableStateOf(s.recent) }
+                LaunchedEffect(opening.currentState,opening.targetState,s.recent){
+                    // Never reorder the visible covers underneath an opening book.
+                    if(opening.currentState==opening.targetState)shelfBook=s.recent
+                }
+                LaunchedEffect(s.reader,book,layout){
+                    if(s.reader==null && book!=null){
+                        delay(240)
+                        val anchor=s.resume(book)
+                        book.pdf?.warm(anchor)?:layout?.warm(anchor)
+                    }
+                }
+                val covered=opening.currentState&&opening.targetState
+                Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(covered)0f else 1f}
+                    .then(if(s.reader!=null)Modifier.clearAndSetSemantics{} else Modifier)){
+                    Library(s,shelfBook,import)
+                }
+                opening.AnimatedVisibility(visible={it},
+                    enter=fadeIn(tween(if(s.motion)165 else 0))+scaleIn(tween(if(s.motion)200 else 0),initialScale=.983f),
+                    exit=fadeOut(tween(if(s.motion)140 else 0))+scaleOut(tween(if(s.motion)155 else 0),targetScale=.989f)){
+                    if(book!=null)key(book.id){Reader(s,book,layout)}
                 }
                 Sheets(s)
                 if(s.message!=""){

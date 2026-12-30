@@ -20,22 +20,93 @@ import milton.State
 import java.io.File
 import java.util.UUID
 
-private class Pages(val file:File):Pdf {
-    private fun open()=PdfRenderer(ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY))
-    override val count=open().use{it.pageCount}
-    override suspend fun render(index:Int,width:Int)=withContext(Dispatchers.IO){
-        open().use{doc->
-            doc.openPage(index).use{page->
-                val h=(width.toLong()*page.height/page.width).coerceIn(1,4000).toInt()
-                val bitmap=Bitmap.createBitmap(width,h,Bitmap.Config.ARGB_8888)
-                bitmap.eraseColor(android.graphics.Color.WHITE)
-                page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                bitmap.asImageBitmap()
-            }
+private class PdfEngine {
+    val pool=PagePool((Runtime.getRuntime().maxMemory()/8).coerceAtMost(36L*1024*1024))
+    private var active:File?=null
+    private var renderer:PdfRenderer?=null
+
+    fun open(file:File):PdfRenderer {
+        val fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)
+        return try { PdfRenderer(fd) } catch(e:Exception){fd.close();throw e}
+    }
+    // Called only under the pool's renderer mutex, never on the UI thread.
+    fun document(file:File):PdfRenderer {
+        if(active!=file || renderer==null){
+            close()
+            renderer=open(file)
+            active=file
+        }
+        return checkNotNull(renderer)
+    }
+    fun close(){
+        renderer?.close()
+        renderer=null
+        active=null
+    }
+}
+
+private class Pages(val file:File,val engine:PdfEngine):Pdf {
+    override val count=engine.open(file).use{it.pageCount}
+    // Leave room for the current page, its neighbors and small thumbnails.
+    override val baseWidth=when {
+        engine.pool.budget<14L*1024*1024->720
+        engine.pool.budget<22L*1024*1024->900
+        else->1080
+    }
+    private fun key(index:Int,width:Int)=PageKey(file.name,index,width)
+    override fun cached(index:Int,width:Int)=engine.pool.peek(key(index,width))
+    override suspend fun render(index:Int,width:Int)=engine.pool.load(key(index,width)){
+        engine.document(file).openPage(index).use{page->
+            val h=(width.toLong()*page.height/page.width).coerceIn(1,4000).toInt()
+            val bitmap=Bitmap.createBitmap(width,h,Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(android.graphics.Color.WHITE)
+            page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            bitmap.prepareToDraw()
+            bitmap.asImageBitmap()
         }
     }
 }
 class MainActivity:ComponentActivity(){
+    private val engine=PdfEngine()
+    private val cleanup=CoroutineScope(SupervisorJob()+Dispatchers.IO)
+    private val handler=Handler(Looper.getMainLooper())
+    private val pending=mutableMapOf<String,String>()
+    private val flush=Runnable {
+        if(pending.isNotEmpty()){
+            val editor=prefs.edit()
+            pending.forEach{(k,v)->editor.putString(k,v)}
+            pending.clear()
+            editor.apply()
+        }
+    }
+    private fun save(key:String,value:String){
+        pending[key]=value
+        if(pending.size==1){
+            handler.removeCallbacks(flush)
+            handler.postDelayed(flush,180)
+        }
+    }
+    override fun onPause(){
+        handler.removeCallbacks(flush)
+        flush.run()
+        super.onPause()
+    }
+    override fun onTrimMemory(level:Int){
+        super.onTrimMemory(level)
+        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)engine.pool.clear()
+    }
+    override fun onStop(){
+        super.onStop()
+        engine.pool.clear()
+        cleanup.launch{engine.pool.releaseRenderer(engine::close)}
+    }
+    override fun onDestroy(){
+        handler.removeCallbacks(flush)
+        flush.run()
+        engine.pool.clear()
+        cleanup.launch{engine.pool.releaseRenderer(engine::close);cleanup.cancel()}
+        super.onDestroy()
+    }
     private val prefs by lazy{getSharedPreferences("milton",MODE_PRIVATE)}
     private val shelf by lazy{File(filesDir,"books").apply{mkdirs()}}
     private fun cover(f:File,path:String):androidx.compose.ui.graphics.ImageBitmap? = runCatching {
@@ -53,13 +124,14 @@ class MainActivity:ComponentActivity(){
         }
     }.getOrNull()
     private fun decode(f:File,title:String):Book {
-        val pdf=if(f.extension=="pdf")Pages(f) else null
+        val pdf=if(f.extension=="pdf")Pages(f,engine) else null
         val epub=if(f.extension=="epub")edition(f) else null
         val source=epub?.source ?: if(pdf==null) TextSource(f.readText().replace("\r","").trim()) else null
         val pages=if(source==null)emptyList() else splitPages(source.text)
         val b=Book(f.name,epub?.title.orEmpty().ifBlank{title},epub?.author.orEmpty().ifBlank{"On this device"},
             0,title,pages,pdf,source,epub?.cover?.let{cover(f,it)})
         require(b.count in 1..5000)
+        if(pdf==null)b.starts // Resolve legacy anchor offsets on the import worker.
         return b
     }
     private var state:State?=null
@@ -70,7 +142,7 @@ class MainActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val s=State({prefs.getString(it,null)},{k,v->prefs.edit().putString(k,v).apply()}){
+        val s=State({pending[it]?:prefs.getString(it,null)},::save){
             window.decorView.performHapticFeedback(if(Build.VERSION.SDK_INT>=30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CLOCK_TICK)
         }
         state=s

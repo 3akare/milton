@@ -4,13 +4,15 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
 
 /** The next anchor is a source offset, independent of the page's visual line count. */
 internal data class Leaf(val content:AnnotatedString,val next:Int,val prefix:Int,val paragraphEnd:Int)
 
 internal class Layout(
     val book:Book, private val measurer:TextMeasurer, val style:TextStyle,
-    val news:FontFamily, val width:Int, val height:Int
+    val news:FontFamily, val width:Int, val height:Int,
+    private val lookahead:Int=5400
 ) {
     private val source=book.text
     private val marks=book.source?.marks.orEmpty()
@@ -30,13 +32,25 @@ internal class Layout(
         }
     }
 
-    fun page(from:Int):Leaf {
-        cache[from]?.let{return it}
+    // Only the main thread touches the cache. The worker owns its measurements
+    // and immutable result, so a slow speculation never blocks a visible page.
+    private fun keep(from:Int,leaf:Leaf):Leaf{
+        if(cache.size>=16)cache.remove(cache.keys.first())
+        cache[from]=leaf
+        return leaf
+    }
+    fun page(from:Int):Leaf = cache[from]?:keep(from,measure(from))
+    suspend fun warm(from:Int){
+        if(from !in source.indices || from in cache)return
+        val leaf=withContext(Dispatchers.Default){measure(from)}
+        if(from !in cache)keep(from,leaf)
+    }
+    private fun measure(from:Int,window:Int=lookahead):Leaf {
         val heading=if(from in breaks)marks.firstOrNull{
             it.tag.startsWith("h") && from in it.start until it.end
         }else null
         val nextHeading=breaks.firstOrNull{it>from}?:source.length
-        var limit=minOf(from+5400,nextHeading)
+        var limit=minOf(from+window,nextHeading)
         if(limit<source.length && source[limit].isLowSurrogate())limit--
         // Compress source whitespace while retaining a map from each output boundary.
         val offsets=IntArray(limit-from+1)
@@ -104,6 +118,10 @@ internal class Layout(
             }
         }
         val measured=measurer.measure(text,style,constraints=Constraints(maxWidth=width))
+        // Most phone pages need only a fraction of the maximum input. Retry on
+        // unusually narrow glyphs or whitespace instead of ending a leaf early.
+        if(limit<nextHeading && window<5400 && measured.size.height<=height)
+            return measure(from,minOf(5400,window*2))
         var line=measured.getLineForVerticalPosition(height.toFloat())
         while(line>0&&measured.getLineBottom(line)>height)line--
         var end=measured.getLineEnd(line).coerceIn(start,text.length)
@@ -118,10 +136,7 @@ internal class Layout(
         while(end>start && text[end-1].isWhitespace())end--
         val visible=text.subSequence(0,end)
         val para=visible.text.indexOf("\n\n",start)
-        val result=Leaf(visible,next.coerceAtLeast(from+1),start,if(para<0)end else para)
-        if(cache.size>20)cache.clear()
-        cache[from]=result
-        return result
+        return Leaf(visible,next.coerceAtLeast(from+1),start,if(para<0)end else para)
     }
     // On a cold resume or after changing type, work forward from a nearby break.
     // A reflowed page can overlap the old anchor, but must never skip a passage.

@@ -5,6 +5,7 @@
 - On press, compress a book by 3%, a row by 2%, and an icon by up to 12%. Return with a damped spring. Cancel the old target on a second touch. No delayed navigation.
 - Use one sliding selection pill for Library, Collections and Search. Switches share the response of the pill and briefly stretch as they move.
 - Let appearance controls open from the bottom in 300 ms. Close them faster, in 195 ms. Change the palette over 210 ms, with no flash of a white background in dark mode.
+- Book opening fades in over 165 ms with a small scale change over 200 ms. Closing uses 140 ms and 155 ms respectively. The shelf remains still until the reader covers it.
 - Page changes move a short distance and crossfade. Toolbars animate independently of the text. No bounce on the body, looping decoration, vibration while paging or sound.
 - The reading slider glides to the new location in 210 ms after page turns. While dragging it follows the finger directly.
 - The bookmark fills and gives a small confirmation pulse. Haptics use the system feedback service and depend on the device. Respect disabled system animations and a manual Reduce motion switch.

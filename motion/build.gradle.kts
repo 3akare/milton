@@ -24,7 +24,7 @@ kotlin {
 android {
     namespace="app.readmilton.study"
     compileSdk=35
-    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=2; versionName="0.2" }
+    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=3; versionName="0.3" }
     compileOptions { sourceCompatibility=JavaVersion.VERSION_21; targetCompatibility=JavaVersion.VERSION_21 }
 }
 compose.resources { packageOfResClass="milton.assets" }
