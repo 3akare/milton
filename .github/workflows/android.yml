@@ -156,7 +156,7 @@ jobs:
   # "[release]" in the commit message, or the manual tick box, also publishes v<version>.
   release:
     if: github.event_name != 'pull_request'
-    needs: [checks, apk]
+    needs: [checks, apk, device]
     runs-on: ubuntu-latest
     concurrency:
       group: milton-release

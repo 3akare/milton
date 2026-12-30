@@ -149,6 +149,7 @@ fun main(){
     checkDocuments()
     checkComics()
     checkVoices()
+    checkScale()
     val s=State()
     val cueTest="Dr. Milton walked. Then came rain! "+"unbroken".repeat(40)
     val pieces=cues(cueTest)

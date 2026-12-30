@@ -251,14 +251,19 @@ internal fun analyze(glyphs:List<Glyph>,ratio:Float,figures:List<Rect> = emptyLi
     }
     // A large boxed area full of prose is a panel or a frame, not a figure.
     inside.forEachIndexed{i,list->
-        val prose=list.count{it.box.width>figures[i].width*.6f}
-        if(prose>4)list.forEach{loose.add(Block(it.box,listOf(it),false))}
+        val wide=list.count{it.box.width>figures[i].width*.6f}
+        val sentences=list.count{p->p.glyphs.size>28&&p.box.width>.2f}
+        // A box holding most of the page is the page. Shaded panels, tables and slides must never be silent.
+        val most=list.sumOf{it.glyphs.size}>pieces.sumOf{it.glyphs.size}*.4f
+        if(wide>4||sentences>2||most)list.forEach{loose.add(Block(it.box,listOf(it),false))}
         else if(list.isNotEmpty())loose.add(Block(list.fold(figures[i]){a,b->a.include(b.box)},list,true))
     }
     // Tie running heads and page numbers down before looking for columns.
     val lines=order(loose)
     val sizes=lines.filterNot{it.second}.flatMap{(row,_)->row.map{it.size}}.sorted()
     val body=sizes.getOrNull(sizes.size/2)?:pieces.first().size
+    // In a typewriter document the fixed-width type is the prose.
+    val typed=glyphs.count{it.mono}>glyphs.size*.6f
 
     val text=StringBuilder()
     val boxes=ArrayList<Float>()
@@ -298,7 +303,7 @@ internal fun analyze(glyphs:List<Glyph>,ratio:Float,figures:List<Rect> = emptyLi
             edge&&(pageNumber.matches(line.trim())||edgeLabel(line).let{it.length>3&&it in repeated})->Kind.Furniture
             captionStart.containsMatchIn(line)&&line.length>8&&(size<body*.98f||previous?.kind!=Kind.Body||
                 captionStart.find(line)!!.value.last() in ".:|")->Kind.Caption
-            mono->Kind.Code
+            mono&&!typed->Kind.Code
             isMath(row,line)->Kind.Math
             references->Kind.Reference
             heading->Kind.Heading

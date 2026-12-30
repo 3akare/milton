@@ -496,12 +496,12 @@ class MainActivity:ComponentActivity(){
                 val stored=withContext(Dispatchers.IO){imports.withLock{
                     cacheDir.listFiles().orEmpty().filter{it.name.startsWith("read-") && it.extension=="wav" &&
                         it.lastModified()<System.currentTimeMillis()-86400000}.forEach{it.delete()}
-                    shelf.listFiles().orEmpty().sortedByDescending{it.lastModified()}.mapNotNull{f->
+                    val known=catalog.all()
+                    // Read each date once. Sorting by a live date is slow and can change midway.
+                    shelf.listFiles().orEmpty().map{it to it.lastModified()}.sortedByDescending{it.second}.mapNotNull{(f,_)->
                         val title=prefs.getString("title:"+f.name,null)?:return@mapNotNull null
                         runCatching{
-                            val entry=catalog.saved(f)
-                            if(entry==null)compact(index(f,title))
-                            else entry
+                            known[f.name]?.takeIf{it.first==f.length()}?.second?:compact(index(f,title))
                         }.getOrNull()
                     }
                 }}

@@ -148,7 +148,7 @@ import milton.assets.*
                             }
                             else->"${b.title} ${b.author} ${b.kind}".contains(s.query.trim(),true)
                         }}
-                        val sorted=when(s.sort){1->matches.sortedBy{it.title};2->matches.sortedBy{it.author};else->{
+                        val sorted=when(s.sort){1->matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER){it.title});2->matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER){it.author});else->{
                             val recent=s.history.withIndex().associate{it.value to it.index}
                             matches.sortedBy{recent[it.id]?:Int.MAX_VALUE}
                         }}

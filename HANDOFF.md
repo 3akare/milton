@@ -45,6 +45,13 @@ This is the standing brief. Add to it when the owner says something new, and che
 - Listening stayed on “Preparing audio”. Send small chunks, never the whole book, and save what was made.
 - The library background must be plain. The tinted Continue reading card is fine as it is.
 - Follow the system theme, and make settings easy to find.
+- **Listening to documents is the main purpose.** The owner puts a PDF on, puts in an earpiece and stops looking at the phone. If this does not work on their phone, nothing else matters.
+- **One voice.** Not a list, not the phone's own voice (“phone voices are trash”), not optional files to download. The voice must keep up with playback on a slow phone. They liked how George sounds.
+- **The transcript covers the whole document**, not one page. A nine-page PDF once showed ten lines.
+- **Every symbol must mean something.** An arrow means “this opens another page”. Never put one on an action, a choice or a pop-up. No decoration without a job.
+- **Continue reading card:** the title centered vertically, and one ring with the percentage inside it. No book icon.
+- **Highlights cover exactly the selected words**, never a page or paragraph. A note belongs to selected words and must be visible on the page without opening anything. No page notes.
+- **Be minimalist.** “We just want something that is good, clean, and works as intended.” Do not add features, options or variants that nobody asked for. If a request can be met with one thing, build one. Write the plan down first and check it against this list.
 - Give builds as GitHub release links, never as files in the chat. Keep updates short and plain.
 
 ## What changed after the 0.4 test

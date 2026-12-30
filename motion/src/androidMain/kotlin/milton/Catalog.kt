@@ -22,6 +22,11 @@ internal class Catalog(context:Context):SQLiteOpenHelper(context,"catalog.db",nu
         if(!c.moveToFirst())null else Book(f.name,c.getString(0),c.getString(1),0,c.getString(0),emptyList(),
             indexedCount=c.getInt(2),indexedLength=c.getInt(3))
     }
+    /** Every row at once, with the file size it was made from. One query per book made a large shelf slow to open. */
+    fun all():Map<String,Pair<Long,Book>> =readableDatabase.rawQuery("SELECT id,title,author,units,extent,bytes FROM library",null).use{c->
+        buildMap{while(c.moveToNext())put(c.getString(0),c.getLong(5) to Book(c.getString(0),c.getString(1),c.getString(2),0,c.getString(1),emptyList(),
+            indexedCount=c.getInt(3),indexedLength=c.getInt(4)))}
+    }
     fun record(f:File,b:Book,hash:String){
         writableDatabase.execSQL("INSERT OR REPLACE INTO library VALUES(?,?,?,?,?,?,?)",
             arrayOf<Any>(b.id,b.title,b.author,hash,f.length(),b.count,b.length))
