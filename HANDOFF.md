@@ -27,21 +27,25 @@ Milton should feel like a quiet personal library. Take the quick access and clar
 | Area | Current implementation | Boundaries |
 | --- | --- | --- |
 | Library | Continue reading, cover grid, collections, favorites, history, elapsed time, sort and title/author/format search | Search filters the in-memory book list. History time includes foreground idle time. Large libraries need measurement. |
-| Android entry points | System picker, Open with, Share, multiple attachments and one linked folder | All routes import private copies. There is no temporary open-in-place mode or whole-device scan. Providers must supply readable URIs. |
-| Folder management | Persistent read grant, recursive checks on foreground entry, manual refresh, duplicate detection, unlink and confirmed removal | One tree. No continuous background watcher. Changes can create a new edition. No missing-file repair or full cache manager. |
+| Android entry points | System picker, Open with, Share, multiple attachments, linked folders, a Continue reading widget and a launcher shortcut | All routes import private copies. There is no temporary open-in-place mode or whole-device scan. Providers must supply readable URIs. |
+| Folder management | Persistent read grant, recursive checks on foreground entry, manual refresh, duplicate detection, unlink and confirmed removal, for any number of folders | No continuous background watcher. Changes can create a new edition. No missing-file repair or full cache manager. |
 | Reading | PDF with pinch zoom, sharp tiles, column fit, search, selection, highlights and outline. Continuous or swiped pages. Reflowable EPUB, Markdown, TXT and FB2, image-based CBZ and limited CBR | EPUB styling is partial. Scans have no OCR. No editing or form filling. |
-| Annotations | Page bookmarks, notes, highlights in text and PDF, saved passages in the transcript | Stored locally outside the source document. No export, cloud sync, backup or restore. Uninstalling can lose all of it. |
-| Listening | Two bundled Kokoro voices and the phone’s own voice. Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning | Kokoro may be slower than playback on some phones. No word timestamps. |
-| Appearance | Follows Android light or dark. Light, sepia, dark and OLED themes, optional PDF tint, text size, spacing, margins, sans serif, motion and haptic preferences | No widgets or launcher shortcuts yet. |
+| Annotations | Page bookmarks, notes, highlights in text and PDF, saved passages in the transcript. Backup and restore of the whole library, and notes shared as text | Stored locally outside the source document. Backups are made by hand. Uninstalling without one loses everything. No cloud sync. |
+| Listening | Two bundled Kokoro voices and the phone’s own voice. Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning, sleep timer | Kokoro may be slower than playback on some phones. No word timestamps. |
+| Appearance | Follows Android light or dark. Light, sepia, dark and OLED themes, optional PDF tint, text size, spacing, margins, sans serif, motion and haptic preferences | The widget has not been seen on a real launcher. |
 
-## What the owner said about 0.5
+## What the owner asked for
 
+This is the standing brief. Add to it when the owner says something new, and check work against it before publishing.
+
+- The reader should feel as polished and fluid as an Apple app. Gestures follow the finger, and nothing waits visibly.
+- Keep working down the [delivery tracker](docs/implementation-plan.md#delivery-tracker). Do not stop after each item to report. Keep the tracker and guides current so another agent can take over.
 - Swiping should turn the page, very fluidly, in addition to the arrows beside the slider. Do not remove working controls unless the owner asks.
 - Listening must continue with the screen off. The app needs a splash screen.
 - Listening stayed on “Preparing audio”. Send small chunks, never the whole book, and save what was made.
 - The library background must be plain. The tinted Continue reading card is fine as it is.
 - Follow the system theme, and make settings easy to find.
-- Give builds as GitHub release links, never as files in the chat.
+- Give builds as GitHub release links, never as files in the chat. Keep updates short and plain.
 
 ## What changed after the 0.4 test
 
