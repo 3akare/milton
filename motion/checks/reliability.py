@@ -291,6 +291,12 @@ def papers(ids, expected, slow):
             time.sleep(3 * slow)
             if seen("^Page unavailable$") is not None:
                 fail(f"{name} opened without its page")
+            if name == "encrypted.pdf":
+                # PDFBox, not the page renderer, reads the words. Shrinking could take its ciphers away.
+                tap("^Listen$")
+                wait("quick brown fox", 60 * slow, "the words of an encrypted PDF")
+                shell("cmd media_session dispatch pause")
+                tap("^Return to book$")
         else:
             time.sleep(6 * slow)
             if len(listing("books")) != done:

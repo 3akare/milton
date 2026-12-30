@@ -184,10 +184,12 @@ class MainActivity:ComponentActivity(){
         // PDFBox and 0.5 delete these themselves, unless the process ends first.
         cacheDir.listFiles().orEmpty().filter{it.name.startsWith("PDFBox")&&it.extension=="tmp"||it.name.startsWith("read-")&&it.extension=="wav"}.forEach{it.delete()}
     }
+    /** The phone was short of memory. The file itself may be fine. */
+    private class Crowded(cause:Throwable):java.io.IOException("Not enough memory for this file",cause)
     /** A damaged or hostile file can exhaust the stack or the memory. That refuses the file. It must not end the app. */
     private suspend fun decode(f:File,title:String):Book=try{read(f,title)}
         catch(e:StackOverflowError){throw java.io.IOException("Nested too deeply",e)}
-        catch(e:OutOfMemoryError){engine.pool.clear();throw java.io.IOException("Not enough memory for this file",e)}
+        catch(e:OutOfMemoryError){engine.pool.clear();throw Crowded(e)}
     private suspend fun read(f:File,title:String):Book {
         val pdf=when(f.extension){
             "pdf"->Pages(f,engine)
@@ -304,7 +306,12 @@ class MainActivity:ComponentActivity(){
                 ensureActive()
                 if(folder!=null)catalog.remember(folder,"?${tries+1}")
                 val b=try{shelve(f,name)}catch(e:Exception){
-                    if(folder!=null)catalog.remember(folder,if(e is CancellationException||e is android.database.SQLException)"?$tries" else unreadable)
+                    // Blame the file only when the phone was not the cause. Running out of memory still counts as a try.
+                    if(folder!=null)runCatching{catalog.remember(folder,when{
+                        e is CancellationException||e is android.database.SQLException||StatFs(filesDir.path).availableBytes<20_000_000->"?$tries"
+                        e is Crowded->"?${tries+1}"
+                        else->unreadable
+                    })}
                     throw e
                 }
                 if(folder!=null){
@@ -463,7 +470,7 @@ class MainActivity:ComponentActivity(){
             catalog.forget(b.id)
             val edit=prefs.edit()
             prefs.all.keys.filter{it.contains(b.id)}.forEach{edit.remove(it)}
-            edit.commit()
+            if(!edit.commit())android.util.Log.w("Milton","A removal was not saved")
             coverFile(f).delete()
             File(cacheDir,"comic-"+f.name).deleteRecursively()
             (!f.exists()||f.delete()).also{if(it)mark.delete()}
@@ -607,8 +614,15 @@ class MainActivity:ComponentActivity(){
                         val again=withContext(Dispatchers.IO){imports.withLock{
                             val f=File(shelf,b.id)
                             // It may have been opened or removed meanwhile.
-                            if(!f.isFile||!prefs.contains("title:"+b.id))null
-                            else try{compact(index(f,b.title))}catch(e:CancellationException){throw e}catch(_:Exception){null}
+                            // A file that ends the process twice is left for the reader to open by choice.
+                            val key="tries:"+b.id
+                            val tries=prefs.getInt(key,0)
+                            if(!f.isFile||!prefs.contains("title:"+b.id)||tries>=2)null
+                            else try{
+                                check(prefs.edit().putInt(key,tries+1).commit())
+                                compact(index(f,b.title))
+                            }catch(e:CancellationException){throw e}catch(_:Exception){null}
+                            finally{prefs.edit().remove(key).apply()}
                         }}?:continue
                         val at=s.books.indexOfFirst{it===b}
                         if(at>=0)s.books[at]=again
@@ -671,7 +685,7 @@ class MainActivity:ComponentActivity(){
     }
     override fun onSaveInstanceState(outState:Bundle){
         outState.putString("book",state?.reader?.id)
-        outState.putParcelableArrayList("arriving",ArrayList(asked.flatten()))
+        outState.putParcelableArrayList("arriving",ArrayList(asked.flatten().take(100)))
         super.onSaveInstanceState(outState)
     }
 }
