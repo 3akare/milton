@@ -24,7 +24,7 @@ jobs:
               e = s.OfflineTts(s.OfflineTtsConfig(model=model))
               c = s.GenerationConfig(); c.sid = 5 if steps else 0
               if steps: c.num_steps = steps; c.extra["lang"] = "en"
-              e.generate("Hello there.", c); t = time.time(); a = e.generate(x, c); t = time.time() - t
+              g = (lambda q: e.generate(q, c)) if steps else (lambda q: e.generate(q)); g("Hello there."); t = time.time(); a = g(x); t = time.time() - t
               print(f"::notice::{name} {model.num_threads} threads steps {steps}: rtf {t / (len(a.samples) / a.sample_rate):.3f}", flush=True)
           for n in (1, 2, 4):
               run("piper", M(vits=s.OfflineTtsVitsModelConfig(model=glob.glob("piper/*.onnx")[0], tokens="piper/tokens.txt", data_dir="piper/espeak-ng-data"), num_threads=n))
