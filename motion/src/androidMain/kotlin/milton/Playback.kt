@@ -53,6 +53,8 @@ internal class Playback:Service(){
         if(now==null)leave()
         return START_NOT_STICKY
     }
+    // Android shows media session notices without the notification permission, so Milton never asks for it.
+    @android.annotation.SuppressLint("NotificationPermission")
     private fun update(start:Boolean=false){
         val n=now
         val playing=n?.playing==true
