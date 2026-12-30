@@ -1,6 +1,6 @@
 # Milton Android handoff
 
-**Current build** — 0.7 on `claude/pensive-faraday-812wfc`, a **test build** for Android 9 and newer. [Download the latest](https://github.com/3akare/milton/releases/download/test/Milton.apk). The previous baseline is [0.5, commit 811eb31](https://github.com/3akare/milton/commit/811eb31fcdf2ee4f2352fe73b5a923beda1356ec). Until the [signing secrets](docs/cloud-build.md#ci-builds-and-releases) are added, each CI build has its own key and cannot update another. Production signing, phone validation and distribution are open.
+**Current build** — 0.7 on `claude/pensive-faraday-812wfc`, a **test build** for Android 9 and newer. [Download the latest](https://github.com/3akare/milton/releases/download/test/Milton.apk). The previous baseline is [0.5, commit 811eb31](https://github.com/3akare/milton/commit/811eb31fcdf2ee4f2352fe73b5a923beda1356ec). CI has signed with the owner's permanent key since 30 December 2026 ([signing](docs/cloud-build.md#ci-builds-and-releases)), so later builds can update these. Earlier builds must be uninstalled once. Production signing, phone validation and distribution are open.
 
 | If you need to… | Start here |
 | --- | --- |

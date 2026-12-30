@@ -107,7 +107,7 @@ On a disposable device with matching signatures, use `adb install -r "$CURRENT_A
 
 **Download a build.** The newest successful push is always [Milton.apk in the test release](https://github.com/3akare/milton/releases/download/test/Milton.apk). Numbered versions stay on the [Releases page](https://github.com/3akare/milton/releases). Both are public.
 
-**Signing.** Add these under repository Settings → Secrets and variables → Actions. Keep a private backup of the key. Losing it means later builds cannot update installed copies.
+**Signing.** Add these under repository Settings → Secrets and variables → Actions. Keep a private backup of the key. Losing it means later builds cannot update installed copies. The secrets are set. Builds from run 52799979816 on carry certificate SHA-256 `5ee5efc911fc1f7b06fe7cbd17bd286f942dd2999468ff93e78b66990c8dfbc7`.
 
 | Secret | Value |
 | --- | --- |
