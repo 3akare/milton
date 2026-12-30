@@ -123,6 +123,20 @@ Without the secrets, for example on a pull request from a fork, the APK name end
 2. Put `[release]` in the commit message, or run the workflow by hand with the release box ticked. It publishes `v<version>` as a prerelease and refuses a version that exists. Manual runs appear only once the workflow is on `main`.
 3. Resolve the rights review listed below before calling a version stable.
 
+## Verification record for 0.6
+
+| Evidence | Result and scope |
+| --- | --- |
+| Host checks | `previewMotion` and `catalog.py` pass. New coverage: page order and spoken text, pinch, tiles, pan, column fit, PDF selection and search, three swipes in under half a second, Markdown, encodings, and the amount of text sent ahead to the voice. |
+| Layout review | 18 captures inspected at 320, 392 and 844 dp, up to font scale 2.0. |
+| Android 11 emulator, no acceleration | Import through Open with, two-column rendering, swipes, system dark theme, Settings and the voice setup progress worked. Too slow to finish synthesis. |
+| Android 14 emulator in CI | CI_DEVICE |
+| Speech speed | Kokoro took about 0.7 s per second of speech on a busy 4-core server. A phone may be slower than playback. |
+
+The [device check](../motion/checks/device.py) runs in CI after every build. To run it yourself: `python3 checks/device.py Milton.apk shots` from `motion/`, with a rootable emulator connected. Its timings are readable in the job log.
+
+**Still unverified** — any physical phone, audible speech quality on Android, frame pacing, upgrading from 0.5, folder grants after reboot, TalkBack and large libraries.
+
 ## Verification record for 0.5
 
 The following results apply to application revision `811eb31`. Later documentation commits do not change that code.

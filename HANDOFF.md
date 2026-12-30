@@ -1,6 +1,6 @@
 # Milton Android handoff
 
-**Current baseline** — [0.5, commit 811eb31](https://github.com/3akare/milton/commit/811eb31fcdf2ee4f2352fe73b5a923beda1356ec) on [3akare/milton](https://github.com/3akare/milton). This is a signed **test build** for Android 9 and newer. The original test APK used the same debug certificate as 0.4. Production signing, device validation and distribution are open.
+**Current build** — 0.6 on `claude/pensive-faraday-812wfc`, a **test build** for Android 9 and newer. [Download the latest](https://github.com/3akare/milton/releases/download/test/Milton.apk). The previous baseline is [0.5, commit 811eb31](https://github.com/3akare/milton/commit/811eb31fcdf2ee4f2352fe73b5a923beda1356ec). Until the [signing secrets](docs/cloud-build.md#ci-builds-and-releases) are added, each CI build has its own key and cannot update another. Production signing, phone validation and distribution are open.
 
 | If you need to… | Start here |
 | --- | --- |
@@ -24,15 +24,23 @@ Milton should feel like a quiet personal library. Take the quick access and clar
 
 ## What works and where it stops
 
-| Area | 0.5 implementation | Boundaries |
+| Area | Current implementation | Boundaries |
 | --- | --- | --- |
 | Library | Continue reading, cover grid, collections, favorites, history, elapsed time, sort and title/author/format search | Search filters the in-memory book list. History time includes foreground idle time. Large libraries need measurement. |
 | Android entry points | System picker, Open with, Share, multiple attachments and one linked folder | All routes import private copies. There is no temporary open-in-place mode or whole-device scan. Providers must supply readable URIs. |
 | Folder management | Persistent read grant, recursive checks on foreground entry, manual refresh, duplicate detection, unlink and confirmed removal | One tree. No continuous background watcher. Changes can create a new edition. No missing-file repair or full cache manager. |
-| Reading | PDF rendering, thumbnails, zoom, continuous or paginated navigation, reflowable EPUB, TXT and FB2, image-based CBZ and limited CBR | EPUB styling is partial. Scans have no OCR. PDF text extraction serves listening. Native page text selection, visual PDF highlighting and PDF search remain open. |
-| Annotations | Page bookmarks, notes, highlights and selection actions on reflowable text, saved passages in the transcript | Stored locally outside the source document. No export, cloud sync, backup or restore. Uninstalling can lose all of it. |
-| Listening | Two bundled English Kokoro voices, follow mode, tap to seek, pause/resume, previous/next, 1×, 1.5× and 2×, passage pinning | Passage-level highlighting. No word timestamps, background player, lock-screen controls or guaranteed gapless playback. |
-| Appearance | Light, sepia, dark and OLED themes, text size, spacing, margins, sans serif, motion and haptic preferences | Controls live in context. A consolidated Settings screen, widgets and launcher shortcuts are future work. |
+| Reading | PDF with pinch zoom, sharp tiles, column fit, search, selection, highlights and outline. Continuous or swiped pages. Reflowable EPUB, Markdown, TXT and FB2, image-based CBZ and limited CBR | EPUB styling is partial. Scans have no OCR. No editing or form filling. |
+| Annotations | Page bookmarks, notes, highlights in text and PDF, saved passages in the transcript | Stored locally outside the source document. No export, cloud sync, backup or restore. Uninstalling can lose all of it. |
+| Listening | Two bundled Kokoro voices and the phone’s own voice. Column-aware PDF order, about three minutes prepared ahead, finished speech saved, follow mode, seek, 1×, 1.5× and 2×, passage pinning | Kokoro may be slower than playback on some phones. No word timestamps, background player or lock-screen controls. |
+| Appearance | Follows Android light or dark. Light, sepia, dark and OLED themes, optional PDF tint, text size, spacing, margins, sans serif, motion and haptic preferences | No widgets or launcher shortcuts yet. |
+
+## What the owner said about 0.5
+
+- Swiping should turn the page, very fluidly. No tap targets at the side.
+- Listening stayed on “Preparing audio”. Send small chunks, never the whole book, and save what was made.
+- The library background must be plain. The tinted Continue reading card is fine as it is.
+- Follow the system theme, and make settings easy to find.
+- Give builds as GitHub release links, never as files in the chat.
 
 ## What changed after the 0.4 test
 
@@ -45,13 +53,18 @@ The owner reported uneven title transitions, a sheet handle that did nothing, an
 
 ## Research-paper listening
 
-The owner wants a two-column paper read in the sequence a human would follow, without hearing code syntax, raw formulas or graph labels. In 0.5 the PDF extractor flattens each page before narration. The [implementation plan](docs/research-paper-listening.md) covers layout recovery, what to speak, how to inspect skipped blocks and how to keep existing passage bookmarks valid.
+The owner wants a two-column paper read in the sequence a human would follow, without hearing code syntax, raw formulas or graph labels. 0.6 orders and filters each page this way. The [plan](docs/research-paper-listening.md) lists what remains.
 
-Use the [live task table](docs/research-paper-listening.md#live-implementation-tracker) to pick up this work and record progress. It is the source of truth for this feature. The [synthetic two-column example](motion/checks/fixtures/research-columns.json) specifies expected reading order, spoken text and intentional omissions. It is a test specification, separate from the current app.
+Use the [live task table](docs/research-paper-listening.md#live-implementation-tracker) to pick up this work and record progress. It is the source of truth for this feature. The [synthetic two-column example](motion/checks/fixtures/research-columns.json) specifies expected reading order, spoken text and intentional omissions. The host checks run it.
 
 ## Recommended next work
 
-Use the [delivery tracker](docs/implementation-plan.md#delivery-tracker) as the current work queue. Protect old libraries and the test signing identity. Prioritize first-class Markdown, reliable TXT import, Android default-handler guidance, adaptive controls and opt-in speech data. Reuse any compatible model already installed by 0.5. The next agent should also review the [observed layout issues](docs/implementation-plan.md#review-findings-to-reproduce). These findings come from desktop Compose scenes and need confirmation on Android.
+Use the [delivery tracker](docs/implementation-plan.md#delivery-tracker) as the current work queue. In order:
+
+1. **VOICE-2.** Ask the owner how listening behaves on their phone. If Kokoro is slow there, measure a lighter voice. Then add background playback.
+2. **DATA-2.** Backup and restore, before more people keep notes in Milton.
+3. **UX-3 and PERF-1.** Measure frame timing on a phone.
+4. **LIB-1.** Multiple folders and repair of missing files.
 
 The storage work still includes multiple folder grants, repair, safe removal, indexed library performance and a round-trip backup. Do not treat a clean-install success as proof of a safe upgrade. The provider, performance and audio device checks remain open.
 
@@ -59,7 +72,6 @@ The storage work still includes multiple folder grants, repair, safe removal, in
 
 | Milestone | Intended scope |
 | --- | --- |
-| 0.6 | Research-paper narration and shared page geometry for PDF search, selection, highlights and annotations. Decide OCR scope separately. |
 | 0.7 | EPUB fidelity, navigation, format coverage and reading customization. |
 | 0.8 | Backup and restore, annotation export, accessibility, widgets and shortcuts. Bring data protection forward if storage changes require it. |
 | 0.9 | Reliability, device profiling, large libraries, battery and memory pressure tests. |

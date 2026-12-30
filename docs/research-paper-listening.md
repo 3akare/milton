@@ -16,13 +16,13 @@ Update this table in place. Each row has a stable ID. Keep the current status he
 
 | ID | State | Deliverable and exit check | Next action or evidence |
 | --- | --- | --- | --- |
-| RP-01 | Ready | Executable layout tests. A row-sorted baseline fails the two-column case. A known-correct order passes. | Start with [the synthetic page](../motion/checks/fixtures/research-columns.json). Add a single-column control and a rotated equivalent. |
-| RP-02 | Queued | Positioned extraction. Each visible source span resolves to a page, original text and bounds. Extraction restrictions still apply. | Capture PDFBox positions on Android. Compare against a rendered page, including crop and rotation. |
-| RP-03 | Queued | Reading order. Mixed-width bands, unequal columns, cross-column sentences and page continuations match the expected sequence. | Implement a pure Kotlin ordering pass for RP-01 inputs. Can proceed alongside RP-02. |
-| RP-04 | Queued | Content policy. Code, display math, graph labels and citation markers stay silent by default. Meaningful numbers and surrounding prose survive. | Test the spoken and omitted spans separately. Include deliberately ambiguous cases. |
-| RP-05 | Queued | Transcript and controls. Tapping, following, pausing, seeking, inspecting an omission and returning to speech work across page boundaries. | Pass ordered cues to the existing listener. Extend the fake narrator checks. |
-| RP-06 | Queued | Stable bookmarks. Old 0.5 pins still open correctly and a policy change never shifts a saved passage to unrelated text. | Add migration fixtures before switching the default PDF path. Test cold restart and a changed extraction version. |
-| RP-07 | Queued | Phone validation. Measure ordering, false omissions, buffering and memory on real PDFs in airplane mode. | Run the acceptance set below. Record device results and remaining limitations before enabling by default. |
+| RP-01 | Host verified | Executable layout tests. A known-correct order passes in four input orders, with single-column, three-column and table controls. | [PageChecks.kt](../motion/src/desktopMain/kotlin/milton/PageChecks.kt). Add a rotated page. |
+| RP-02 | In progress | Positioned extraction. [PdfDocument.kt](../motion/src/androidMain/kotlin/milton/PdfDocument.kt) reads glyph boxes and figures with PDFBox. A generated two-column PDF produced the right order on an Android 11 emulator. | Compare boxes with rendered pages for crop, rotation and unusual fonts. |
+| RP-03 | Host verified | Reading order in [PageText.kt](../motion/src/commonMain/kotlin/milton/PageText.kt): gutter detection, then recursive columns. | Join a sentence that crosses a page. Collect real failures as synthetic fixtures. |
+| RP-04 | Host verified | Code, display math, figures, references, running headers and citation markers are silent. Numbers, percentages, units and intervals are spoken. | [PageChecks.kt](../motion/src/desktopMain/kotlin/milton/PageChecks.kt). Tune with real papers. |
+| RP-05 | In progress | Tapping, following, pausing and seeking work across pages. Pages with only silent content are passed over. The next page is prepared early. | Show what was skipped in the transcript, with a read-once action. |
+| RP-06 | Host verified | 0.5 pins are matched by their saved words. New pins use offsets from 1,000,000 up, so the two never mix. A pin with no match opens paused. | Test a real 0.5 to 0.6 upgrade. |
+| RP-07 | Ready | Phone validation. Measure ordering, false omissions, buffering and memory on real PDFs in airplane mode. | Run the acceptance set below and record device results. |
 
 ### How to continue
 

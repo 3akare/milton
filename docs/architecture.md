@@ -1,4 +1,4 @@
-# Milton 0.5 code and data map
+# Milton 0.6 code and data map
 
 [Project handoff](../HANDOFF.md) · [Build and test](cloud-build.md) · [Controls and supported files](../motion/README.md)
 
@@ -15,6 +15,8 @@ The Gradle project is [motion](../motion/build.gradle.kts). Android supplies the
 | Text layout | [Flow.kt](../motion/src/commonMain/kotlin/milton/Flow.kt) measures a leaf, maps its displayed text back to source offsets and retains recently measured leaves. [ReadingSurface.kt](../motion/src/commonMain/kotlin/milton/ReadingSurface.kt) handles text selection, illustrations, continuous reading, zoom and tap behavior. |
 | Reader | [Reader.kt](../motion/src/commonMain/kotlin/milton/Reader.kt) builds the layout, renders PDF bitmaps and text, drives page turns, scrubbing, toolbars and adjacent-page preparation. |
 | EPUB, FB2 and comics | [EpubText.kt](../motion/src/jvmShared/kotlin/milton/EpubText.kt) parses EPUB metadata, spine order, XHTML, headings and supported styling. [Formats.kt](../motion/src/jvmShared/kotlin/milton/Formats.kt) handles FB2, bounded archive reads and comic ordering. [Comics.kt](../motion/src/androidMain/kotlin/milton/Comics.kt) decodes Android images and reads CBZ and CBR. |
+| PDF pages | [PdfDocument.kt](../motion/src/androidMain/kotlin/milton/PdfDocument.kt) renders pages and sharp tiles, and collects positioned glyphs. [PageText.kt](../motion/src/commonMain/kotlin/milton/PageText.kt) orders and classifies them. [Zoom.kt](../motion/src/commonMain/kotlin/milton/Zoom.kt) owns pinch, pan and page tint. [Marks.kt](../motion/src/commonMain/kotlin/milton/Marks.kt) owns selection and highlights. [PdfPanels.kt](../motion/src/commonMain/kotlin/milton/PdfPanels.kt) owns search, outline and thumbnails. |
+| Markdown and text | [Markdown.kt](../motion/src/jvmShared/kotlin/milton/Markdown.kt) holds the format registry, text decoding and the Markdown layout. |
 | Bitmap memory | [PagePool.kt](../motion/src/jvmShared/kotlin/milton/PagePool.kt) shares one byte-limited LRU and renderer mutex across document IDs, pages and widths. |
 | Narration | [Listening.kt](../motion/src/commonMain/kotlin/milton/Listening.kt) defines the transcript, cue boundaries, `Pin`, `Narrator` interface and transport controls. [Voice.kt](../motion/src/androidMain/kotlin/milton/Voice.kt) implements offline synthesis, buffering, audio focus and playback. |
 | Desktop | [Desktop.kt](../motion/src/desktopMain/kotlin/milton/Desktop.kt) opens a temporary TXT reader. [Preview.kt](../motion/src/desktopMain/kotlin/milton/Preview.kt) runs headless interaction checks with controlled input, a fake narrator and synthetic fixed pages. |
@@ -45,7 +47,7 @@ Paths below are relative to the Android app sandbox. Use Android's directory API
 | `filesDir/books/<uuid>.<ext>` | Imported book bytes. The filename is `Book.id`. | Preserve IDs across migrations or remap every dependent record. Built-in sample IDs are separate. |
 | `catalog.db` version 1 | `library(id, title, author, hash, bytes, units, extent)` and `sources(uri, stamp, book)`. Index on hash. | `SQLiteOpenHelper.onUpgrade` is empty in 0.5. Add migration tests before changing the schema. Losing source records also loses intentional removal markers. |
 | SharedPreferences `milton` | Book registration, reading data, preferences and the linked tree URI. | Required for restoration. The URI string alone cannot restore an Android read grant. |
-| `cacheDir/cover-<id>.webp` and `cacheDir/read-*.wav` | Cover thumbnails and generated speech. | Disposable. There is no persistent rendered PDF page cache. |
+| `cacheDir/cover-<id>.webp` and `cacheDir/speech/` | Cover thumbnails and generated speech. | Disposable. There is no persistent rendered PDF page cache. |
 | `noBackupFilesDir/kokoro-986f8279/` | Extracted model, speakers, tokens, phoneme data and completion marker. | Recreated from packaged assets on first use. Change the extraction version when updating assets. |
 
 Android backup is disabled in the manifest. The storage figure in the UI sums files under the books directory. It excludes the APK, unpacked speech model, caches and database.
@@ -62,8 +64,9 @@ All keys below are literal templates. Replace `<id>` with the stable book ID. `S
 | `favorite<id>`, `shelves`, `shelf:<label>:<id>` | Favorite flag, newline-separated collection names and membership. |
 | `bookmark<key>`, `highlight<key>`, `note<key>`, `anchors:<id>` | Flags and notes keyed by `Book.key` plus an index of off-boundary anchors. |
 | `ranges:<id>` | Comma-separated source text ranges written as `start-end`. The end is exclusive. |
-| `pins:<id>`, `speech:<id>` | Newline-separated `at:start:label` passage pins and the last PDF speech location as `page:offset`. Pin labels can contain colons. |
-| `size`, `spacing`, `margin`, `theme`, `sans`, `continuous`, `feedback`, `reduce`, `voice`, `speed` | Appearance, behavior and listening choices. Voice and speed use list indices. |
+| `quads:<id>` | PDF highlights, one per line, as `page\|l,t,r,b;…\|text`. Boxes are fractions of the page. |
+| `pins:<id>`, `speech:<id>` | Newline-separated `at:start:label` passage pins. A PDF `start` of 1,000,000 or more counts in column-aware text, and a smaller one is a 0.5 pin matched by its label. Also and the last PDF speech location as `page:offset`. Pin labels can contain colons. |
+| `size`, `spacing`, `margin`, `theme`, `auto`, `tint`, `sans`, `continuous`, `feedback`, `reduce`, `voice`, `speed` | Appearance, behavior and listening choices. Voice and speed use list indices. `auto` follows Android’s light or dark setting. When it is absent, a stored nonzero `theme` counts as a choice. |
 
 Text positions use Kotlin string offsets in the parsed source. Fixed pages use zero-based page indices. For text, `splitPages` and `Book.starts` retain older section locations even though the visible page depends on width and typography. At a section boundary `Book.key` is `<id>:<section>`. Elsewhere it is `<id>:@<offset>`. Changing parsing whitespace or section splitting can move saved locations. Preserve fixtures before editing either.
 
@@ -88,10 +91,10 @@ At normal zoom, after a 90 ms delay the reader requests the next page in the cur
 
 ## Listening pipeline
 
-This section describes 0.5. The [research-paper plan](research-paper-listening.md) proposes a positioned extraction path before speech synthesis. Its [tracker](research-paper-listening.md#live-implementation-tracker) records implementation status.
+`State.listen` selects the starting point. `Listening` derives short cues from reflowable text or from one PDF page's ordered text. Splitting is a text operation. Only the current cue and about 2,700 following characters go to the voice, or 450 with battery saver. PDF pages read the next page early so speech can cross the turn.
 
-`State.listen` selects the starting point. `Listening` derives cues from reflowable text or calls `Pages.extract` for one PDF page using PDFBox. It checks text extraction permission and uses positional ordering. The normal PDF display remains Android's renderer. Empty or scanned pages can require an explicit Next. The cue splitter uses punctuation, paragraph breaks and a roughly 128-character limit.
+`Voice` makes one sentence at a time on a serial worker. Each clip is named by a hash of voice and text and written under that name only when complete, so repeats and rereading cost nothing. Neural speech is stored as 56 kbps AAC in `cacheDir/speech`, up to 400 MB. Android may clear it. When a sentence is not saved, `opening` splits it at an early clause so sound can start sooner. A running native synthesis cannot be cancelled, and its clip is still kept.
 
-Android `Voice` runs sherpa-onnx on a serial worker using two inference threads. The pinned Kokoro model maps Heart to speaker 3 and George to 26. The worker prepares WAV audio for the current cue and one cue ahead. Reuse requires the same voice and text. A generation counter rejects obsolete callbacks after a seek. The native inference already running can still take time.
+Voices 0 and 1 are Kokoro speakers 3 and 26. Voice 2 is Android's own engine, restricted to voices that work offline. `slow` compares recent synthesis time with playback time, and the listener then offers voice 2.
 
-The main thread owns `MediaPlayer` and audio focus. Pause retains the current player. Rate changes use playback parameters. Switching voice restarts the cue. Completion advances the transcript. Leaving the activity pauses playback. Closing listening releases the player and keeps a reading location, without saving a millisecond timestamp. The highlighted passage can appear while audio is preparing. Test actual synchronization and timing on hardware.
+The main thread owns `MediaPlayer` and audio focus. Moving to the next sentence keeps focus. Pause retains the current player. Leaving the activity pauses playback. The model is released when Android asks for memory in the background.

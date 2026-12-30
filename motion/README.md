@@ -1,4 +1,4 @@
-# Milton · Android reader 0.5
+# Milton · Android reader 0.6
 
 Milton uses Kotlin Multiplatform and Compose Multiplatform. The Android app targets Android 9 (API 28) and later. It uses the centered Newsreader M and six illustrated sample books. The library is local. Define passes only the selected text to an external Android dictionary or text processor, which may have its own network policy. This prototype has no server, account, analytics, sync, or network permission.
 
@@ -6,7 +6,14 @@ Milton uses Kotlin Multiplatform and Compose Multiplatform. The Android app targ
 
 If Android shows Milton in **Open with**, choose **Always** when offered to reuse that choice for matching requests. A sender that forces a chooser or uses its own viewer can behave differently. Share and the + picker are separate actions. See [the Android defaults guide](../docs/documents.md#what-a-reader-can-do-today).
 
-This build supports TXT. Markdown can sometimes appear as plain text but has no dedicated reader yet. See [planned format support](../docs/documents.md#format-coverage) and the [implementation tracker](../docs/implementation-plan.md).
+## What changed in 0.6
+
+- **Swipe to turn.** The page follows your finger and keeps its speed. Quick swipes all count. The arrows and edge taps are gone. A tap only shows or hides the tools.
+- **PDF.** Pinch from where your fingers are, and the page sharpens when you stop. Double-tap to fit a column. Search the text. Hold a word to select, copy, define, highlight or listen from there. Contents shows the document outline and page thumbnails.
+- **Papers.** Two-column pages are read in the right order. Code, formulas, figure labels, references and citation markers are skipped.
+- **Listening.** Speech starts from a short first clause, and about three minutes are prepared ahead. Finished speech is saved on the phone. First use shows its progress. Tap the voice name for Heart, George or the phone's own voice.
+- **Theme.** Milton follows Android's light or dark setting. **Settings**, the gear on the library, has the other themes. In a PDF, **Match pages to theme** also tints the paper.
+- **Markdown** files open as formatted books. Plain text keeps its spacing.
 
 ## What changed in 0.5
 
@@ -14,7 +21,7 @@ This build supports TXT. Markdown can sometimes appear as plain text but has no 
 
 Use **+** to choose a file from Android's document picker. Android Files and other providers can also send a book attachment to Milton with **Open with** or **Share**. The sending app must supply a readable content URI and a supported MIME type. A single book opens immediately. Sharing several files adds them to the library. Sharing a web link or plain message does not import a book.
 
-Open **Library options → Files & storage → Link a folder**. Android grants access to the tree you select. Milton checks that tree and its subfolders on foreground entry. You can also check manually. It does not scan your phone or run a background monitoring service. A cloud-backed provider may download files using its own connection. Stop checking the folder to release the grant while retaining the copies.
+Open **Settings → Files & storage → Link a folder**. Android grants access to the tree you select. Milton checks that tree and its subfolders on foreground entry. You can also check manually. It does not scan your phone or run a background monitoring service. A cloud-backed provider may download files using its own connection. Stop checking the folder to release the grant while retaining the copies.
 
 An SQLite catalog records size, title, author, digest, length and folder metadata. The source URI, name, size and modification time allow unchanged entries to be skipped. If the provider reports neither size nor date, use **+** to import a changed file. Different editions remain separate. Renames with identical bytes resolve to one copy. Missing originals never delete local books. Reading progress, bookmarks and preferences stay in the existing preference store.
 
@@ -22,13 +29,11 @@ Use a book's **… → Remove from Milton** to confirm removal of its private co
 
 ### Listening
 
-Tap the headphones in a book. For a specific starting point in reflowable text, select a passage first and tap the headphones beside the selection. Tap any transcript passage to play from there. The dock switches to speed, previous, pause or play, next and follow. Tap the voice name to switch between Heart and George. These are local English Kokoro voices. Speeds are 1×, 1.5× and 2×. The active passage is highlighted even while it is being prepared. Long sentences are split at nearby spaces.
+Tap the headphones in a book. For a specific starting point in reflowable text, select a passage first and tap the headphones beside the selection. Tap any transcript passage to play from there. The dock switches to speed, previous, pause or play, next and follow. Tap the voice name to switch voices. Heart and George are local English Kokoro voices. Speeds are 1×, 1.5× and 2×. The active passage is highlighted even while it is being prepared. Long sentences are split at nearby spaces.
 
 The bookmark in listening mode saves the current passage. The bookmark beside a text selection saves its start and a short excerpt. Open **Bookmarks & notes → Saved passages** to return with playback paused. The down arrow leaves listening and returns to the book at the active passage. PDF bookmarks in this view refer to extracted text on a page. The original PDF is never rewritten.
 
-First use extracts approximately 153 MiB of model data to private storage. Synthesis runs off the UI thread and prepares one passage ahead. A slow device can have gaps between passages. Pause keeps the Android media player at its current position. Switching voices restarts the passage. Leaving the app pauses playback. Closing listening or restarting restores a passage instead of a millisecond position. There is no lock-screen or background player.
-
-PDF text extraction uses PDFBox on demand. Reading order depends on the file, especially for columns, footnotes and repeated headers. Image-only pages require OCR, which this build does not include. Advance with Next when a page has no readable text. Comics do not offer listening.
+First use extracts approximately 153 MiB of model data to private storage. A phone that makes speech slower than it plays can still pause between sentences with Heart or George. The phone's own voice avoids that. Leaving the app pauses playback. There is no lock-screen or background player yet. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
 
 ### Motion
 
@@ -38,7 +43,7 @@ The three destinations share a fixed title position and timed fades. Their lists
 
 1. Press and hold a book cover to open its menu. Favorite it or add it to a named collection. Collections also contains reading history and time spent reading. The timer counts foreground reading time with sheets closed, including idle time. Tap Search to look for a title or author. The active tab slides into place.
 2. Resume Moby Dick. Tap the bookmark in the upper right. Toggle it quickly to check that the confirmation pulse settles. Haptics depend on Android and device settings.
-3. Tap Aa. Switch between light, sepia, charcoal and OLED. Adjust type, margins and line spacing. Tap a switch repeatedly. Use Reduce motion to compare. The library filter button also opens appearance settings.
+3. Tap Aa. Switch between light, sepia, charcoal and OLED. Adjust type, margins and line spacing. Tap a switch repeatedly. Use Reduce motion to compare. The gear on the library opens the same settings.
 4. Close the sheet and tap the page to hide the tools. Swipe to turn pages. Change the text size and check the first line. The text reader saves your location in the book independently of the screen size, margins and font. Progress is a percentage of the source text. PDFs retain their printed page order.
 5. Use the + button to import a small local file. For PDFs use + and − zoom and the contents icon for thumbnails. For text, use Contents to jump to an EPUB heading and the magnifier to find a passage. Long-press text and adjust the selection handles, then use Highlight or Define. The marker also works on the first paragraph shown. The notebook opens notes at saved locations.
 6. Switch on Continuous scrolling in Aa, or in the gear menu for a PDF or comic. Double-tap or pinch a fixed page to zoom. Drag down from the top toolbar to return to the library. Paged text supports the gesture from the page too. The hidden text toolbar shows approximate minutes remaining at 220 words per minute.

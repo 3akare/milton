@@ -51,7 +51,8 @@ import milton.assets.*
         val folder=rememberLazyListState()
         val scope=rememberCoroutineScope()
         val focus=androidx.compose.ui.platform.LocalFocusManager.current
-        val titleSize=if(maxWidth<365.dp)30 else 37
+        // Large system text already enlarges the title. Keep the longest one whole.
+        val titleSize=((if(maxWidth<365.dp)30 else 37)/(androidx.compose.ui.platform.LocalDensity.current.fontScale/1.25f).coerceAtLeast(1f)).toInt()
         val tab=updateTransition(s.tab,label="Destination")
         val motion=s.motion
         val activeScroll=when(s.tab){0->library;1->if(s.filter.isEmpty())collections else folder;else->results}

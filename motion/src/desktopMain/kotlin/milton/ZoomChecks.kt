@@ -50,7 +50,13 @@ internal class TestPdf(override val count:Int=6):Pdf {
 
 internal fun checkZoom(s:State,scene:ImageComposeScene,density:Float,now:()->Long,frame:()->Unit,save:(String)->Unit){
     // Debounced work waits on real time, while frames follow the simulated clock.
-    fun hold(name:String){repeat(8){Thread.sleep(35);frame()};save(name)}
+    // [until] gives a busy machine up to six more seconds.
+    fun hold(name:String,until:()->Boolean={true}){
+        repeat(8){Thread.sleep(35);frame()}
+        var left=170
+        while(!until()&&left-->0){Thread.sleep(35);frame()}
+        save(name)
+    }
     val outer=s.reader!!
     val pdf=TestPdf()
     val b=Book("zoom.pdf","Zoom","Test",0,"",emptyList(),pdf)
@@ -73,9 +79,10 @@ internal fun checkZoom(s:State,scene:ImageComposeScene,density:Float,now:()->Lon
     check(live in 2.6f..3.1f){"Pinch gave $live"}
     scene.sendPointerEvent(PointerEventType.Release,listOf(ComposeScenePointer(PointerId(10),(focus-Offset(90f,0f))*density,false,PointerType.Touch),
         ComposeScenePointer(PointerId(11),(focus+Offset(90f,0f))*density,false,PointerType.Touch)),timeMillis=now()/1000000)
-    hold("pinched")
+    fun sharp()=pdf.tiles.isNotEmpty()&&pdf.tiles.last().let{it.second>588*2&&it.first.width<.7f}
+    hold("pinched",::sharp)
     check(abs(s.zoom-live)<.02f)
-    check(pdf.tiles.isNotEmpty()&&pdf.tiles.last().let{it.second>588*2&&it.first.width<.7f}){"No sharp tile: ${pdf.tiles}"}
+    check(sharp()){"No sharp tile: ${pdf.tiles}"}
     check(s.position==0&&s.reader===b)
     // A drag inside the zoomed page pans. It must not turn the page.
     send(PointerEventType.Press,Offset(200f,400f))
@@ -99,7 +106,7 @@ internal fun checkZoom(s:State,scene:ImageComposeScene,density:Float,now:()->Lon
         send(PointerEventType.Press,Offset(100f,240f))
         send(PointerEventType.Release,null)
     }
-    hold("column")
+    hold("column"){s.zoom>2.2f&&pdf.tiles.last().first.let{it.left<=.06f&&it.right in .49f..(.6f)}}
     check(s.zoom in 2.2f..2.35f){"Column fit gave ${s.zoom}"}
     val fit=pdf.tiles.last().first
     check(fit.left<=.06f&&fit.right in .49f..(.6f)){"Column is off center: $fit"}

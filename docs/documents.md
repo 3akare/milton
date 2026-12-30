@@ -1,6 +1,6 @@
 # Opening and reading documents on Android
 
-[Delivery tracker](implementation-plan.md#delivery-tracker) · [0.5 controls and limits](../motion/README.md#scope) · [Listening to papers](research-paper-listening.md)
+[Delivery tracker](implementation-plan.md#delivery-tracker) · [current controls and limits](../motion/README.md#scope) · [Listening to papers](research-paper-listening.md)
 
 ## The experience to build
 
@@ -22,8 +22,8 @@ The first column is the delivery scope. Treat the last column as tests or propos
 
 | Format | Verified from 0.5 code | Required behavior and test fixtures |
 | --- | --- | --- |
-| **Markdown** — .md, .markdown | Missing explicit support. A provider reporting text/plain can cause a manual import as raw TXT. The folder scan skips these extensions. | Highest new format priority. Add text/markdown and compatibility alias text/x-markdown. Handle named Markdown arriving as text/plain. Check headings, lists, formatting, links, code, tables and raw view. |
-| **TXT** — .txt | text/plain registered. Private import, UTF-8 text, 1 MiB input cap. Current reader removes carriage returns and trims edges. | Preserve spaces, tabs, blank lines and literal markup. Handle UTF-8 BOM, CRLF, CR-only and UTF-16 with BOM, with an explicit encoding choice for undecodable input. Do not silently replace bad bytes. Test long lines and bounded large-file handling before raising limits. |
+| **Markdown** — .md, .markdown | 0.6: text/markdown and text/x-markdown, plus named files arriving as text/plain. Headings, lists, tasks, emphasis, code, quotes and tables as rows. Remote images and HTML stay inert. 1 MiB. | Rendered / Source toggle, opening links after confirmation, local images. |
+| **TXT** — .txt | 0.6: UTF-8, UTF-16 with BOM and a Windows-1252 fallback. Line breaks and indentation are kept unless the file is hard-wrapped prose. 1 MiB. | Say when the encoding was guessed. Test long lines and bounded large-file handling before raising limits. |
 | **PDF** — .pdf | application/pdf, Android rendering, zoom, thumbnails and on-demand PDFBox speech extraction. 128 MiB import cap. | Test born-digital, rotated, two-column, scanned, annotated, very tall, encrypted and extraction-restricted files. Preserve page fidelity. Search, page selection and OCR are distinct features. |
 | **EPUB** — .epub | application/epub+zip, spine-ordered reflowable text, selected styles, headings and raster images. 32 MiB. | Check nested navigation, links, footnotes, emphasis, captions, right-to-left text, illustrations and fixed layouts. Preserve supported content and report unsupported features. No DRM support. |
 | **FB2** — .fb2 | application/x-fictionbook+xml, UTF-8 XML, basic sections and metadata. 11 MiB. | Include non-Latin titles, verse, nested sections, embedded cover, notes and invalid XML. Investigate .fb2.zip separately. |

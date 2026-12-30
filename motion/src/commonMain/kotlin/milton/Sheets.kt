@@ -52,7 +52,7 @@ import milton.assets.*
         Text(label,Modifier.weight(1f))
         Row(Modifier.clip(CircleShape).background(colors.current.field),verticalAlignment=Alignment.CenterVertically){
             Tap(Res.drawable.icminus,"Decrease $label"){change(-1)}
-            Text(n.toString(),Modifier.width(34.dp),textAlign=TextAlign.Center)
+            Text(n.toString(),Modifier.widthIn(min=34.dp),textAlign=TextAlign.Center,maxLines=1,softWrap=false)
             Tap(Res.drawable.icplus,"Increase $label"){change(1)}
         }
     }
@@ -68,7 +68,7 @@ import milton.assets.*
                 .padding(4.dp).clip(RoundedCornerShape(13.dp)).background(bg).padding(vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 val ink=if(i<2)Color(0xFF17191C) else Color.White
                 Text("Aa",fontFamily=titleFont.current,fontSize=24.sp,color=ink)
-                Text(name,fontSize=12.sp,color=ink)
+                Text(name,fontSize=(12/(LocalDensity.current.fontScale/1.3f).coerceAtLeast(1f)).sp,color=ink,maxLines=1,softWrap=false)
             }
         }
     }
