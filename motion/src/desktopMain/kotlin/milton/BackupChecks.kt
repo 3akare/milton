@@ -16,6 +16,7 @@ internal fun checkBackup(){
         File(from,b).writeBytes(ByteArray(300_000){(it*31).toByte()})
         val data=mapOf("title:$a" to "Shared = one","title:$b" to "Paper","pos:$a" to "7","p$a" to "0","done:$a" to "1",
             "note$a:0" to "From the backup\nßecond line","ranges:$a" to "0-4,6-9","quads:$b" to "0|0.1,0.1,0.2,0.2|words",
+            "note$a#6-9" to "On three letters","note$b#0|0.1,0.1,0.2,0.2" to "On a page",
             "history" to "$b,$a,2701","recent" to a,"shelves" to "Work\nLater","shelf:Work:$a" to "1","seconds:$a" to "90",
             "theme" to "2","tree" to "content://private","bookmark2701:3" to "1")
         fun pack()=ByteArrayOutputStream().also{writeBackup(it,from.listFiles()!!.sorted(),data)}.toByteArray()
@@ -38,6 +39,7 @@ internal fun checkBackup(){
         val after=mine+mixed.changes
         check(mixed.books.single().name==b&&mixed.already==1&&busy.list()!!.toSet()==setOf(c,b))
         check(after["note$c:0"]=="Mine\n\nFrom the backup\nßecond line"&&after["ranges:$c"]=="0-4,6-9")
+        check(after["note$c#6-9"]=="On three letters"&&after["note$b#0|0.1,0.1,0.2,0.2"]=="On a page")
         check(after["pos:$c"]=="3"&&"done:$c" !in after&&after["title:$c"]=="My title"&&after["theme"]=="1"&&after["recent"]==c)
         check(after["history"]=="$c,$b,2701"&&after["shelf:Work:$c"]=="1"&&after.keys.none{a in it})
         // Damaged, truncated, foreign and hostile files leave the shelf alone.

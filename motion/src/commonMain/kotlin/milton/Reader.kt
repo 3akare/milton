@@ -63,7 +63,6 @@ import androidx.compose.ui.platform.LocalDensity
     val ms=if(s.motion)1 else 0
     val id=b.key(s.position)
     val saved=s.item("bookmark$id")=="1"
-    val marked=s.item("highlight$id")=="1"
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)){
         DisposableEffect(layout){s.turns.clear();onDispose{}}
         val pos=s.position.coerceIn(0,b.length-1)
@@ -282,24 +281,13 @@ import androidx.compose.ui.platform.LocalDensity
                     if(b.pdf==null){
                         Tap(Res.drawable.icsearch,"Find text"){s.panel=Panel.Find}
                         Box(Modifier.size(48.dp).press("Appearance"){s.panel=Panel.Appearance},contentAlignment=Alignment.Center){H("Aa",21)}
-                        Box(Modifier.background(if(marked)Color(0x58FCB430) else Color.Transparent,CircleShape)){
-                            Tap(Res.drawable.ichighlighter,"Highlight text"){
-                                if(s.selection!=null)s.savePassage()
-                                else if(s.passages(b).any{it.at==pos}){
-                                    s.selection=s.passages(b).first{it.at==pos};s.savePassage()
-                                }else {
-                                    s.toggle("highlight$id");s.recordAnchor()
-                                    s.message=if(!marked)"First paragraph highlighted" else "Highlight removed"
-                                }
-                            }
-                        }
                     }else{
                         if(b.pdf.printed)Tap(Res.drawable.icsearch,"Find text"){s.panel=Panel.Find}
                         Tap(Res.drawable.icsettings,"Appearance"){s.panel=Panel.Appearance}
                         Tap(Res.drawable.iczoomout,"Zoom out"){s.zoomStep=-1}
                         Tap(Res.drawable.iczoomin,"Zoom in"){s.zoomStep=1}
                     }
-                    Tap(Res.drawable.icnotebookpen,"Notes"){s.panel=Panel.Notes}
+                    Tap(Res.drawable.icnotebookpen,"Highlights & notes"){s.panel=Panel.Notes}
                 }
             }
         }

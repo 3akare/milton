@@ -82,11 +82,11 @@ private fun checkAnchors(){
     restored.continuous=true
     restored.preferences()
     restored.selection=Passage(3,28)
-    restored.savePassage()
+    restored.highlight(b)
     val next=fresh()
     check(next.shelves==listOf("Weekend") && next.item("shelf:Weekend:"+b.id)=="1")
     check(next.continuous && next.seconds(b)==79 && next.history.first()==b.id)
-    check(next.passages(b)==listOf(Passage(3,28)) && 3 in next.saved(b))
+    check(next.passages(b)==listOf(Passage(3,28)) && next.entries(b).first{it.at==3}.words==b.text.substring(3,28).trim())
     println("Collection membership, reading history, scrolling preference and highlights persisted")
     println("Legacy locations and precise bookmarks survived a restart")
 }
@@ -143,6 +143,7 @@ fun main(){
     val out=File("build/review").apply{mkdirs()}
     checkPool()
     checkAnchors()
+    checkMarks()
     checkPages()
     checkFormats()
     checkBackup()
@@ -344,7 +345,7 @@ fun main(){
         tap(350,34)
         check(s.item("bookmark2701:0")=="1")
         hold("bookmark",9)
-        tap(196,805)
+        tap(220,805)
         check(s.panel==Panel.Appearance)
         hold("settings",18)
         tap(195,626)
@@ -436,11 +437,12 @@ fun main(){
             hold("storage")
             s.panel=Panel.History
             hold("history")
+            checkTouch(s,scene,density,{clock},{frame(false)},{hold(it)})
             s.open(s.books.first())
             s.jump(0)
             s.selection=Passage(0,36)
-            s.savePassage()
-            s.message=""
+            s.highlight(s.books.first())
+            s.clearSelection()
             hold("highlight")
             s.put("note"+s.books.first().key(0),"A thought")
             s.written(s.books.first()).let{check("> "+s.books.first().text.take(36).trim().replace(Regex("\\s+")," ") in it&&"A thought" in it){it}}

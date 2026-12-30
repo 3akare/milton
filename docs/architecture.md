@@ -15,7 +15,7 @@ The Gradle project is [motion](../motion/build.gradle.kts). Android supplies the
 | Text layout | [Flow.kt](../motion/src/commonMain/kotlin/milton/Flow.kt) measures a leaf, maps its displayed text back to source offsets and retains recently measured leaves. [ReadingSurface.kt](../motion/src/commonMain/kotlin/milton/ReadingSurface.kt) handles text selection, illustrations, continuous reading, zoom and tap behavior. |
 | Reader | [Reader.kt](../motion/src/commonMain/kotlin/milton/Reader.kt) builds the layout, renders PDF bitmaps and text, drives page turns, scrubbing, toolbars and adjacent-page preparation. |
 | EPUB, FB2 and comics | [EpubText.kt](../motion/src/jvmShared/kotlin/milton/EpubText.kt) parses EPUB metadata, spine order, XHTML, headings and supported styling. [Formats.kt](../motion/src/jvmShared/kotlin/milton/Formats.kt) handles FB2, bounded archive reads and comic ordering. [Comics.kt](../motion/src/androidMain/kotlin/milton/Comics.kt) decodes Android images and reads CBZ and CBR. |
-| PDF pages | [PdfDocument.kt](../motion/src/androidMain/kotlin/milton/PdfDocument.kt) renders pages and sharp tiles, and collects positioned glyphs. [PageText.kt](../motion/src/commonMain/kotlin/milton/PageText.kt) orders and classifies them. [Zoom.kt](../motion/src/commonMain/kotlin/milton/Zoom.kt) owns pinch, pan and page tint. [Marks.kt](../motion/src/commonMain/kotlin/milton/Marks.kt) owns selection and highlights. [PdfPanels.kt](../motion/src/commonMain/kotlin/milton/PdfPanels.kt) owns search, outline and thumbnails. |
+| PDF pages | [PdfDocument.kt](../motion/src/androidMain/kotlin/milton/PdfDocument.kt) renders pages and sharp tiles, and collects positioned glyphs. [PageText.kt](../motion/src/commonMain/kotlin/milton/PageText.kt) orders and classifies them. [Zoom.kt](../motion/src/commonMain/kotlin/milton/Zoom.kt) owns pinch, pan and page tint. [Marks.kt](../motion/src/commonMain/kotlin/milton/Marks.kt) owns selection, highlights, their notes and the Highlights & notes list. [PdfPanels.kt](../motion/src/commonMain/kotlin/milton/PdfPanels.kt) owns search, outline and thumbnails. |
 | Markdown and text | [Markdown.kt](../motion/src/jvmShared/kotlin/milton/Markdown.kt) holds the format registry, text decoding and the Markdown layout. |
 | Bitmap memory | [PagePool.kt](../motion/src/jvmShared/kotlin/milton/PagePool.kt) shares one byte-limited LRU and renderer mutex across document IDs, pages and widths. |
 | Narration | [Listening.kt](../motion/src/commonMain/kotlin/milton/Listening.kt) defines the transcript, cue boundaries, `Pin`, `Narrator` interface and transport controls. [Voice.kt](../motion/src/androidMain/kotlin/milton/Voice.kt) implements offline synthesis, buffering, audio focus and playback. |
@@ -78,15 +78,25 @@ All keys below are literal templates. Replace `<id>` with the stable book ID. `S
 | `pos:<id>`, `p<id>`, `done:<id>` | Current position, legacy section or page, and completion. The legacy key has no colon after the p. |
 | `recent`, `history`, `seconds:<id>` | Resume ID, comma-separated history of up to 500 IDs and foreground reading seconds. |
 | `favorite<id>`, `shelves`, `shelf:<label>:<id>` | Favorite flag, newline-separated collection names and membership. |
-| `bookmark<key>`, `highlight<key>`, `note<key>`, `anchors:<id>` | Flags and notes keyed by `Book.key` plus an index of off-boundary anchors. |
+| `bookmark<key>`, `anchors:<id>` | Page bookmarks keyed by `Book.key`, plus an index of off-boundary anchors. |
+| `highlight<key>`, `note<key>` | Paragraph highlights and page notes from earlier builds. Milton no longer makes them. It still draws, lists, exports and restores them, and changes them only when the reader removes one. |
 | `ranges:<id>` | Comma-separated source text ranges written as `start-end`. The end is exclusive. |
-| `quads:<id>` | PDF highlights, one per line, as `page\|l,t,r,b;…\|text`. Boxes are fractions of the page. |
+| `quads:<id>` | PDF highlights, one per line, as `page\|l,t,r,b;…\|text`. Boxes are fractions of the page. Lines on the same page are inserted in reading order. |
+| `note<id>#<start>-<end>`, `note<id>#<page>\|<boxes>` | The note on one highlight. The part after `#` repeats the range or the page and boxes exactly as stored in `ranges` or `quads`. |
 | `pins:<id>`, `speech:<id>` | Newline-separated `at:start:label` passage pins. A PDF `start` of 1,000,000 or more counts in column-aware text, and a smaller one is a 0.5 pin matched by its label. Also and the last PDF speech location as `page:offset`. Pin labels can contain colons. |
 | `size`, `spacing`, `margin`, `theme`, `auto`, `tint`, `sans`, `continuous`, `feedback`, `reduce`, `voice`, `speed` | Appearance, behavior and listening choices. Voice and speed use list indices. `auto` follows Android’s light or dark setting. When it is absent, a stored nonzero `theme` counts as a choice. |
 
 Text positions use Kotlin string offsets in the parsed source. Fixed pages use zero-based page indices. For text, `splitPages` and `Book.starts` retain older section locations even though the visible page depends on width and typography. At a section boundary `Book.key` is `<id>:<section>`. Elsewhere it is `<id>:@<offset>`. Changing parsing whitespace or section splitting can move saved locations. Preserve fixtures before editing either.
 
 Text pins use the source offset. PDF pins use the page index plus an offset into the text extracted for that page. They have no page geometry. A future PDF annotation engine will need a mapping between extracted text and page coordinates, including rotation and zoom.
+
+### Highlights and their notes
+
+`State.highlight` marks exactly the selected words, and `State.unmark` removes a highlight together with its note. Both edit only their own entry and leave every other saved entry as it was. A changed `Quad.toString` or a rewritten range would separate notes from their highlights, so treat both as stored formats. The note prefix already travels in backups. When both sides have a note on the same words, `merge` keeps one after the other.
+
+`ReadText` and `pageMarks` draw a small speech bubble for a highlight that has a note. In text it sits in the space above the end of the passage and adds nothing to the text, so source offsets and page breaks do not move. On a PDF, `noteSpots` puts it in the first gap after the passage that no line of text uses, or in the margin before it when another column is in the way.
+
+`State.entries` is the single source for the Highlights & notes list and the Markdown export.
 
 ### Data integrity risks to test
 

@@ -173,12 +173,12 @@ import milton.assets.*
                         Panel.History->"Reading history"
                         Panel.Find->"Find in book"
                         Panel.Contents->if(b?.pdf!=null)"Pages" else "Contents"
-                        Panel.Edit->"Page note"
-                        Panel.Notes->"Bookmarks & notes"
+                        Panel.Note->"Note"
+                        Panel.Notes->"Highlights & notes"
                         Panel.Voices->"Voice"
                         Panel.Link->if(s.link?.web.isNullOrEmpty())"Note" else "Open this link?"
                     }
-                    Box(Modifier.padding(top=31.dp,bottom=8.dp)){H(title,24,1)}
+                    Box(Modifier.padding(top=31.dp,bottom=8.dp)){H(title,24,if(panel==Panel.Notes)2 else 1)}
                 }
                 key(panel){
                 Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()).padding(bottom=14.dp)){
@@ -269,39 +269,22 @@ import milton.assets.*
                         val key="favorite"+b.id
                         val on=s.item(key)=="1"
                         Line(if(on)"Remove from favorites" else "Add to favorites",if(on)Res.drawable.icheartfilled else Res.drawable.icheart){s.toggle(key)}
-                        Line("Bookmarks & notes",Res.drawable.icbookmark){s.open(b,true)}
+                        Line("Highlights & notes",Res.drawable.icnotebookpen){s.open(b,true)}
                         if(b.cover==0)Line("Remove from Milton",Res.drawable.ictrash2){s.panel=Panel.Remove}
                     }
-                    Panel.Notes,Panel.Contents,Panel.Find->if(b!=null&&b.pdf!=null&&panel==Panel.Find)PdfFind(s,b,b.pdf)
+                    Panel.Notes->if(b!=null)MarkList(s,b)
+                    Panel.Note->if(b!=null)NoteSheet(s,b)
+                    Panel.Contents,Panel.Find->if(b!=null&&b.pdf!=null&&panel==Panel.Find)PdfFind(s,b,b.pdf)
                     else if(b!=null&&b.pdf!=null&&panel==Panel.Contents){
-                        Line("Bookmarks & notes",Res.drawable.icbookmark){s.panel=Panel.Notes}
+                        Line("Highlights & notes",Res.drawable.icnotebookpen){s.panel=Panel.Notes}
                         PdfContents(s,b,b.pdf)
                     }else if(b!=null){
                         var term by remember(panel){mutableStateOf("")}
                         if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
-                        if(panel==Panel.Notes){
-                            Line("Edit note for ${b.label(s.position)}",Res.drawable.icpencil){s.editing=s.item("note"+b.key(s.position));s.panel=Panel.Edit}
-                            s.share?.let{send->if(s.hasMarks(b))Line("Share notes & highlights",Res.drawable.iccopy){send(b.title,s.written(b))}}
-                            QuadList(s,b)
-                            val pins=s.pins(b)
-                            if(pins.isNotEmpty())Detail("Saved passages")
-                            pins.forEach{pin->
-                                Row(verticalAlignment=Alignment.CenterVertically){
-                                    Column(Modifier.weight(1f).press("Return to passage"){
-                                        s.listen(pin.at,pin.start,false,pin.label)
-                                    }.padding(vertical=10.dp)){
-                                        Text(pin.label,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                        Detail(b.label(pin.at),12)
-                                    }
-                                    Tap(Res.drawable.icbookmarkfilled,"Remove passage"){s.pin(b,pin.at,pin.start,pin.label)}
-                                }
-                            }
-                            Detail("Saved pages")
-                        }else if(panel==Panel.Contents)Line("Bookmarks & notes",Res.drawable.icbookmark){s.panel=Panel.Notes}
+                        if(panel==Panel.Contents)Line("Highlights & notes",Res.drawable.icnotebookpen){s.panel=Panel.Notes}
                         val chapters=b.source?.chapters.orEmpty()
                         val hits=remember(b,panel,term){
                             when(panel){
-                                Panel.Notes->s.saved(b)
                                 Panel.Find->if(term.isBlank())emptyList() else buildList{
                                     var offset=0
                                     while(size<1000){
@@ -315,7 +298,7 @@ import milton.assets.*
                                     else List(b.count){b.offset(it)}
                             }
                         }
-                        if(hits.isEmpty() && !(panel==Panel.Notes&&(s.pins(b).isNotEmpty()||s.quads(b).isNotEmpty())))Detail(if(panel==Panel.Notes)"Bookmark a page or add a note to save it here." else if(term.isEmpty())"Enter a word or phrase." else "No matches")
+                        if(hits.isEmpty())Detail(if(term.isEmpty())"Enter a word or phrase." else "No matches")
                         run{
                             var batch by remember(panel,term){mutableStateOf(0)}
                             if(hits.size>40){
@@ -328,7 +311,6 @@ import milton.assets.*
                             hits.drop(batch*40).take(40).forEach{n->
                                 val info=when(panel){
                                     Panel.Contents->chapters.find{it.start==n}?.title ?: if(n==0)"Beginning" else ""
-                                    Panel.Notes->s.item("note"+b.key(n))
                                     else->""
                                 }.ifBlank{if(b.pdf!=null)"" else b.text.substring(n,minOf(b.length,n+48)).trim().replace(Regex("\\s+")," ")}
                                 val label=if(panel==Panel.Contents&&chapters.isNotEmpty())info
@@ -374,11 +356,6 @@ import milton.assets.*
                             Text(remember(l,b){s.noteAt(b,l.to)},fontFamily=if(s.sans)androidx.compose.ui.text.font.FontFamily.SansSerif else prose.current,fontSize=17.sp,lineHeight=25.sp)
                             Line("Go to this note",Res.drawable.icarrowright){s.panel=null;s.leap(l.to)}
                         }
-                    }
-                    Panel.Edit->if(b!=null){
-                        OutlinedTextField(s.editing,{s.editing=it.take(2000)},Modifier.fillMaxWidth(),minLines=3,maxLines=6,placeholder={Text("Write a thought…")})
-                        Line("Save note",Res.drawable.iccheck){s.put("note"+b.key(s.position),s.editing.trim());s.recordAnchor();s.panel=null;s.tick()}
-                        Line("Delete note",Res.drawable.ictrash2){s.put("note"+b.key(s.position),"");s.recordAnchor();s.panel=null}
                     }
                 }
             }
