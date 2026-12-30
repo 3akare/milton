@@ -28,7 +28,36 @@ internal fun reviewLayouts(){
             save("reader")
             s.selection=Passage(0,32)
             save("selection")
+            val b=s.reader!!
+            val word=b.text.indexOf("lounging")
+            s.selection=Passage(word,word+8)
+            s.putNote(s.highlight(b)!!,"")
+            val from=b.text.indexOf("vacantly")
+            s.selection=Passage(from,b.text.indexOf('.',from)+1)
+            val mark=s.highlight(b)!!
             s.clearSelection()
+            s.putNote(mark,"The calm before the first lowering. Compare with the opening of the next chapter.")
+            s.chrome=false
+            for((i,name) in listOf("light","sepia","dark","oled").withIndex()){s.theme=i;save("noted-$name")}
+            s.theme=0
+            s.size=14
+            s.spacing=1
+            save("noted-tight")
+            s.size=20
+            s.spacing=3
+            s.toggle("bookmark"+b.key(s.position))
+            s.put("note"+b.key(b.offset(1)),"A page note from an earlier version")
+            s.pin(b,word+200,word+200,"A passage saved while listening to the book")
+            s.message=""
+            for((i,name) in listOf(0 to "light",2 to "dark")){
+                s.theme=i
+                s.openNote(mark,true)
+                save("note-$name")
+                s.panel=Panel.Notes
+                save("marks-$name")
+                s.panel=null
+            }
+            s.theme=0
             s.panel=Panel.Appearance
             save("appearance")
             s.panel=null

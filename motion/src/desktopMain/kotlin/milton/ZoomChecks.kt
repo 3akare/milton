@@ -120,11 +120,22 @@ internal fun checkZoom(s:State,scene:ImageComposeScene,density:Float,now:()->Lon
     kotlinx.coroutines.runBlocking{grabWord(s,b,0,pdf.layer(0).let{t->t.box(t.find("target").single().first).center})}
     hold("selected")
     check(s.grab?.words=="target"){"${s.grab?.words}"}
-    s.addQuad(b,s.grab!!)
+    val mark=s.highlight(b)!!
     s.grab=null
-    s.message=""
     hold("pdfHighlight")
     check(s.quads(b).single().label=="target"&&s.hasMarks(b))
+    s.putNote(mark,"A note beside the column")
+    hold("pdfNoted")
+    val spot=noteSpots(s.quads(b),pdf.known(0),1.4f).single().second.center
+    val column=s.zoom
+    // The page is centered between the bars.
+    val at=Offset(spot.x*392,(844-392*1.4f)/2+spot.y*392*1.4f)
+    send(PointerEventType.Press,at)
+    send(PointerEventType.Release,null)
+    hold("pdfNoteSheet"){s.panel==Panel.Note}
+    check(s.panel==Panel.Note&&s.noting==mark&&s.zoom==column){"The marker at $at opened ${s.panel}"}
+    s.panel=null
+    hold("pdfNoteClosed")
     s.panel=Panel.Find
     s.lastFind="column"
     hold("pdfFindEmpty")

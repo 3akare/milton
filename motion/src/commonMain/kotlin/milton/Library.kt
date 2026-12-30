@@ -127,7 +127,7 @@ import milton.assets.*
                     if(destination==1&&filter==""){
                         item("collections"){
                             Line("Reading history",Res.drawable.iclist,opens=true){s.panel=Panel.History}
-                            listOf("Favorites","In progress","Bookmarks & notes","My imports").forEachIndexed { i,t->
+                            listOf("Favorites","In progress","Highlights & notes","My imports").forEachIndexed { i,t->
                                 Line(t,listOf(Res.drawable.icheart,Res.drawable.icbookopen,Res.drawable.icbookmark,Res.drawable.icfiletext)[i],opens=true){s.filter=t}
                             }
                             HorizontalDivider()
@@ -173,7 +173,7 @@ import milton.assets.*
                                         if(b!=null){
                                             fun options(){s.selected=b;s.panel=Panel.Options}
                                             Cover(b,Modifier.fillMaxWidth().onGloballyPositioned{s.coverBounds[b.id]=it.boundsInRoot()}.press(b.title,.969f,::options){
-                                                s.open(b,filter=="Bookmarks & notes")
+                                                s.open(b,filter=="Highlights & notes")
                                             })
                                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                                                 Box(Modifier.weight(1f)){

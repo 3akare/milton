@@ -308,7 +308,7 @@ internal fun pageFilter(p:Palette,theme:Int):ColorFilter? {
             }
         }
     }){
-        PageImage(pdf,n,Modifier.layout{m,c->
+        PageImage(pdf,n,Modifier.markActions(s,b,n).layout{m,c->
             val w=c.maxWidth
             val h=(w*zoomer.ratio).roundToInt().coerceAtLeast(1)
             val placed=m.measure(Constraints.fixed(w,h))
@@ -419,7 +419,7 @@ private fun stepped(zoom:Float,step:Int)=(zoom*if(step>0)1.5f else 1/1.5f).let{i
                     val ratio=ratios[n]?:pdf.ratio(n)
                     val marks=pageMarks(s,b,n)
                     fun toPage(at:Offset)=Offset((at.x-bound(shift))/(base*committed),at.y/(base*committed*ratio))
-                    PageImage(pdf,n,Modifier.fillMaxWidth().grabHandles(s,n){toPage(it)}.pointerInput(pdf,n,ratio){
+                    PageImage(pdf,n,Modifier.fillMaxWidth().markActions(s,b,n).grabHandles(s,n){toPage(it)}.pointerInput(pdf,n,ratio){
                         detectTapGestures(onTap={at->pageTap(s,b,n,toPage(at))},onDoubleTap={at->
                             s.tick()
                             val item=state.layoutInfo.visibleItemsInfo.find{it.index==n}

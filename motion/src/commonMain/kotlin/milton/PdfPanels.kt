@@ -137,18 +137,3 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
         }
     }
 }
-
-@Composable internal fun QuadList(s:State,b:Book){
-    val list=s.quads(b)
-    if(list.isEmpty())return
-    Detail("Highlights")
-    list.forEach{q->
-        Row(verticalAlignment=Alignment.CenterVertically){
-            Column(Modifier.weight(1f).press("Go to highlight",.985f){s.leap(q.page);s.panel=null}.padding(vertical=10.dp)){
-                Text(q.label,maxLines=3,overflow=TextOverflow.Ellipsis)
-                Detail(b.label(q.page),12)
-            }
-            Tap(Res.drawable.ictrash2,"Remove highlight"){s.removeQuad(b,q)}
-        }
-    }
-}

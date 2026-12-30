@@ -92,7 +92,7 @@ internal data class Book(
     val kind get()=if(cover==0)id.substringAfterLast('.', "txt").uppercase() else "Sample"
 }
 
-internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings, Shelves, History, Storage, Remove, Link }
+internal enum class Panel { Appearance, Sort, Options, Notes, Note, Contents, Find, LibrarySettings, Shelves, History, Storage, Remove, Link }
 internal data class Passage(val at:Int,val end:Int)
 internal class State(
     val load:(String)->String?={null},
@@ -166,17 +166,78 @@ internal class State(
     var held by mutableStateOf<Quad?>(null)
     var found by mutableStateOf<Found?>(null)
     fun quads(b:Book)=item("quads:"+b.id).lines().mapNotNull{Quad.parse(it)}
-    fun addQuad(b:Book,g:Grab){
-        val label=g.words.replace(Regex("\\s+")," ").take(400)
-        val next=(quads(b)+Quad(g.page,g.rects,label)).sortedWith(compareBy({it.page},{it.rects.first().top}))
-        put("quads:"+b.id,next.joinToString("\n"))
-        message="Highlighted"
+    fun addQuad(b:Book,g:Grab):Quad {
+        val new=Quad.parse(Quad(g.page,g.rects,g.words.replace(Regex("\\s+")," ").take(400)).toString())!!
+        quads(b).firstOrNull{it.place==new.place}?.let{return it}
+        // Insert in reading order. Lines already saved are kept exactly as they are.
+        val lines=item("quads:"+b.id).lines().filter{it.isNotBlank()}
+        val before=lines.indexOfFirst{line->Quad.parse(line)?.let{it.page>g.page||it.page==g.page&&(it.first(g.text)?:0)>g.lo}==true}
+        put("quads:"+b.id,lines.toMutableList().apply{add(if(before<0)size else before,new.toString())}.joinToString("\n"))
+        return new
+    }
+    private fun Quad.first(text:PageText)=rects.first().let{text.nearest(androidx.compose.ui.geometry.Offset(it.left,it.center.y))}
+
+    /** The highlight whose note is open, and whether the keyboard should come up. */
+    var noting by mutableStateOf<Mark?>(null)
+    var typing=false
+    fun mark(b:Book,p:Passage)=Mark(p.at,if(b.stub||b.pdf!=null)"" else tidy(b.text.substring(p.at,p.end)),"note${b.id}#${p.at}-${p.end}",passage=p)
+    fun mark(b:Book,q:Quad)=Mark(q.page,q.label,"note${b.id}#${q.place}",quad=q)
+    private fun tidy(s:String)=s.trim().replace(Regex("\\s+")," ")
+    fun note(m:Mark)=item(m.key)
+    fun putNote(m:Mark,text:String)=put(m.key,text.ifBlank{""})
+    fun openNote(m:Mark,type:Boolean){noting=m;typing=type;panel=Panel.Note}
+    /** A tap on a highlight opens its note, or offers to remove it when there is none. */
+    fun touch(m:Mark){
+        if(note(m).isNotBlank())openNote(m,false)
+        else{
+            selection=m.passage
+            held=m.quad
+            chrome=true
+        }
+    }
+    /** Highlight exactly what is selected, or find the highlight that is already there. */
+    fun highlight(b:Book):Mark? {
+        selection?.let{p->
+            if(p !in passages(b))put("ranges:"+b.id,(item("ranges:"+b.id).split(',').filter{it.isNotBlank()}+"${p.at}-${p.end}").joinToString(","))
+            return mark(b,p)
+        }
+        grab?.let{return mark(b,addQuad(b,it))}
+        return held?.let{mark(b,it)}
+    }
+    /** Removes a highlight and its note together. */
+    fun unmark(b:Book,m:Mark){
+        m.passage?.let{p->put("ranges:"+b.id,item("ranges:"+b.id).split(',').filter{it!="${p.at}-${p.end}"}.joinToString(","))}
+        m.quad?.let{q->put("quads:"+b.id,item("quads:"+b.id).lines().filter{Quad.parse(it)?.place!=q.place}.joinToString("\n"))}
+        put(m.key,"")
         tick()
     }
-    fun removeQuad(b:Book,q:Quad){
-        put("quads:"+b.id,quads(b).filterNot{it.toString()==q.toString()}.joinToString("\n"))
-        message="Highlight removed"
-        tick()
+    /** Highlights, pins, bookmarks, and the page notes and paragraph highlights of earlier builds. */
+    fun entries(b:Book):List<Entry> {
+        val list=mutableListOf<Entry>()
+        val fixed=b.pdf!=null||b.stub
+        passages(b).forEach{val m=mark(b,it);list.add(Entry(it.at,it.at,m.words,"",note(m),m))}
+        quads(b).forEachIndexed{i,q->
+            val m=mark(b,q)
+            list.add(Entry(q.page,b.pdf?.known(q.page)?.let{q.first(it)}?:i,q.label,"",note(m),m))
+        }
+        pins(b).forEach{list.add(Entry(it.at,if(b.pdf!=null)it.start%PageAnchor else it.at,it.label,"Listening",pin=it))}
+        saved(b).forEach{at->
+            val key=b.key(at)
+            fun opening(max:Int)=if(fixed)"" else tidy(b.text.substring(at,(b.text.indexOf("\n\n",at).let{if(it<0)b.length else it}).coerceIn(at,minOf(b.length,at+max))))
+            if(item("bookmark$key")=="1")list.add(Entry(at,-1,opening(90),"Bookmark",key="bookmark$key"))
+            if(item("note$key").isNotBlank())list.add(Entry(at,-1,"","Page note",item("note$key"),key="note$key"))
+            if(item("highlight$key")=="1")list.add(Entry(at,at,opening(400),"Paragraph",key="highlight$key"))
+        }
+        return list.sortedWith(compareBy({it.at},{it.sub}))
+    }
+    fun remove(b:Book,e:Entry){
+        if(e.mark!=null)unmark(b,e.mark)
+        else if(e.pin!=null)pin(b,e.pin.at,e.pin.start,e.pin.label)
+        else{
+            put(e.key,"")
+            recordAnchor(e.at)
+            tick()
+        }
     }
     /** Where the reader was before a jump from Contents, search or the slider. */
     var origins by mutableStateOf<Int?>(null)
@@ -239,17 +300,6 @@ internal class State(
     var resetSelection by mutableIntStateOf(0)
     var requestScroll by mutableIntStateOf(0)
     fun clearSelection(){selection=null;resetSelection++}
-    fun savePassage(){
-        val b=reader?:return
-        val range=selection?:return
-        val key="ranges:"+b.id
-        val entries=passages(b)
-        val next=if(range in entries)entries-range else entries+range
-        put(key,next.joinToString(","){"${it.at}-${it.end}"})
-        message=if(range in entries)"Highlight removed" else "Highlighted"
-        clearSelection()
-        tick()
-    }
     fun passages(b:Book)=item("ranges:"+b.id).split(',').mapNotNull{entry->
         val at=entry.substringBefore('-').toIntOrNull()
         val end=entry.substringAfter('-').toIntOrNull()
@@ -269,7 +319,6 @@ internal class State(
     }
     fun seconds(book:Book)=item("seconds:"+book.id).toIntOrNull()?:0
     val motion get()=!reduce&&!systemReduce
-    var editing by mutableStateOf("")
     private val cache=mutableStateMapOf<String,String>()
     fun item(key:String)=cache[key]?:load(key).orEmpty()
     fun put(key:String,s:String){
@@ -334,9 +383,10 @@ internal class State(
         if(item("quads:"+b.id).isNotEmpty()||item("pins:"+b.id).isNotEmpty()||item("ranges:"+b.id).isNotEmpty()||item("anchors:"+b.id).isNotEmpty())return true
         return (0 until b.count).any{annotated("${b.id}:$it")}
     }
+    /** Places with a bookmark, or with a page note or paragraph highlight from earlier builds. */
     fun saved(b:Book):List<Int> {
         val legacy=(0 until b.count).asSequence().filter{n->annotated("${b.id}:$n")}.map{b.offset(it)}
-        return (legacy+passages(b).map{it.at}+item("anchors:"+b.id).split(',').asSequence().mapNotNull{it.toIntOrNull()}
+        return (legacy+item("anchors:"+b.id).split(',').asSequence().mapNotNull{it.toIntOrNull()}
             .filter{it in 0 until b.length && annotated(b.key(it))}).distinct().sorted().toList()
     }
     /** Titles whose files have gone. Importing the same file brings back its notes. */
@@ -348,6 +398,8 @@ internal class State(
     var link by mutableStateOf<Link?>(null)
     /** The link under a finger that has just gone down. */
     var under:Link?=null
+    /** The highlight or note marker under it. */
+    var touched:Mark?=null
     fun follow(b:Book,l:Link){
         val words=b.text.substring(l.start,l.end).trim()
         // A short mark such as 12, [3] or * leads to a note. Show it without leaving the page.
@@ -375,19 +427,16 @@ internal class State(
             if(words.isNotBlank())append("\n> ${words.trim().replace(Regex("\\s+")," ")}\n")
             if(note.isNotBlank())append("\n${note.trim()}\n")
         }
-        val marks=passages(b).map{Triple(it.at,if(b.stub||b.pdf!=null)"" else b.text.substring(it.at,it.end),"")}+
-            quads(b).map{Triple(it.page,it.label,"")}+pins(b).map{Triple(it.at,it.label,"")}+
-            saved(b).mapNotNull{at->item("note"+b.key(at)).takeIf{it.isNotBlank()}?.let{Triple(at,"",it)}}
-        marks.sortedBy{it.first}.forEach{quote(it.first,it.second,it.third)}
-        val pages=saved(b).filter{item("bookmark"+b.key(it))=="1"}
-        if(pages.isNotEmpty())append("\nBookmarks: "+pages.joinToString(", "){b.label(it)}+"\n")
+        val (pages,marks)=entries(b).partition{it.kind=="Bookmark"}
+        marks.forEach{quote(it.at,it.words,it.note)}
+        if(pages.isNotEmpty())append("\nBookmarks: "+pages.joinToString(", "){b.label(it.at)}+"\n")
     }
-    fun recordAnchor(){
+    fun recordAnchor(at:Int=position){
         val b=reader?:return
-        if(b.offset(page)==position)return
+        if(b.offset(b.section(at))==at)return
         val key="anchors:"+b.id
         val positions=item(key).split(',').filter{it.isNotEmpty()}.toMutableSet()
-        if(annotated(b.key(position)))positions.add(position.toString()) else positions.remove(position.toString())
+        if(annotated(b.key(at)))positions.add(at.toString()) else positions.remove(at.toString())
         put(key,positions.joinToString(","))
     }
     fun back(){

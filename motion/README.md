@@ -6,11 +6,20 @@ Milton uses Kotlin Multiplatform and Compose Multiplatform. The Android app targ
 
 If Android shows Milton in **Open with**, choose **Always** when offered to reuse that choice for matching requests. A sender that forces a chooser or uses its own viewer can behave differently. Share and the + picker are separate actions. See [the Android defaults guide](../docs/documents.md#what-a-reader-can-do-today).
 
+## Highlights and notes
+
+Hold a word in the book, then drag the handles to take in more. The bar offers **Highlight**, **Note**, **Copy**, **Define** and **Listen**. A highlight covers only the words you chose, in books and in PDFs.
+
+A note belongs to those words. It is saved as you type. A small speech bubble at the end of the passage shows that a note is there. Tap the passage or the bubble to open it. To remove both, use the button under the note. Tap a highlight that has no note to remove it or add one.
+
+The notebook in the reading bar opens **Highlights & notes**. It lists the words you marked with their notes, passages saved while listening, and bookmarks, in book order. Page notes and paragraph highlights from earlier builds are listed there too.
+
 ## What changed in 0.8
 
 0.8 is not published yet. The [handoff](../HANDOFF.md#where-things-stand) says which build is which.
 
-- **Voice.** One bundled voice; being replaced for 0.8.
+- **One voice.** It comes with the app and works offline. The voice list, the phone voice and the extra download are gone.
+- **Highlights and notes** belong to the exact words you choose. Page notes from earlier builds stay readable.
 - **Back up and restore** from Settings. One file holds your books, notes, highlights and places. Restoring adds to what is already here and removes nothing.
 - **Share notes and highlights** for a book as text.
 - **Sleep timer** while listening. Tap the moon for 15, 30 or 60 minutes, or the end of the page or chapter.
@@ -51,11 +60,11 @@ Use a book's **… → Remove from Milton** to confirm removal of its private co
 
 ### Listening
 
-Tap the headphones in a book. For a specific starting point in reflowable text, select a passage first and tap the headphones beside the selection. Tap any transcript passage to play from there. The dock switches to speed, previous, pause or play, next and follow. The voice speaks English. Speeds are 1×, 1.5× and 2×. The active passage is highlighted even while it is being prepared. Long sentences are split at nearby spaces.
+Tap the headphones in a book. For a specific starting point, hold a word first and tap the headphones in the bar. Tap any transcript passage to play from there. The dock switches to speed, previous, pause or play, next and follow. The voice speaks English. Speeds are 1×, 1.5× and 2×. The active passage is highlighted even while it is being prepared. Long sentences are split at nearby spaces.
 
-The bookmark in listening mode saves the current passage. The bookmark beside a text selection saves its start and a short excerpt. Open **Bookmarks & notes → Saved passages** to return with playback paused. The down arrow leaves listening and returns to the book at the active passage. PDF bookmarks in this view refer to extracted text on a page. The original PDF is never rewritten.
+The bookmark in listening mode saves the current passage. Tap it under **Highlights & notes** to return with playback paused. The down arrow leaves listening and returns to the book at the active passage. PDF bookmarks in this view refer to extracted text on a page. The original PDF is never rewritten.
 
-The voice needs no setup. If a phone makes speech more slowly than it plays, Milton gets ahead first and shows its progress. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
+The voice needs no setup. The Play button turns into a ring while speech is being made. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
 
 ### Motion
 
@@ -97,7 +106,7 @@ adb shell dumpsys meminfo app.readmilton.study
 ## Scope
 
 - This is a test release. The dock samples and blurs the shelf behind it on Android 12 and newer, with an opaque tint fallback on older devices. The resume card uses cover artwork where available. The six sample books have handpicked background colors. Optical refraction remains experimental and is excluded from this build.
-- The bundled books are excerpts. The reader measures text with the current type settings. Very short windows may still require vertical scrolling. After changing type or restarting, going back a page may show some familiar lines because the page boundaries have moved. Bookmarks, notes and highlights from 0.1 remain accessible via Bookmarks & notes. Text selection is limited to a single text block. Continuous reading resumes at block boundaries. PDF and comic pages are drawn as images. PDF text can be searched and selected; scans have no OCR.
+- The bundled books are excerpts. The reader measures text with the current type settings. Very short windows may still require vertical scrolling. After changing type or restarting, going back a page may show some familiar lines because the page boundaries have moved. Bookmarks, notes and highlights from 0.1 remain accessible via Highlights & notes. Text selection is limited to a single text block. Continuous reading resumes at block boundaries. PDF and comic pages are drawn as images. PDF text can be searched and selected; scans have no OCR.
 - Test with trusted, unlocked files. The Android file picker makes a private local copy. PDF uses Android PdfRenderer. The EPUB reader follows the spine of XHTML books, mends chapters that are not valid XML, loads raster covers, reads title and author metadata, and recognizes headings, bold, italics, underlines and blockquotes. Contents shows the publisher’s list, or the headings when there is none. Links and footnotes work. Raster illustrations are grouped with the following passage. Common emphasis rules in inline styles and simple CSS classes are supported. Complex CSS, fixed-layout EPUBs and SVG are unsupported. Encrypted or malformed books may fail to open.
 - Limits include 128 MiB for PDF, CBZ and CBR, 32 MiB for EPUB and Word (.docx), 12 MiB for saved web pages, 11 MiB for UTF-8 FB2, 1 MiB for Markdown and TXT, 5,000 pages or legacy text sections, 2.5 million text characters and 12 MB of expanded EPUB XML. The comic reader supports JPEG, PNG and WebP entries up to 12 MB each. CBR may be RAR4 or RAR5, without a password. Split archives are unsupported. In-book searches return up to 1,000 results.
 - Android saves preferences, progress and notes between launches. Clearing data or uninstalling removes all imported copies and annotations. Make a backup from Settings first. The app never deletes the source document.
@@ -133,4 +142,4 @@ For device testing, use a private test folder with a text PDF, an image-only PDF
 2. Open a PDF from Files and share the same attachment from another app. Verify that one library copy exists. Share two different files together and inspect My imports.
 3. Link the folder, return to the app, rename a source, then add a new file and return. Check the counts. Remove a local copy, scan again, and verify that its original is still present and that the copy stays removed.
 4. Turn on airplane mode and start listening to the EPUB. Test pause within a sentence, restart and all speeds. Seek while audio is still preparing. Turn the screen off and switch apps, and confirm that playback continues. Try the lock screen, notification and headset controls, a call and unplugging headphones.
-5. In the PDF transcript, save a passage, advance to the next page, close listening and return via Saved passages. Check a page without extractable text. Verify that the reader reports the limitation and allows skipping it.
+5. In the PDF transcript, save a passage, advance to the next page, close listening and return via Highlights & notes. Check a page without extractable text. Verify that the reader reports the limitation and allows skipping it.
