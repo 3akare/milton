@@ -15,6 +15,8 @@ kotlin {
             implementation(compose.material3)
             implementation(compose.components.resources)
         }
+        androidMain { kotlin.srcDir("src/jvmShared/kotlin") }
+        getByName("desktopMain").kotlin.srcDir("src/jvmShared/kotlin")
         androidMain.dependencies { implementation("androidx.activity:activity-compose:1.10.1") }
         val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs) } }
     }
@@ -22,7 +24,7 @@ kotlin {
 android {
     namespace="app.readmilton.study"
     compileSdk=35
-    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=1; versionName="0.1" }
+    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=2; versionName="0.2" }
     compileOptions { sourceCompatibility=JavaVersion.VERSION_21; targetCompatibility=JavaVersion.VERSION_21 }
 }
 compose.resources { packageOfResClass="milton.assets" }

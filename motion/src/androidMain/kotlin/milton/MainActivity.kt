@@ -1,5 +1,7 @@
 package app.readmilton.study
 
+import android.graphics.BitmapFactory
+import java.util.zip.ZipFile
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.*
@@ -36,15 +38,27 @@ private class Pages(val file:File):Pdf {
 class MainActivity:ComponentActivity(){
     private val prefs by lazy{getSharedPreferences("milton",MODE_PRIVATE)}
     private val shelf by lazy{File(filesDir,"books").apply{mkdirs()}}
+    private fun cover(f:File,path:String):androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+        ZipFile(f).use { zip->
+            val entry=requireNotNull(zip.getEntry(path))
+            require(entry.size in 1..5_000_000L)
+            val data=ByteArray(entry.size.toInt())
+            java.io.DataInputStream(zip.getInputStream(entry)).use{it.readFully(data)}
+            val options=BitmapFactory.Options().apply{inJustDecodeBounds=true;inSampleSize=1}
+            BitmapFactory.decodeByteArray(data,0,data.size,options)
+            require(options.outWidth in 1..12000 && options.outHeight in 1..12000)
+            options.inJustDecodeBounds=false
+            while(maxOf(options.outWidth,options.outHeight)/options.inSampleSize>560)options.inSampleSize*=2
+            BitmapFactory.decodeByteArray(data,0,data.size,options)?.asImageBitmap()
+        }
+    }.getOrNull()
     private fun decode(f:File,title:String):Book {
         val pdf=if(f.extension=="pdf")Pages(f) else null
-        val epub=f.extension=="epub"
-        val pages=when{
-            epub->splitPages(epubText(f))
-            pdf==null->splitPages(f.readText().replace("\r",""))
-            else->emptyList()
-        }
-        val b=Book(f.name,title,if(epub)"EPUB · Text preview" else "On this device",0,title,pages,pdf)
+        val epub=if(f.extension=="epub")edition(f) else null
+        val source=epub?.source ?: if(pdf==null) TextSource(f.readText().replace("\r","").trim()) else null
+        val pages=if(source==null)emptyList() else splitPages(source.text)
+        val b=Book(f.name,epub?.title.orEmpty().ifBlank{title},epub?.author.orEmpty().ifBlank{"On this device"},
+            0,title,pages,pdf,source,epub?.cover?.let{cover(f,it)})
         require(b.count in 1..5000)
         return b
     }

@@ -13,6 +13,8 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
@@ -25,15 +27,29 @@ import milton.assets.*
 
 @Composable internal fun Library(s:State,import:()->Unit){
     val p=colors.current
-    val wash=if(s.theme==0)Color(0xFFDDECF8) else p.field
+    val current=s.books.firstOrNull{it.id==s.recent}?:s.books.first()
+    val tint=when(current.cover){
+        1->Color(0xFFE4E8F2)
+        2->Color(0xFFE2EBD9)
+        3->Color(0xFFF9DFCE)
+        5->Color(0xFFDBE9E6)
+        6->Color(0xFFF7E4DA)
+        else->Color(0xFFDDECF8)
+    }
+    val wash by animateColorAsState(if(s.theme==0)tint else p.field,if(s.motion)tween(280) else snap())
+    val shelf=rememberGraphicsLayer()
+    val canBlur=remember{BlurEffect(1f,1f).isSupported()}
     val names=listOf("Library","Collections","Search")
     val icons=listOf(Res.drawable.iclibrary,Res.drawable.iclayers,Res.drawable.icsearch)
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(wash,p.bg),endY=with(androidx.compose.ui.platform.LocalDensity.current){365.dp.toPx()}))){
         val columns=if(maxWidth<500.dp)2 else if(maxWidth<790.dp)3 else 5
-        val current=s.books.firstOrNull{it.id==s.recent}?:s.books.first()
         val scroll=rememberScrollState()
         LaunchedEffect(s.tab,s.filter){scroll.scrollTo(0)}
-        Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal=20.dp).padding(top=17.dp,bottom=110.dp)){
+        val capture=if(canBlur)Modifier.drawWithContent{
+            shelf.record { this@drawWithContent.drawContent() }
+            drawLayer(shelf)
+        }else Modifier
+        Column(Modifier.fillMaxSize().then(capture).verticalScroll(scroll).padding(horizontal=20.dp).padding(top=17.dp,bottom=110.dp)){
             Row(Modifier.fillMaxWidth().heightIn(min=68.dp),verticalAlignment=Alignment.CenterVertically){
                 Box(Modifier.weight(1f)){
                     AnimatedContent(names[s.tab],transitionSpec={fadeIn(tween(if(s.motion)150 else 0)) togetherWith fadeOut(tween(if(s.motion)95 else 0))}){H(it,37)}
@@ -45,19 +61,26 @@ import milton.assets.*
             }
             Spacer(Modifier.height(10.dp))
             if(s.tab==0){
-                Row(Modifier.fillMaxWidth().press("Continue reading "+current.title,.982f){s.open(current)}
-                    .clip(RoundedCornerShape(23.dp)).background(Brush.horizontalGradient(listOf(p.glass,wash)))
-                    .border(1.dp,p.glass,RoundedCornerShape(23.dp)).padding(15.dp),
-                    horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
-                    Cover(current,Modifier.width(63.dp))
-                    Column(Modifier.weight(1f)){
-                        Detail("Continue reading",13)
-                        Spacer(Modifier.height(5.dp))
-                        H(current.title,23,2)
-                        Spacer(Modifier.height(4.dp))
-                        if(s.progress(current)>0)Progress(s.progress(current),66) else Detail(current.author,13)
+                Box(Modifier.fillMaxWidth().press("Continue reading "+current.title,.982f){s.open(current)}
+                    .clip(RoundedCornerShape(23.dp)).background(wash)
+                    .border(1.dp,p.glass.copy(.62f),RoundedCornerShape(23.dp))){
+                    artwork(current)?.let{
+                        Image(it,null,Modifier.matchParentSize(),alignment=BiasAlignment(0f,.48f),
+                            contentScale=ContentScale.Crop,alpha=if(s.theme<2).39f else .26f)
                     }
-                    Box(Modifier.size(48.dp).frost(),contentAlignment=Alignment.Center){Glyph(Res.drawable.icbookopen,20)}
+                    Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                        0f to p.glass,.43f to wash,.66f to wash.copy(.84f),1f to wash.copy(.02f))))
+                    Row(Modifier.fillMaxWidth().padding(15.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
+                        Cover(current,Modifier.width(63.dp))
+                        Column(Modifier.weight(1f)){
+                            Detail("Continue reading",13)
+                            Spacer(Modifier.height(5.dp))
+                            H(current.title,23,2)
+                            Spacer(Modifier.height(4.dp))
+                            if(s.progress(current)>0)Progress(s.progress(current),66) else Detail(current.author,13)
+                        }
+                        Box(Modifier.size(48.dp).frost(),contentAlignment=Alignment.Center){Glyph(Res.drawable.icbookopen,20)}
+                    }
                 }
             }
             if(s.tab==2) OutlinedTextField(s.query,{s.query=it},Modifier.fillMaxWidth(),singleLine=true,shape=CircleShape,placeholder={Text("Title, author or format")},leadingIcon={Glyph(Res.drawable.icsearch)})
@@ -80,7 +103,7 @@ import milton.assets.*
                         "Favorites"->s.item("favorite"+b.id)=="1"
                         "In progress"->s.progress(b) in 1..99
                         "My imports"->b.cover==0
-                        else->(0 until b.count).any{s.annotated(b,it)}
+                        else->s.saved(b).isNotEmpty()
                     }
                     else->"${b.title} ${b.author} ${b.kind}".contains(s.query.trim(),true)
                 }}
@@ -110,19 +133,30 @@ import milton.assets.*
                 }
             }
         }
-        BoxWithConstraints(Modifier.align(Alignment.BottomCenter).padding(18.dp,12.dp).widthIn(max=435.dp).fillMaxWidth().frost(40).padding(5.dp)){
-            val width=maxWidth/3
-            val position by animateDpAsState(width*s.tab,if(s.motion)spring(.82f,470f) else snap())
-            Box(Modifier.offset(x=position).width(width).height(59.dp).clip(CircleShape).background(p.accent.copy(alpha=.12f)))
-            Row{
-                names.forEachIndexed{i,t->
-                    val active=i==s.tab
-                    val ink by animateColorAsState(if(active)p.accent else p.ink,if(s.motion)tween(160) else snap())
-                    Column(Modifier.width(width).height(59.dp).semantics{selected=active}.press(t){
-                        s.tab=i;s.filter="";s.query=""
-                    },verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
-                        Glyph(icons[i],22,ink)
-                        Text(t,fontSize=12.sp,lineHeight=17.sp,color=ink,fontWeight=FontWeight.Medium)
+        // Sample only the band behind the dock. Older devices keep the solid glass tint.
+        Box(Modifier.align(Alignment.BottomCenter).padding(18.dp,12.dp).widthIn(max=435.dp).fillMaxWidth()
+            .shadow(9.dp,CircleShape).clip(CircleShape).border(1.dp,Color.White.copy(.53f),CircleShape)){
+            if(canBlur)Box(Modifier.matchParentSize().blur(16.dp).drawBehind{
+                translate((size.width-shelf.size.width)/2f,size.height-shelf.size.height-12.dp.toPx()){
+                    drawLayer(shelf)
+                }
+            })
+            BoxWithConstraints(Modifier.fillMaxWidth().background(p.glass.copy(if(canBlur).79f else .98f)).padding(5.dp)){
+                val width=maxWidth/3
+                val position by animateDpAsState(width*s.tab,if(s.motion)spring(.82f,470f) else snap())
+                Box(Modifier.offset(x=position).width(width).height(59.dp).clip(CircleShape).background(p.accent.copy(alpha=.12f)))
+                Row{
+                    names.forEachIndexed{i,t->
+                        val active=i==s.tab
+                        val selection by animateFloatAsState(if(active)1f else 0f,if(s.motion)tween(160) else snap())
+                        // Follow the animated palette directly, without a second delayed color transition.
+                        val ink=lerp(p.ink,p.accent,selection)
+                        Column(Modifier.width(width).height(59.dp).semantics{selected=active}.press(t){
+                            s.tab=i;s.filter="";s.query=""
+                        },verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                            Glyph(icons[i],22,ink)
+                            Text(t,fontSize=12.sp,lineHeight=17.sp,color=ink,fontWeight=FontWeight.Medium)
+                        }
                     }
                 }
             }

@@ -8,12 +8,87 @@ import androidx.compose.ui.geometry.Offset
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.*
+import org.jetbrains.compose.resources.Font
+import milton.assets.*
+import app.readmilton.study.edition
+
+private fun checkAnchors(){
+    val storage=mutableMapOf("p2701" to "2","bookmark2701:2" to "1","note2701:2" to "old note")
+    fun fresh()=State(load={storage[it]},save={key,value->storage[key]=value})
+    val s=fresh()
+    val b=s.books.first()
+    val old=b.offset(2)
+    s.open(b)
+    check(s.page==2 && s.position==old && s.saved(b)==listOf(old))
+    check(s.item("note"+b.key(s.position))=="old note")
+    val precise=old+33
+    s.jump(precise)
+    s.toggle("bookmark"+b.key(precise))
+    s.recordAnchor()
+    val restored=fresh()
+    restored.open(restored.books.first())
+    check(restored.position==precise && restored.saved(b)==listOf(old,precise))
+    restored.toggle("bookmark"+b.key(precise))
+    restored.recordAnchor()
+    check(restored.saved(b)==listOf(old))
+    println("Legacy locations and precise bookmarks survived a restart")
+}
+
+private fun checkFlow(book:Book,measurer:TextMeasurer,font:FontFamily){
+    val source=book.text.filterNot{it.isWhitespace()}
+    for((width,size) in listOf(390 to 24,515 to 20,820 to 16)){
+        val style=TextStyle(fontFamily=font,fontSize=size.sp,lineHeight=(size*1.5f).sp)
+        val layout=Layout(book,measurer,style,font,width,960)
+        val read=StringBuilder()
+        var pos=0
+        var count=0
+        while(pos<book.length){
+            val leaf=layout.page(pos)
+            check(leaf.next in (pos+1)..book.length)
+            val measured=measurer.measure(leaf.content,style,constraints=Constraints(maxWidth=width))
+            check(measured.size.height<=960){"Overflow on page $count at width $width, height ${measured.size.height}"}
+            val content=leaf.content.text.drop(leaf.prefix)
+            check(content.isNotBlank())
+            read.append(content)
+            count++
+            pos=leaf.next
+        }
+        check(read.toString().filterNot{it.isWhitespace()}==source)
+        check(layout.previous(layout.page(0).next)==0)
+        println("$count pages at $width px and $size sp without skipped or duplicated text")
+    }
+}
+
 /** Renders the shared screen with a controlled frame clock and simulated taps. */
 fun main(){
     val out=File("build/review").apply{mkdirs()}
+    checkAnchors()
     val s=State()
+    val epub=System.getenv("MILTON_TEST_EPUB")?.let{path->
+        val e=edition(File(path))
+        Book("test.epub",e.title,e.author,0,e.title,splitPages(e.source.text),source=e.source)
+    }
     val density=1.5f
-    val scene=ImageComposeScene(588,1266,density=Density(density), coroutineContext=Dispatchers.Unconfined) { Milton(s){} }
+    val scene=ImageComposeScene(588,1266,density=Density(density), coroutineContext=Dispatchers.Unconfined) {
+        val measurer=rememberTextMeasurer()
+        val type=FontFamily(Font(Res.font.novel))
+        remember(measurer){
+            checkFlow(s.books.first(),measurer,type)
+            if(epub!=null){
+                check(epub.source!!.chapters.isNotEmpty())
+                val start=epub.source.chapters.firstOrNull{it.title.startsWith("CHAPTER I")}?.start?:0
+                val page=Layout(epub,measurer,TextStyle(fontFamily=type,fontSize=20.sp,lineHeight=30.sp),type,515,960).page(start)
+                check(page.content.spanStyles.isNotEmpty())
+                check(page.content.text.isNotBlank() && page.next>start)
+            }
+            true
+        }
+        Milton(s){}
+    }
     var clock=0L
     var index=0
     val movie=System.getenv("MILTON_REEL")=="1"
@@ -68,9 +143,28 @@ fun main(){
         check(s.panel==null)
         tap(353,741)
         hold("turn",11)
-        check(s.page==1)
+        check(s.position>0)
         tap(182,350,quick=true)
         hold("quiet",25)
         check(!s.chrome)
+        if(!movie){
+            val pos=s.position
+            s.size=28
+            hold("large")
+            check(s.position==pos)
+            s.size=20
+            s.theme=0
+            s.back()
+            hold("resumed")
+            if(epub!=null){
+                s.books.add(0,epub)
+                s.open(epub)
+                val chapters=epub.source!!.chapters
+                s.jump(chapters.firstOrNull{it.title.startsWith("CHAPTER I")}?.start?:chapters.first().start)
+                hold("epub")
+                s.panel=Panel.Contents
+                hold("chapters")
+            }
+        }
     }finally{scene.close()}
 }

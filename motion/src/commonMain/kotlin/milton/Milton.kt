@@ -13,6 +13,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
@@ -79,14 +80,17 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
 @Composable internal fun Detail(t:String,n:Int=14){
     Text(t,fontSize=n.sp,lineHeight=(n+4).sp,color=muted,maxLines=2,overflow=TextOverflow.Ellipsis)
 }
-@Composable internal fun Cover(b:Book,mod:Modifier){
-    val image=when(b.cover){
+@Composable internal fun artwork(b:Book)=b.artwork?.let{remember(it){BitmapPainter(it)}}?:
+    when(b.cover){
         1->Res.drawable.cover1;2->Res.drawable.cover2;3->Res.drawable.cover3
         4->Res.drawable.cover4;5->Res.drawable.cover5;6->Res.drawable.cover6;else->null
-    }
+    }?.let{painterResource(it)}
+
+@Composable internal fun Cover(b:Book,mod:Modifier){
+    val image=artwork(b)
     val shape=RoundedCornerShape(3.dp,6.dp,6.dp,3.dp)
     Box(mod.aspectRatio(2/3f).shadow(5.dp,shape).clip(shape).background(Color(0xFF24405A))){
-        if(image!=null) Image(painterResource(image),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)
+        if(image!=null) Image(image,null,Modifier.fillMaxSize(),contentScale=if(b.artwork==null)ContentScale.Crop else ContentScale.Fit)
         else Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.Center){
             Glyph(Res.drawable.icfiletext,24,Color.White)
             Text(b.title,color=Color.White,fontFamily=titleFont.current,fontSize=18.sp,maxLines=5)

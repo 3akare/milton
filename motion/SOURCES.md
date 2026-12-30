@@ -6,6 +6,7 @@
 - Use one sliding selection pill for Library, Collections and Search. Switches share the response of the pill and briefly stretch as they move.
 - Let appearance controls open from the bottom in 300 ms. Close them faster, in 195 ms. Change the palette over 210 ms, with no flash of a white background in dark mode.
 - Page changes move a short distance and crossfade. Toolbars animate independently of the text. No bounce on the body, looping decoration, vibration while paging or sound.
+- The reading slider glides to the new location in 210 ms after page turns. While dragging it follows the finger directly.
 - The bookmark fills and gives a small confirmation pulse. Haptics use the system feedback service and depend on the device. Respect disabled system animations and a manual Reduce motion switch.
 
 These numbers are design choices to review on hardware. Further testing should compare release performance at 60 and 120 Hz and check TalkBack, battery saver, high font scales and gesture navigation.

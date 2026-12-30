@@ -130,14 +130,26 @@ import milton.assets.*
                         var term by remember(panel){mutableStateOf("")}
                         if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
                         if(panel==Panel.Notes){
-                            Line("Edit note for page ${s.page+1}",Res.drawable.icpencil){s.editing=s.item("note${b.id}:${s.page}");s.panel=Panel.Edit}
+                            Line("Edit note for ${b.label(s.position)}",Res.drawable.icpencil){s.editing=s.item("note"+b.key(s.position));s.panel=Panel.Edit}
                             Detail("Saved pages")
                         }else if(panel==Panel.Contents)Line("Bookmarks & notes",Res.drawable.icbookmark){s.panel=Panel.Notes}
-                        val hits=(0 until b.count).filter{n->when(panel){
-                            Panel.Notes->s.annotated(b,n)
-                            Panel.Find->term.isNotBlank()&&b.pages[n].contains(term,true)
-                            else->true
-                        }}
+                        val chapters=b.source?.chapters.orEmpty()
+                        val hits=remember(b,panel,term){
+                            when(panel){
+                                Panel.Notes->s.saved(b)
+                                Panel.Find->if(term.isBlank())emptyList() else buildList{
+                                    var offset=0
+                                    while(size<1000){
+                                        val hit=b.text.indexOf(term,offset,true)
+                                        if(hit<0)break
+                                        add(hit)
+                                        offset=hit+term.length
+                                    }
+                                }
+                                else->if(chapters.isNotEmpty()) (listOf(0)+chapters.map{it.start}).distinct()
+                                    else List(b.count){b.offset(it)}
+                            }
+                        }
                         if(hits.isEmpty())Detail(if(panel==Panel.Notes)"Bookmark a page or add a note to save it here." else if(term.isEmpty())"Enter a word or phrase." else "No matches")
                         if(b.pdf!=null&&panel==Panel.Contents){
                             val slice=remember(s.page){mutableStateOf(s.page/9)}
@@ -157,15 +169,34 @@ import milton.assets.*
                                     }
                                 }
                             }
-                        }else hits.take(80).forEach{n->
-                            val info=s.item("note${b.id}:$n").ifEmpty{b.pages.getOrNull(n).orEmpty().take(30)}
-                            Line("${n+1}   "+info.take(55),checked=n==s.page){s.move(n);s.panel=null}
+                        }else {
+                            var batch by remember(panel,term){mutableStateOf(0)}
+                            if(hits.size>40){
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Tap(Res.drawable.icarrowleft,"Previous results"){batch=maxOf(0,batch-1)}
+                                    Detail("${batch*40+1} – ${minOf(hits.size,batch*40+40)} of ${hits.size}")
+                                    Tap(Res.drawable.icarrowright,"Next results"){batch=minOf((hits.size-1)/40,batch+1)}
+                                }
+                            }
+                            hits.drop(batch*40).take(40).forEach{n->
+                                val info=when(panel){
+                                    Panel.Contents->chapters.find{it.start==n}?.title ?: if(n==0)"Beginning" else ""
+                                    Panel.Notes->s.item("note"+b.key(n))
+                                    else->""
+                                }.ifBlank{if(b.pdf!=null)"" else b.text.substring(n,minOf(b.length,n+48)).trim().replace(Regex("\\s+")," ")}
+                                val label=if(panel==Panel.Contents&&chapters.isNotEmpty())info
+                                    else b.label(n)+"   "+info.take(65)
+                                Line(label,checked=n==s.position){
+                                    s.jump(n,query=if(panel==Panel.Find)term else "")
+                                    s.panel=null
+                                }
+                            }
                         }
                     }
                     Panel.Edit->if(b!=null){
                         OutlinedTextField(s.editing,{s.editing=it.take(2000)},Modifier.fillMaxWidth(),minLines=3,maxLines=6,placeholder={Text("Write a thought…")})
-                        Line("Save note",Res.drawable.iccheck){s.put("note${b.id}:${s.page}",s.editing.trim());s.panel=null;s.tick()}
-                        Line("Delete note",Res.drawable.ictrash2){s.put("note${b.id}:${s.page}","");s.panel=null}
+                        Line("Save note",Res.drawable.iccheck){s.put("note"+b.key(s.position),s.editing.trim());s.recordAnchor();s.panel=null;s.tick()}
+                        Line("Delete note",Res.drawable.ictrash2){s.put("note"+b.key(s.position),"");s.recordAnchor();s.panel=null}
                     }
                 }
             }
