@@ -39,9 +39,12 @@ internal class Catalog(context:Context):SQLiteOpenHelper(context,"catalog.db",nu
         writableDatabase.execSQL("DELETE FROM library WHERE id=?",arrayOf(id))
         writableDatabase.execSQL("UPDATE sources SET book='' WHERE book=?",arrayOf(id))
     }
-    fun seen(entry:Entry,shelf:File):Boolean=readableDatabase.rawQuery(
-        "SELECT book FROM sources WHERE uri=? AND stamp=?",arrayOf(entry.uri.toString(),entry.stamp)
-    ).use{it.moveToFirst() && (it.getString(0).isEmpty() || File(shelf,it.getString(0)).isFile)}
+    /** Every document a folder has offered, as address to stamp and outcome. The outcome is a book ID, nothing for a
+     * copy the reader removed, `!version` when that version could not read it, or `?n` when n tries were cut short. */
+    fun sources():Map<String,Pair<String,String>> =readableDatabase.rawQuery("SELECT uri,stamp,book FROM sources",null).use{c->
+        buildMap{while(c.moveToNext())put(c.getString(0),c.getString(1) to c.getString(2))}
+    }
+    fun ids():Set<String> =readableDatabase.rawQuery("SELECT id FROM library",null).use{buildSet{while(it.moveToNext())add(it.getString(0))}}
     fun remember(entry:Entry,id:String){
         writableDatabase.execSQL("INSERT OR REPLACE INTO sources VALUES(?,?,?)",arrayOf(entry.uri.toString(),entry.stamp,id))
     }

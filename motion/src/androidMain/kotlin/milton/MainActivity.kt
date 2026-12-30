@@ -61,7 +61,13 @@ class MainActivity:ComponentActivity(){
     override fun onTrimMemory(level:Int){
         super.onTrimMemory(level)
         if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)engine.pool.clear()
-        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND&&state?.listening!=true)voice.rest()
+        if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)slim()
+    }
+    /** Give back whatever can be loaded again. Speech that is playing keeps its voice and its place in the text. */
+    private fun slim(){
+        val playing=state?.playing==true
+        if(!playing)voice.rest()
+        cleanup.launch{engine.release(keepText=playing)}
     }
     private fun updateWidget(){
         val s=state?:return
@@ -101,9 +107,11 @@ class MainActivity:ComponentActivity(){
         unregisterReceiver(powerChanges)
         super.onStop()
         engine.pool.clear()
-        cleanup.launch{engine.release()}
+        val playing=state?.playing==true
+        cleanup.launch{engine.release(keepText=playing)}
     }
     override fun onDestroy(){
+        if(live===this)Playback.idle={}
         Playback.show(applicationContext,null,null)
         if(live===this)live=null
         voice.dispose()
@@ -115,11 +123,15 @@ class MainActivity:ComponentActivity(){
     }
     private val prefs by lazy{getSharedPreferences("milton",MODE_PRIVATE)}
     private val shelf by lazy{File(filesDir,"books").apply{mkdirs()}}
+    /** Copies still being made, and an empty `<id>.new` for each book that is only half added or half removed. */
+    private val arriving by lazy{File(filesDir,"arriving").apply{mkdirs()}}
     // The same files can outlive this Activity during a configuration change.
     private companion object {
         val imports=Mutex()
         /** The Activity on screen, which can change during a long restore. */
         var live:MainActivity?=null
+        /** Leftovers belong to an earlier process, so look for them once. */
+        var swept=false
         var notice=""
     }
     private fun digest(f:File):String{
@@ -134,30 +146,51 @@ class MainActivity:ComponentActivity(){
         }
         return Base64.encodeToString(md.digest(),Base64.NO_WRAP)
     }
-    private fun duplicate(f:File):File? {
-        val hash=digest(f)
+    private fun duplicate(f:File,hash:String):File? {
         catalog.matches(hash).map{File(shelf,it)}.firstOrNull{it.isFile&&it.extension==f.extension}?.let{return it}
-        for(other in shelf.listFiles().orEmpty()){
-            if(other==f||other.extension!=f.extension||other.length()!=f.length()||!prefs.contains("title:"+other.name))continue
+        // Everything in the catalog has just been compared. Asking 5,000 files for their size takes far longer.
+        val known=catalog.ids()
+        for(name in shelf.list().orEmpty()){
+            if(name in known||!prefs.contains("title:$name"))continue
+            val other=File(shelf,name)
+            if(other.extension!=f.extension||other.length()!=f.length())continue
             val key="sha:"+other.name
             val saved=prefs.getString(key,null)?:digest(other).also{prefs.edit().putString(key,it).apply()}
             if(saved==hash)return other
         }
-        prefs.edit().putString("sha:"+f.name,hash).apply()
         return null
     }
     /** The same bytes as a book whose private copy has gone. Give it back its old ID, and so its notes. */
-    private fun returned(f:File):Pair<File,String>? {
-        val hash=digest(f)
+    private fun returned(f:File,hash:String):Pair<File,String>? {
         val id=prefs.all.entries.firstOrNull{(k,v)->k.startsWith("sha:")&&v==hash&&!File(shelf,k.drop(4)).isFile&&
             k.endsWith("."+f.extension)&&prefs.contains("title:"+k.drop(4))}?.key?.drop(4)?:return null
         val home=File(shelf,id)
         return if(f.renameTo(home))home to prefs.getString("title:$id",null).orEmpty() else null
     }
-    private fun showLost(s:State){
-        s.lost=prefs.all.entries.filter{(k,v)->k.startsWith("title:")&&v is String&&!File(shelf,k.drop(6)).isFile}.map{it.value.toString()}.sorted()
+    private fun lost():List<String> {
+        val here=shelf.list().orEmpty().toHashSet()
+        return prefs.all.entries.filter{(k,v)->k.startsWith("title:")&&v is String&&k.drop(6) !in here}.map{it.value.toString()}.sorted()
     }
-    private suspend fun decode(f:File,title:String):Book {
+    /** Finish what an earlier process left behind. Only files named by a mark are deleted, and never a book on the shelf. */
+    private fun sweep(){
+        if(swept)return
+        swept=true
+        val known=catalog.ids()
+        for(f in arriving.listFiles().orEmpty()){
+            val id=f.name.removeSuffix(".new")
+            if(id!=f.name&&id !in known&&!prefs.contains("title:$id"))File(shelf,id).delete()
+            f.delete()
+        }
+        // PDFBox and 0.5 delete these themselves, unless the process ends first.
+        cacheDir.listFiles().orEmpty().filter{it.name.startsWith("PDFBox")&&it.extension=="tmp"||it.name.startsWith("read-")&&it.extension=="wav"}.forEach{it.delete()}
+    }
+    /** The phone was short of memory. The file itself may be fine. */
+    private class Crowded(cause:Throwable):java.io.IOException("Not enough memory for this file",cause)
+    /** A damaged or hostile file can exhaust the stack or the memory. That refuses the file. It must not end the app. */
+    private suspend fun decode(f:File,title:String):Book=try{read(f,title)}
+        catch(e:StackOverflowError){throw java.io.IOException("Nested too deeply",e)}
+        catch(e:OutOfMemoryError){engine.pool.clear();throw Crowded(e)}
+    private suspend fun read(f:File,title:String):Book {
         val pdf=when(f.extension){
             "pdf"->Pages(f,engine)
             "cbz","cbr"->Comics(f,engine.pool,File(cacheDir,"comic-"+f.name))
@@ -199,18 +232,21 @@ class MainActivity:ComponentActivity(){
                 else->emptyList()
             }.filter{it.scheme=="content"}.distinct()
         }.getOrDefault(emptyList())
-        if(files.isNotEmpty())incoming.trySend(files)
+        if(files.isNotEmpty())ask(files)
         else if(intent.action in listOf(Intent.ACTION_SEND,Intent.ACTION_SEND_MULTIPLE))state?.message="Share a book file as an attachment"
     }
+    /** Requests that have not finished. They survive if Android ends the process meanwhile. */
+    private val asked=mutableListOf<List<android.net.Uri>>()
+    private fun ask(files:List<android.net.Uri>){asked.add(files);incoming.trySend(files)}
     override fun onNewIntent(intent:Intent){
         super.onNewIntent(intent)
         setIntent(intent)
         accept(intent)
     }
     private fun coverFile(f:File)=File(cacheDir,"cover-"+f.name+".webp")
-    private suspend fun index(f:File,title:String):Book{
+    private suspend fun index(f:File,title:String,sum:String?=null):Book{
         val b=decode(f,title)
-        val hash=prefs.getString("sha:"+f.name,null)?:digest(f)
+        val hash=sum?:prefs.getString("sha:"+f.name,null)?:digest(f)
         catalog.record(f,b,hash)
         prefs.edit().putString("title:"+f.name,b.title).putString("sha:"+f.name,hash).apply()
         b.artwork?.let{store(f,it)}
@@ -220,27 +256,37 @@ class MainActivity:ComponentActivity(){
     private suspend fun cover(id:String):androidx.compose.ui.graphics.ImageBitmap?=withContext(Dispatchers.IO){
         val f=File(shelf,id)
         val saved=coverFile(f)
-        if(saved.isFile)runCatching{return@withContext decodePicture(saved.readBytes(),300)}
+        if(saved.isFile){
+            if(saved.length()==0L)return@withContext null
+            runCatching{return@withContext decodePicture(saved.readBytes(),300)}
+        }
         if(!f.isFile)return@withContext null
-        val picture=runCatching{decode(f,"").artwork}.getOrNull()?:return@withContext null
-        store(f,picture)
-        picture
+        // A whole book is read for this. A fast scroll must not start dozens at once.
+        withContext(rebuilding){
+            val picture=try{decode(f,"").artwork}catch(e:CancellationException){throw e}catch(_:Exception){null}
+            if(picture!=null)store(f,picture)
+            // Remember that a book has none, or it would be read again each time it scrolls into view.
+            else if(f.extension !in setOf("pdf","cbz","cbr"))runCatching{coverFile(f).writeBytes(ByteArray(0))}
+            picture
+        }
     }
+    @OptIn(ExperimentalCoroutinesApi::class) private val rebuilding=Dispatchers.IO.limitedParallelism(2)
     private fun store(f:File,picture:androidx.compose.ui.graphics.ImageBitmap)=runCatching{
         @Suppress("DEPRECATION")
         coverFile(f).outputStream().use{out->picture.asAndroidBitmap().compress(Bitmap.CompressFormat.WEBP,85,out)}
     }
     private fun compact(b:Book)=Book(b.id,b.title,b.author,0,b.title,emptyList(),
         indexedCount=b.count,indexedLength=b.length)
-    private suspend fun importFile(uri:android.net.Uri,folder:Entry?=null):Book?=withContext(Dispatchers.IO){imports.withLock{
-        if(folder!=null && catalog.seen(folder,shelf))return@withLock null
+    /** [tries] counts earlier attempts at a folder's document that ended with the process. */
+    private suspend fun importFile(uri:android.net.Uri,folder:Entry?=null,tries:Int=0):Book=withContext(Dispatchers.IO){
         val name=contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{
             if(it.moveToFirst())it.getString(0) else null
         }?:"Imported book"
         val type=BookType.of(name,contentResolver.getType(uri))?:throw Refused("Milton can’t read this type of file yet")
         val ext=type.suffix
         val limit=type.megabytes*1024*1024
-        val f=File(shelf,UUID.randomUUID().toString()+"."+ext)
+        val f=File(arriving,UUID.randomUUID().toString()+"."+ext)
+        // Copy before taking the lock. A provider that stalls must not hold up the rest of the library.
         try{
             contentResolver.openInputStream(uri)!!.use{input->
                 f.outputStream().use{output->
@@ -256,22 +302,49 @@ class MainActivity:ComponentActivity(){
                     }
                 }
             }
-            returned(f)?.let{(home,title)->
-                val again=index(home,title)
-                handler.post{state?.let(::showLost);state?.message="Welcome back. Its notes were kept."}
-                return@withLock if(folder==null)again else{catalog.remember(folder,again.id);compact(again)}
+            imports.withLock{
+                ensureActive()
+                if(folder!=null)catalog.remember(folder,"?${tries+1}")
+                val b=try{shelve(f,name)}catch(e:Exception){
+                    // Blame the file only when the phone was not the cause. Running out of memory still counts as a try.
+                    if(folder!=null)runCatching{catalog.remember(folder,when{
+                        e is CancellationException||e is android.database.SQLException||StatFs(filesDir.path).availableBytes<20_000_000->"?$tries"
+                        e is Crowded->"?${tries+1}"
+                        else->unreadable
+                    })}
+                    throw e
+                }
+                if(folder!=null){
+                    catalog.remember(folder,b.id)
+                    if(b.stub)b else compact(b)
+                }else b
             }
-            val prior=duplicate(f)
-            val b=if(prior!=null){
-                f.delete()
-                catalog.saved(prior)?:index(prior,prefs.getString("title:"+prior.name,null)?:name)
-            }else index(f,name.substringBeforeLast('.'))
-            if(folder!=null){
-                catalog.remember(folder,b.id)
-                if(b.stub)b else compact(b)
-            }else b
-        }catch(e:Exception){if(!prefs.contains("title:"+f.name))f.delete();throw e}
-    }}
+        }catch(e:Refused){
+            // Too large. There is no reason to copy it again at the next check.
+            if(folder!=null)catalog.remember(folder,unreadable)
+            throw e
+        }finally{f.delete()}
+    }
+    /** What a folder's document is worth until it changes or Milton does. */
+    private val unreadable by lazy{"!"+packageManager.getPackageInfo(packageName,0).longVersionCode}
+    /** Turn a finished copy into a book, or find the book it already is. */
+    private suspend fun shelve(copy:File,name:String):Book {
+        val hash=digest(copy)
+        returned(copy,hash)?.let{(home,title)->
+            val again=index(home,title,hash)
+            handler.post{state?.message="Welcome back. Its notes were kept."}
+            return again
+        }
+        duplicate(copy,hash)?.let{return catalog.saved(it)?:index(it,prefs.getString("title:"+it.name,null)?:name,hash)}
+        val f=File(shelf,copy.name)
+        val mark=File(arriving,f.name+".new")
+        mark.createNewFile()
+        try{
+            if(!copy.renameTo(f))throw java.io.IOException("Could not keep the copy")
+            return index(f,name.substringBeforeLast('.'),hash)
+        }catch(e:Exception){if(!prefs.contains("title:"+f.name)){f.delete();coverFile(f).delete()};throw e}
+        finally{mark.delete()}
+    }
     /** 0.7 and earlier linked one folder under "tree". */
     private fun trees()=(prefs.getString("trees",null)?:prefs.getString("tree",null)).orEmpty().lines().filter{it.isNotBlank()}.map{android.net.Uri.parse(it)}
     private fun link(all:List<android.net.Uri>){
@@ -333,7 +406,7 @@ class MainActivity:ComponentActivity(){
     private suspend fun storage(s:State){
         s.bytes=withContext(Dispatchers.IO){shelf.listFiles().orEmpty().sumOf{it.length()}}
         s.audioBytes=withContext(Dispatchers.IO){File(cacheDir,"speech").listFiles().orEmpty().sumOf{it.length()}}
-        showLost(s)
+        s.lost=withContext(Dispatchers.IO){lost()}
     }
     private suspend fun scan(s:State){
         val linked=trees()
@@ -349,10 +422,27 @@ class MainActivity:ComponentActivity(){
             }}
             var added=0
             var failed=0
-            for(entry in files){
+            // Decide in one pass, off the main thread. Most checks find nothing new.
+            val fresh=withContext(Dispatchers.IO){
+                val known=catalog.sources()
+                val here=shelf.list().orEmpty().toHashSet()
+                files.mapNotNull{entry->
+                    val outcome=known[entry.uri.toString()]?.takeIf{it.first==entry.stamp}?.second
+                    val tries=outcome?.takeIf{it.startsWith("?")}?.drop(1)?.toIntOrNull()?:0
+                    when{
+                        outcome==null->entry to 0
+                        outcome.isEmpty()||outcome in here->null
+                        outcome==unreadable->{failed++;null}
+                        // Twice this document was being read when the process ended. Do not let it end every start.
+                        tries>=2->{catalog.remember(entry,unreadable);failed++;null}
+                        else->entry to tries
+                    }
+                }
+            }
+            for((entry,tries) in fresh){
                 currentCoroutineContext().ensureActive()
                 try{
-                    val b=importFile(entry.uri,entry)?:continue
+                    val b=importFile(entry.uri,entry,tries)
                     if(s.books.none{it.id==b.id}){
                         s.books.add(0,b)
                         added++
@@ -369,21 +459,24 @@ class MainActivity:ComponentActivity(){
     }
     private var openJob:Job?=null
     private suspend fun remove(s:State,b:Book){
-        val removed=withContext(Dispatchers.IO){imports.withLock{
-            val f=File(shelf,b.id)
-            if(f.exists()&&!f.delete())return@withLock false
-            coverFile(f).delete()
-            File(cacheDir,"comic-"+f.name).deleteRecursively()
-            state?.covers?.drop(b.id)
-            catalog.forget(b.id)
-            true
-        }}
-        if(!removed){s.message="Couldn’t remove this copy";return}
         handler.removeCallbacks(flush)
         flush.run()
-        val edit=prefs.edit()
-        prefs.all.keys.filter{it.contains(b.id)}.forEach{edit.remove(it)}
-        edit.apply()
+        val removed=withContext(Dispatchers.IO){imports.withLock{
+            // Forget first and delete last. If this is cut short, the mark lets the next start finish it,
+            // and the book neither returns from its folder nor shows up as missing.
+            val f=File(shelf,b.id)
+            val mark=File(arriving,f.name+".new")
+            mark.createNewFile()
+            catalog.forget(b.id)
+            val edit=prefs.edit()
+            prefs.all.keys.filter{it.contains(b.id)}.forEach{edit.remove(it)}
+            if(!edit.commit())android.util.Log.w("Milton","A removal was not saved")
+            coverFile(f).delete()
+            File(cacheDir,"comic-"+f.name).deleteRecursively()
+            (!f.exists()||f.delete()).also{if(it)mark.delete()}
+        }}
+        if(!removed)android.util.Log.w("Milton","A removed copy is deleted at the next start")
+        s.covers.drop(b.id)
         s.books.removeAll{it.id==b.id}
         s.put("history",(s.history-b.id).joinToString(","))
         if(s.recent==b.id){s.recent=s.history.firstOrNull()?:"2701";save("recent",s.recent)}
@@ -436,8 +529,11 @@ class MainActivity:ComponentActivity(){
         }
         state=s
         live=this
+        @Suppress("DEPRECATION")
         if(savedInstanceState==null)accept(intent)
+        else savedInstanceState.getParcelableArrayList<android.net.Uri>("arriving")?.takeIf{it.isNotEmpty()}?.let(::ask)
         s.narrator=voice
+        Playback.idle=::slim
         s.announce={now->Playback.show(applicationContext,now,s)}
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(applicationContext)
         setContent {
@@ -449,7 +545,7 @@ class MainActivity:ComponentActivity(){
                 }
             }
             val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
-                if(uri!=null)incoming.trySend(listOf(uri))
+                if(uri!=null)ask(listOf(uri))
             }
             val folder=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->
                 if(uri!=null)try{
@@ -507,16 +603,18 @@ class MainActivity:ComponentActivity(){
                     }
                 }
                 val restore=savedInstanceState?.getString("book")
+                val unlisted=mutableListOf<Book>()
                 val stored=withContext(Dispatchers.IO){imports.withLock{
-                    cacheDir.listFiles().orEmpty().filter{it.name.startsWith("read-") && it.extension=="wav" &&
-                        it.lastModified()<System.currentTimeMillis()-86400000}.forEach{it.delete()}
+                    sweep()
                     val known=catalog.all()
                     // Read each date once. Sorting by a live date is slow and can change midway.
                     shelf.listFiles().orEmpty().map{it to it.lastModified()}.sortedByDescending{it.second}.mapNotNull{(f,_)->
-                        val title=prefs.getString("title:"+f.name,null)?:return@mapNotNull null
-                        runCatching{
-                            known[f.name]?.takeIf{it.first==f.length()}?.second?:compact(index(f,title))
-                        }.getOrNull()
+                        val row=known[f.name]?.takeIf{it.first==f.length()}?.second
+                        // The title is saved a moment after the catalog. A process that ended in between lost only that.
+                        val title=prefs.getString("title:"+f.name,null)
+                            ?:row?.title?.also{prefs.edit().putString("title:"+f.name,it).apply()}?:return@mapNotNull null
+                        // Show the book now and read it afterwards. One that cannot be read stays visible, with its notes.
+                        row?:Book(f.name,title,"On this device",0,title,emptyList(),indexedCount=1,indexedLength=1_000_000).also(unlisted::add)
                     }
                 }}
                 s.books.addAll(0,stored.filter{book->s.books.none{it.id==book.id}})
@@ -525,27 +623,53 @@ class MainActivity:ComponentActivity(){
                 if(restore!=null)s.books.find{it.id==restore}?.let{s.open(it)}
                 carryOn()
                 storage(s)
-                launch{for(event in refreshed)scan(s)}
-                for(batch in incoming){
+                launch{
+                    for(b in unlisted){
+                        val again=withContext(Dispatchers.IO){imports.withLock{
+                            val f=File(shelf,b.id)
+                            // It may have been opened or removed meanwhile.
+                            // A file that ends the process twice is left for the reader to open by choice.
+                            val key="tries:"+b.id
+                            val tries=prefs.getInt(key,0)
+                            if(!f.isFile||!prefs.contains("title:"+b.id)||tries>=2)null
+                            else try{
+                                check(prefs.edit().putInt(key,tries+1).commit())
+                                compact(index(f,b.title))
+                            }catch(e:CancellationException){throw e}catch(_:Exception){null}
+                            finally{prefs.edit().remove(key).apply()}
+                        }}?:continue
+                        val at=s.books.indexOfFirst{it===b}
+                        if(at>=0)s.books[at]=again
+                    }
+                    for(event in refreshed)scan(s)
+                }
+                var latest=0
+                // Each request runs on its own, so a file that is slow to arrive does not hold up the next one.
+                for(batch in incoming)launch{
+                    val turn=++latest
+                    val visit=s.visit
                     var added=0
                     var errors=0
                     for(uri in batch){
                         try{
                             s.message="Opening file…"
-                            val b=importFile(uri)?:continue
+                            val b=importFile(uri)
                             val existing=s.books.find{it.id==b.id}
                             if(existing==null){
                                 s.books.add(0,if(batch.size>1&&!b.stub)compact(b) else b)
                                 added++
                             }
                             if(batch.size==1){
-                                s.message=if(existing!=null)"Already in your library" else ""
-                                s.open(existing?:b)
+                                // A newer request, or a book opened meanwhile, wins over a slow one.
+                                val open=turn==latest&&s.visit==visit
+                                s.message=if(existing!=null)"Already in your library" else if(open)"" else "Added to your library"
+                                if(open)s.open(existing?:b)
                             }
                         }catch(e:CancellationException){throw e}
                         catch(e:Exception){errors++;s.message=(e as? Refused)?.message?:"Couldn’t open this file. It may be damaged, protected or empty."}
                     }
                     if(batch.size>1)s.message="$added added · $errors skipped · ${batch.size-errors-added} already saved"
+                    asked.remove(batch)
                     storage(s)
                 }
             }
@@ -575,6 +699,7 @@ class MainActivity:ComponentActivity(){
     }
     override fun onSaveInstanceState(outState:Bundle){
         outState.putString("book",state?.reader?.id)
+        outState.putParcelableArrayList("arriving",ArrayList(asked.flatten().take(100)))
         super.onSaveInstanceState(outState)
     }
 }
