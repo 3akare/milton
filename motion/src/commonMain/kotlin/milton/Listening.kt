@@ -253,8 +253,10 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
     fun previous(){if(lines!=null)seek(index-1)}
     fun next(){if(lines!=null)seek(index+1)}
     fun play(on:Boolean){
+        // Between pages there is no sentence yet, but a pause must still hold.
+        if(!on||lines==null){s.playing=on;return}
         if(current==null)return
-        if(on&&error.isNotEmpty())seek(index) else s.playing=on
+        if(error.isNotEmpty())seek(index) else s.playing=on
     }
     fun speak(with:Int){
         engine?.stop()

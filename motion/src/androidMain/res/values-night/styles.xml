@@ -9,4 +9,7 @@
     <item name="postSplashScreenTheme">@style/Milton</item>
 </style>
 <color name="page">#FF202226</color>
+<color name="ink">#FFF1F2F4</color>
+<color name="quiet">#FFA6ABB3</color>
+<color name="accent">#FFA5D2FF</color>
 </resources>

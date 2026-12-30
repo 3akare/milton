@@ -64,9 +64,8 @@ Use the [delivery tracker](docs/implementation-plan.md#delivery-tracker) as the 
 
 1. **VOICE-2.** Ask the owner how listening behaves on their phone. If Kokoro is slow there, measure a lighter voice. Check the 0.8 sleep timer with the screen off.
 2. **UX-3 and PERF-1.** Measure frame timing on a phone.
-3. **UX-2.** Continue reading widget and launcher shortcuts.
-4. **DOC-3.** EPUB and comics fidelity, then further formats.
-5. **LIB-1.** Repair of missing files and scoped cache clearing.
+3. **DOC-3.** EPUB and comics fidelity, then further formats.
+4. **LIB-1.** Repair of missing files and scoped cache clearing.
 
 The storage work still includes multiple folder grants, repair, safe removal, indexed library performance and a round-trip backup. Do not treat a clean-install success as proof of a safe upgrade. The provider, performance and audio device checks remain open.
 

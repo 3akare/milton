@@ -57,6 +57,7 @@ class MainActivity:ComponentActivity(){
         state?.active=false
         handler.removeCallbacks(flush)
         flush.run()
+        updateWidget()
         super.onPause()
     }
     @Suppress("DEPRECATION")
@@ -64,6 +65,29 @@ class MainActivity:ComponentActivity(){
         super.onTrimMemory(level)
         if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)engine.pool.clear()
         if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND&&state?.listening!=true)voice.rest()
+    }
+    private fun updateWidget(){
+        val s=state?:return
+        if(!shelved)return
+        val b=s.books.find{it.id==s.recent}
+        val percent=b?.let{s.progress(it)}?:0
+        cleanup.launch{
+            runCatching{
+                val art=b?.artwork?.asAndroidBitmap()?:b?.takeIf{it.cover>0}?.let{
+                    milton.assets.Res.readBytes("drawable/cover${it.cover}.webp").let{d->android.graphics.BitmapFactory.decodeByteArray(d,0,d.size)}
+                }?:b?.takeIf{it.cover==0}?.let{cover(it.id)?.asAndroidBitmap()}
+                if(b!=null)ShelfWidget.keep(applicationContext,b.title,percent,art)
+            }.onFailure{android.util.Log.w("Milton","Widget",it)}
+        }
+    }
+    /** The widget or the launcher shortcut asked for the current book. */
+    private var continuing=false
+    private fun carryOn(){
+        val s=state?:return
+        if(!continuing||!shelved)return
+        continuing=false
+        if(s.reader?.id==s.recent)return
+        s.books.find{it.id==s.recent}?.let{s.open(it)}
     }
     private fun updatePower(){
         state?.batterySaver=getSystemService(PowerManager::class.java).isPowerSaveMode
@@ -158,6 +182,7 @@ class MainActivity:ComponentActivity(){
     private val refreshed=kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     @Suppress("DEPRECATION")
     private fun accept(intent:Intent){
+        if(intent.action==Continue){continuing=true;carryOn();return}
         val files=runCatching{
             when(intent.action){
                 Intent.ACTION_VIEW->listOfNotNull(intent.data)
@@ -456,6 +481,7 @@ class MainActivity:ComponentActivity(){
                 shelved=true
                 if(notice.isNotEmpty()){s.message=notice;notice=""}
                 if(restore!=null)s.books.find{it.id==restore}?.let{s.open(it)}
+                carryOn()
                 storage(s)
                 launch{for(event in refreshed)scan(s)}
                 for(batch in incoming){

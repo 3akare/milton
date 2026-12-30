@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="continue" android:enabled="true" android:icon="@mipmap/milton" android:shortcutShortLabel="@string/continue_reading">
+        <intent android:action="app.readmilton.study.CONTINUE" android:targetPackage="app.readmilton.study" android:targetClass="app.readmilton.study.MainActivity"/>
+    </shortcut>
+</shortcuts>

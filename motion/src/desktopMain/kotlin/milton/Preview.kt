@@ -432,10 +432,11 @@ fun main(){
                 override val count=4
                 override suspend fun render(index:Int,width:Int)=ImageBitmap(100,140)
             }
+            var slow:kotlinx.coroutines.CompletableDeferred<Unit>?=null
             val spokenPdf=object:Pdf{
                 override val count=3
                 override suspend fun render(index:Int,width:Int)=ImageBitmap(100,140)
-                override suspend fun extract(index:Int)=listOf("Page one. Last sentence.","Read this page.","")[index]
+                override suspend fun extract(index:Int):String{slow?.await();return listOf("Page one. Last sentence.","Read this page.","")[index]}
             }
             val speaking=Book("spoken.pdf","Audio PDF","Test",0,"",emptyList(),spokenPdf)
             s.books.add(speaking)
@@ -468,6 +469,15 @@ fun main(){
             audio.finish()
             hold("napDone")
             check(!s.playing&&!audio.playing&&s.position==1&&audio.passage=="Read this page."&&s.talk!!.nap==0)
+            // A pause while the next page is still being read must hold.
+            slow=kotlinx.coroutines.CompletableDeferred()
+            s.talk!!.seek(-1)
+            check(s.playing&&s.talk!!.lines==null)
+            s.talk!!.play(false)
+            slow!!.complete(Unit)
+            hold("pausedBetween")
+            check(!s.playing&&!audio.playing&&s.talk!!.current!=null&&s.position==0)
+            slow=null
             s.talk!!.play(true)
             hold("napWoke")
             check(audio.playing)

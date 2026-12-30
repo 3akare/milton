@@ -222,6 +222,7 @@ note(f"With the screen off, {len(heard)} sentences started in 40s. Headset pause
 # device, which Milton never does, and leaves out Stop.
 shell("cmd statusbar expand-notifications")
 wait("^Phone speaker$", 25, "the playback notification")
+time.sleep(2)  # The shade is still opening when its text first appears.
 shot("notification")
 tap("^Pause$")
 end = time.time() + 15
@@ -272,3 +273,15 @@ wait("^2 restored", 60, "the restore message")
 wait("Reading a research note", 30, "the restored note")
 shot("7-restored")
 note("Backup, uninstall and restore brought back both books.")
+
+# The launcher shortcut and the home screen widget share this intent.
+shell("input keyevent HOME")
+shell(f"am force-stop {APP}")
+shell(f"am start -W -a {APP}.CONTINUE -n {APP}/.MainActivity")
+wait("^Close book$", 40, "the current book from the shortcut")
+providers = shell("dumpsys appwidget")
+if APP + ".ShelfWidget" not in providers and APP + "/.ShelfWidget" not in providers:
+    sys.exit("::error::Android did not register the widget")
+if f"{APP}.CONTINUE" not in shell("dumpsys shortcut"):
+    sys.exit("::error::Android did not register the shortcut")
+note("Continue reading opened the current book. The widget and shortcut are registered.")

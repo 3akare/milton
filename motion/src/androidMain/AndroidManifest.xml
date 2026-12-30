@@ -8,6 +8,7 @@
 <application android:label="Milton" android:icon="@mipmap/milton" android:theme="@style/Milton.Launch" android:allowBackup="false" android:enableOnBackInvokedCallback="true">
 <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="uiMode" android:windowSoftInputMode="adjustResize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
 
 <intent-filter>
     <action android:name="android.intent.action.VIEW"/>
@@ -42,4 +43,8 @@
 </intent-filter>
 </activity>
 <service android:name=".Playback" android:exported="false" android:foregroundServiceType="mediaPlayback"/>
+<receiver android:name=".ShelfWidget" android:exported="false" android:label="@string/continue_reading">
+<intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+<meta-data android:name="android.appwidget.provider" android:resource="@xml/shelf_widget"/>
+</receiver>
 </application></manifest>

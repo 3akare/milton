@@ -52,6 +52,10 @@ Paths below are relative to the Android app sandbox. Use Android's directory API
 
 Android backup is disabled in the manifest. The storage figure in the UI sums files under the books directory. It excludes the APK, unpacked speech model, caches and database.
 
+### Widget and shortcut
+
+`ShelfWidget` reads only the `widget` preferences and `filesDir/widget.webp`, which `MainActivity` saves on pause. The widget and the launcher shortcut both send `app.readmilton.study.CONTINUE`, which opens `recent` once the shelf has loaded.
+
 ### Backup format
 
 [Backup.kt](../motion/src/jvmShared/kotlin/milton/Backup.kt) writes a zip with `books/<id>` for each import, then `milton.properties`. That file holds `format=1`, a `sum.<id>` digest per book and `data.<key>` for each preference that can travel. It comes last, so a file that was cut short is recognized. Folder links are left out, because Android's permission cannot be copied. A new kind of preference must be added to `prefixes` or `whole` there, or it will be missing from backups.
