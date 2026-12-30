@@ -1,0 +1,174 @@
+package milton
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.interaction.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
+import kotlinx.coroutines.*
+import org.jetbrains.compose.resources.*
+import milton.assets.*
+
+@Composable internal fun Line(label:String,icon:DrawableResource?=null,checked:Boolean=false,fn:()->Unit){
+    Row(Modifier.fillMaxWidth().heightIn(min=55.dp).press(label,.98f,action=fn),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+        if(icon!=null)Glyph(icon,21)
+        Text(label,Modifier.weight(1f),fontSize=16.sp)
+        Glyph(if(checked)Res.drawable.iccheck else Res.drawable.icchevronright,19,muted)
+    }
+}
+@Composable private fun Toggle(label:String,value:Boolean,fn:()->Unit){
+    val p=colors.current
+    val t by animateFloatAsState(if(value)1f else 0f,if(moving.current)spring(.84f,710f) else snap())
+    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).semantics { stateDescription=if(value)"On" else "Off" }.press(label,.986f,action=fn),
+        verticalAlignment=Alignment.CenterVertically){
+        Text(label,Modifier.weight(1f),fontSize=16.sp)
+        Box(Modifier.size(52.dp,31.dp).clip(CircleShape).background(lerp(p.ink.copy(.22f),Color(0xFF268765),t.coerceIn(0f,1f)))){
+            Box(Modifier.offset(x=(3+21*t).dp,y=3.dp).size(25.dp)
+                .graphicsLayer{scaleX=1+.12f*(1-kotlin.math.abs(2*t-1))}
+                .shadow(3.dp,CircleShape).background(Color.White,CircleShape))
+        }
+    }
+}
+@Composable private fun Step(label:String,n:Int,change:(Int)->Unit){
+    Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().padding(vertical=2.dp)){
+        Text(label,Modifier.weight(1f))
+        Row(Modifier.clip(CircleShape).background(colors.current.field),verticalAlignment=Alignment.CenterVertically){
+            Tap(Res.drawable.icminus,"Decrease $label"){change(-1)}
+            Text(n.toString(),Modifier.width(34.dp),textAlign=TextAlign.Center)
+            Tap(Res.drawable.icplus,"Increase $label"){change(1)}
+        }
+    }
+}
+@Composable private fun Appearance(s:State){
+    Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        listOf("Light","Sepia","Dark","OLED").forEachIndexed{i,name->
+            val bg=listOf(Color.White,Color(0xFFF7EBD1),Color(0xFF292B30),Color.Black)[i]
+            val size by animateFloatAsState(if(i==s.theme)1f else .935f,if(s.motion)spring(.78f,530f) else snap())
+            Column(Modifier.weight(1f).scale(size).press(name){s.theme=i;s.preferences()}
+                .border(if(s.theme==i)2.dp else 1.dp,if(s.theme==i)colors.current.accent else muted.copy(.25f),RoundedCornerShape(17.dp))
+                .padding(4.dp).clip(RoundedCornerShape(13.dp)).background(bg).padding(vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                val ink=if(i<2)Color(0xFF17191C) else Color.White
+                Text("Aa",fontFamily=titleFont.current,fontSize=24.sp,color=ink)
+                Text(name,fontSize=12.sp,color=ink)
+            }
+        }
+    }
+    if(s.reader!=null&&s.reader?.pdf==null){
+        Step("Text size",s.size){s.size=(s.size+it).coerceIn(14,34);s.preferences()}
+        Step("Line spacing",s.spacing){s.spacing=(s.spacing+it).coerceIn(1,6);s.preferences()}
+        Step("Margins",s.margin){s.margin=(s.margin+4*it).coerceIn(12,48);s.preferences()}
+        Toggle("Sans serif",s.sans){s.sans=!s.sans;s.preferences()}
+    }
+    Toggle("Reduce motion",s.reduce||s.systemReduce){if(!s.systemReduce){s.reduce=!s.reduce;s.preferences()}}
+    if(s.systemReduce)Detail("Animations are disabled in system settings.")
+    Toggle("Haptic feedback",s.feedback){s.feedback=!s.feedback;s.tick();s.preferences()}
+}
+@Composable internal fun Sheets(s:State){
+    val show=s.panel!=null
+    val ms=if(s.motion)1 else 0
+    val held=remember{mutableStateOf<Panel?>(null)}
+    if(show) SideEffect {held.value=s.panel}
+    AnimatedVisibility(show,enter=fadeIn(tween(ms*170)),exit=fadeOut(tween(ms*165))){
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(.2f)).clickable(interactionSource=remember{MutableInteractionSource()},indication=null){s.panel=null})
+    }
+    AnimatedVisibility(show,enter=slideInVertically(tween(300*ms, easing=LinearOutSlowInEasing)){it},
+        exit=slideOutVertically(tween(195*ms,easing=FastOutLinearInEasing)){it}){
+        val panel=s.panel?:held.value?:return@AnimatedVisibility
+        val b=if(panel==Panel.Options)s.selected else s.reader
+        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
+            Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(.78f).wrapContentHeight(Alignment.Bottom)
+                .padding(10.dp).frost(28).pointerInput(Unit){detectTapGestures{}}
+                .pointerInput(Unit){var distance=0f;detectVerticalDragGestures(
+                    onDragStart={distance=0f},onDragEnd={if(distance>68.dp.toPx())s.panel=null}){_,dy->distance+=dy}}
+                .verticalScroll(rememberScrollState()).padding(20.dp,14.dp)){
+                Box(Modifier.align(Alignment.CenterHorizontally).size(35.dp,4.dp).background(muted.copy(.25f), CircleShape))
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    val title=when(panel){
+                        Panel.Appearance,Panel.LibrarySettings->"Appearance"
+                        Panel.Options->b?.title.orEmpty()
+                        Panel.Sort->"Library options"
+                        Panel.Find->"Find in book"
+                        Panel.Contents->if(b?.pdf!=null)"Pages" else "Contents"
+                        Panel.Edit->"Page note"
+                        Panel.Notes->"Bookmarks & notes"
+                    }
+                    Box(Modifier.weight(1f)){H(title,24)}
+                    Tap(Res.drawable.icx,"Close sheet"){s.panel=null}
+                }
+                when(panel){
+                    Panel.Appearance,Panel.LibrarySettings->Appearance(s)
+                    Panel.Sort->{
+                        Detail("Sort by")
+                        listOf("Recent","Title","Author").forEachIndexed{i,t->Line(t,checked=s.sort==i){s.sort=i;s.panel=null}}
+                        HorizontalDivider()
+                        Line("Appearance & motion",Res.drawable.icslidershorizontal){s.panel=Panel.LibrarySettings}
+                    }
+                    Panel.Options->if(b!=null){
+                        Detail(b.author+"  ·  "+b.kind)
+                        Line("Read",Res.drawable.icbookopen){s.open(b)}
+                        val key="favorite"+b.id
+                        val on=s.item(key)=="1"
+                        Line(if(on)"Remove from favorites" else "Add to favorites",if(on)Res.drawable.icheartfilled else Res.drawable.icheart){s.toggle(key)}
+                        Line("Bookmarks & notes",Res.drawable.icbookmark){s.open(b);s.panel=Panel.Notes}
+                    }
+                    Panel.Notes,Panel.Contents,Panel.Find->if(b!=null){
+                        var term by remember(panel){mutableStateOf("")}
+                        if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
+                        if(panel==Panel.Notes){
+                            Line("Edit note for page ${s.page+1}",Res.drawable.icpencil){s.editing=s.item("note${b.id}:${s.page}");s.panel=Panel.Edit}
+                            Detail("Saved pages")
+                        }else if(panel==Panel.Contents)Line("Bookmarks & notes",Res.drawable.icbookmark){s.panel=Panel.Notes}
+                        val hits=(0 until b.count).filter{n->when(panel){
+                            Panel.Notes->s.annotated(b,n)
+                            Panel.Find->term.isNotBlank()&&b.pages[n].contains(term,true)
+                            else->true
+                        }}
+                        if(hits.isEmpty())Detail(if(panel==Panel.Notes)"Bookmark a page or add a note to save it here." else if(term.isEmpty())"Enter a word or phrase." else "No matches")
+                        if(b.pdf!=null&&panel==Panel.Contents){
+                            val slice=remember(s.page){mutableStateOf(s.page/9)}
+                            val first=slice.value*9
+                            Row(verticalAlignment=Alignment.CenterVertically){
+                                Tap(Res.drawable.icarrowleft,"Earlier thumbnails"){slice.value=maxOf(slice.value-1,0)}
+                                Detail("${first+1} – ${minOf(first+9,b.count)} of ${b.count}")
+                                Tap(Res.drawable.icarrowright,"Later thumbnails"){slice.value=minOf(slice.value+1,(b.count-1)/9)}
+                            }
+                            hits.drop(first).take(9).chunked(3).forEach{row->
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    row.forEach{n->
+                                        Column(Modifier.weight(1f).press("Page ${n+1}"){s.move(n);s.panel=null}){
+                                            PdfView(b.pdf,n,160,Modifier.fillMaxWidth().height(100.dp))
+                                            Detail("Page ${n+1}")
+                                        }
+                                    }
+                                }
+                            }
+                        }else hits.take(80).forEach{n->
+                            val info=s.item("note${b.id}:$n").ifEmpty{b.pages.getOrNull(n).orEmpty().take(30)}
+                            Line("${n+1}   "+info.take(55),checked=n==s.page){s.move(n);s.panel=null}
+                        }
+                    }
+                    Panel.Edit->if(b!=null){
+                        OutlinedTextField(s.editing,{s.editing=it.take(2000)},Modifier.fillMaxWidth(),minLines=3,maxLines=6,placeholder={Text("Write a thought…")})
+                        Line("Save note",Res.drawable.iccheck){s.put("note${b.id}:${s.page}",s.editing.trim());s.panel=null;s.tick()}
+                        Line("Delete note",Res.drawable.ictrash2){s.put("note${b.id}:${s.page}","");s.panel=null}
+                    }
+                }
+            }
+        }
+    }
+}
