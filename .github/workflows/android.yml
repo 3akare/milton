@@ -5,8 +5,8 @@ name: Android
 on:
   push:
     branches: [main, 'claude/**']
-    # The build guide is listed so that recording a release can also publish it.
-    paths: ['motion/**', docs/cloud-build.md]
+    # Guides never start a build. To publish without an app change, run this by hand with the box ticked.
+    paths: ['motion/**', '!motion/**/*.md']
   pull_request:
   workflow_dispatch:
     inputs:
