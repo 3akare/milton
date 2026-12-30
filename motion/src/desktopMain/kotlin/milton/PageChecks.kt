@@ -28,6 +28,57 @@ internal fun glyphs(l:Line):List<Glyph> {
 }
 private fun List<Line>.page(figures:List<Rect> = emptyList(),repeated:Set<String> = emptySet())=analyze(flatMap{glyphs(it)},1f,figures,repeated)
 
+/** Text must not vanish because something is painted behind it or around it. */
+private fun checkBoxes(){
+    fun line(y:Int,text:String,left:Float=.1f,style:String="body",size:Float=.015f)=Line("",Rect(left,y*.022f,left+text.length*.0092f,y*.022f+size),style,text)
+    fun List<Line>.heard(vararg figures:Rect)=page(figures.toList()).spoken.text.replace("\n\n","\n")
+    fun prose(rows:IntRange)=rows.map{line(it,"Prose line $it runs across the whole of the page and carries on.")}
+    fun rows(a:Int,b:Int,left:Float=.08f,right:Float=.92f)=Rect(left,a*.022f-.005f,right,b*.022f+.02f)
+
+    // A shaded note of two lines, and a longer shaded panel.
+    val note=(prose(3..12)+line(15,"Note. Send every form before the end of May. Late forms are not")+line(16,"read.")+prose(20..30)).heard(rows(15,16))
+    check("Late forms are not read." in note){note}
+    val panel=(prose(3..12)+(15..20).map{line(it,"The panel says something worth hearing on row $it as well.")}+prose(24..34)).heard(rows(15,20))
+    check((15..20).all{"on row $it" in panel}&&panel.indexOf("row 20")<panel.indexOf("line 24")){panel}
+    // A sidebar is read by itself, before the column beside it.
+    val side=listOf("Contact","Lagos, Nigeria","Speaks English","Skills","Product design").mapIndexed{i,t->line(4+i*2,t,.06f)}
+    val beside=(side+(3..24).map{line(it,"The main column says $it things about the work.",.4f)}).heard(rows(3,24,.04f,.34f))
+    check(beside.replace('\n',' ').startsWith("Contact Lagos, Nigeria Speaks English Skills Product design The main column says 3")){beside}
+    // A page that is one ruled table, and a small table of figures between paragraphs.
+    fun table(y:Int)=listOf(listOf("Region","Sold","Share"),listOf("North","412","21%"),listOf("South","388","19%"),listOf("East","275","14%")).flatMapIndexed{i,cells->
+        cells.mapIndexed{c,t->line(y+i,t,.15f+c*.25f)}}
+    val only=table(5).heard(rows(4,9))
+    check(listOf("Region","North 412 21%","East 275").all{it in only}){only}
+    val between=(prose(3..12)+table(16)+prose(24..34)).heard(rows(16,19,.13f,.8f))
+    check("South 388 19%" in between){between}
+    // Typewriter pages are prose. A page of code is not.
+    val typed=(4..20).map{line(it,"The witness said on day $it that he saw nothing at all.",style="monospace")}.heard()
+    check((4..20).all{"day $it" in typed}){typed}
+    val listing=(4..20).map{line(it,"for (int i = $it; i < n; i++) { sum += a[i]; }",style="monospace")}
+    check(listing.heard().isEmpty()&&"sum" !in (prose(1..3)+listing).heard())
+    // Names in fixed-width type finish the sentence they are in.
+    val names=(prose(3..8)+line(9,"It is the fastest on some of the tests we ran, such as math-")+line(10,"cordic, crypto-sha1 and string-tagcloud.",style="monospace")+prose(12..20)).heard()
+    check("math cordic" in names.replace("mathcordic","math cordic")&&"string-tagcloud." in names){names}
+    // A slide on a painted background, and a form whose labels stand in boxes.
+    val slide=listOf(line(6,"Our plan",size=.05f),line(12,"Reach every customer",size=.03f),line(16,"Keep it simple",size=.03f)).heard(Rect(0f,0f,1f,.9f))
+    check(listOf("Our plan","Reach every customer","Keep it simple").all{it in slide}){slide}
+    val form=(listOf(line(3,"Application form"))+listOf("Birthday","Nationality","I agree to the policy").mapIndexed{i,t->line(8+i*4,t,.2f+i*.05f)}).heard(rows(7,18))
+    check("Birthday" in form&&"I agree" in form){form}
+    // Papers stay as they were: no labels from a captioned graph, no formula, no works cited.
+    val ticks=(0..5).map{line(14+it,"${it*20}",.2f)}+(0..5).map{line(21,"$it",.26f+it*.1f)}+listOf(line(15,"baseline",.6f),line(16,"ours",.6f))
+    val paper=(prose(3..11)+ticks+line(24,"Figure 2. Our method is faster.",size=.013f)+line(27,"E = mc² + ∑ x + y",style="math")+prose(29..34)+
+        line(37,"References",style="heading")+line(38,"[1] A. Author. A cited title. 2020.")).heard(rows(14,21,.18f,.82f))
+    check("Our method is faster" in paper&&listOf("baseline","ours","100","mc²","cited").none{it in paper}){paper}
+    // Letters without a meaning in the file are noise. A code that only stands for a space is not.
+    val lost=(prose(3..12)+line(15,"\u0004\u0008\u0015 5\u0006\u0010 \u0019\u0004")+line(17,"A\u0002title\u0002with\u0002spaces")).heard()
+    check("A title with spaces" in lost&&lost.none{it.isISOControl()&&it!='\n'}&&" 5" !in lost.substringAfter("line 12")){lost}
+    // Line numbers down the margin of a transcript are not read. A ranked table keeps its ranks.
+    val numbered=(1..25).flatMap{listOfNotNull(line(it,"$it",.05f),if(it<20)line(it,"The answer on this line was given in court.") else null)}
+    check(numbered.heard().none{it.isDigit()}&&"25" in numbered.page().all.text)
+    val ranked=(1..25).flatMap{listOf(line(it,"$it",.05f),line(it,"The team with this place in the final table."))}.heard()
+    check("17" in ranked){ranked}
+    println("Panels, sidebars, tables, typewriter pages, slides and forms are read, and papers keep their silences")
+}
 internal fun checkPages(){
     @Suppress("UNCHECKED_CAST")
     val root=Json(File("checks/fixtures/research-columns.json").readText()).value() as Map<String,Any?>
@@ -87,6 +138,7 @@ internal fun checkPages(){
     check(heard.none{"cited" in it}&&heard.last().startsWith("The appendix")){heard.joinToString("\n")}
     check(refs.find("cited work").size==5)
 
+    checkBoxes()
     val quad=Quad(3,listOf(Rect(.1f,.2f,.5f,.22f),Rect(.1f,.23f,.3f,.25f)),"words | with a bar")
     check(Quad.parse(quad.toString())==quad)
     // A 0.5 pin is found again by its words, whatever the new order is.

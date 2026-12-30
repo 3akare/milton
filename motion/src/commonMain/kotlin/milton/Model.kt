@@ -141,6 +141,12 @@ internal class State(
     var speakFrom by mutableIntStateOf(0)
     var playing by mutableStateOf(false)
     var speakHint=""
+    /** Where listening begins at [at]: the last sentence spoken there, or the top of the page. */
+    fun spot(b:Book,at:Int):Int {
+        if(b.pdf==null)return at
+        val saved=item("speech:"+b.id).split(':')
+        return if(saved.firstOrNull()==at.toString())saved.getOrNull(1)?.toIntOrNull()?:0 else 0
+    }
     fun listen(at:Int=position,line:Int?=null,autoplay:Boolean=true,hint:String=""){
         val b=reader?:return
         speakHint=hint
@@ -149,8 +155,7 @@ internal class State(
         clearSelection()
         panel=null
         jump(at)
-        val saved=item("speech:"+b.id).split(':')
-        speakFrom=line?:if(b.pdf==null)at else if(saved.firstOrNull()==at.toString())saved.getOrNull(1)?.toIntOrNull()?:0 else 0
+        speakFrom=line?:spot(b,at)
         listening=true
         playing=autoplay
         chrome=true
