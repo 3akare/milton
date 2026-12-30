@@ -183,6 +183,20 @@ shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 time.sleep(3)
 note(f"With the screen off, {len(heard)} sentences started in 40s. Headset pause and next worked.")
 
+# The same controls in the notification shade. Only the notification says "Stop listening".
+shell("cmd statusbar expand-notifications")
+wait("^Stop listening$", 25, "the playback notification")
+shot("notification")
+tap("^Pause$")
+end = time.time() + 15
+while session() not in ("2", "PAUSED") and time.time() < end:
+    time.sleep(1)
+if session() not in ("2", "PAUSED"):
+    sys.exit(f"::error::Pause in the notification did nothing. Session {session()}")
+shell("cmd statusbar collapse")
+time.sleep(2)
+note("The playback notification appeared and its pause worked.")
+
 shell("input keyevent BACK")
 wait("^Close book$", 20)
 before = started()

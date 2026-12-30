@@ -128,7 +128,11 @@ Without the secrets, for example on a pull request from a fork, the APK name end
 | Evidence | Result and scope |
 | --- | --- |
 | Host checks | `previewMotion` passes, with the arrows, swipe and slider each turning a page. The transcript, seek, voice, speed and page-advance checks now run against `Talk`. |
-| Android 11 emulator in CI, accelerated | CI_DARK |
+| Android 11 emulator in CI, accelerated | CI run on abe7159: 6 of 6 quick swipes and both arrows turned a page. First sound after 16.7 s including one-time setup, 2.1 s on the second listen. With the screen off, 10 sentences started in 40 s, the service stayed in the foreground, and headset pause and next worked. |
+| Android 11 emulator, local | Splash recorded in dark mode: centered M, then the owner's shelf. |
+| Not verified | Calls interrupting speech, battery use, Bluetooth hardware, lock-screen appearance, Android 12 and newer, and any physical phone. |
+
+`adb shell input keyevent KEYCODE_MEDIA_PAUSE` is not a headset. It goes to the focused window, and with a dark screen there is none, so Android reports the app as not responding and ends it. Use `cmd media_session dispatch pause`, as `device.py` does.
 
 ## Verification record for 0.6
 
