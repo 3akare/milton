@@ -9,7 +9,7 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 - **Roadmap, proposed and awaiting the owner's go-ahead:** 0.8 as is; 0.9 adds [Google Drive sync](docs/cloud-sync.md), reliability and older format plans; 1.0 is the computer app. Licences, upgrades, privacy and release checks belong to every release.
 - **The [rolling test link](https://github.com/3akare/milton/releases/download/test/Milton.apk) is not v0.8.** It holds an early 0.8 snapshot from [87f094b](https://github.com/3akare/milton/commit/87f094b) with none of the fixes from the 0.7 feedback. Its emulator check failed at the restore step.
 - **Integration branch:** `claude/pensive-faraday-812wfc`. At [7b3f2e3](https://github.com/3akare/milton/commit/7b3f2e3) no app build has completed since 87f094b’s. It holds a stopgap with two quick voices and a Heart and George file that was never published, so that file cannot be downloaded. `main` is behind and holds nothing after the 0.5 era plans.
-- **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms (REL-3).
+- **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms (REL-3). The chosen voice, not yet merged, is under Open RAIL-M, which restricts some uses and is not an open-source licence; the owner has to be told.
 - **Before pushing app changes:** run [device.py](motion/checks/device.py) on a local Android emulator. One without hardware acceleration boots on the build machine, slowly; in 0.6 it was too slow to finish speech synthesis, so note which steps did not finish.
 - **Signing:** CI has signed with the owner's permanent key since 30 December 2026 ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. Builds older than that must be uninstalled once.
 - **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks.
@@ -19,7 +19,7 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 | Agent | Branch | Work |
 | --- | --- | --- |
 | main (coordinator) | `claude/pensive-faraday-812wfc` | No page-turn flash (including Android’s automatic dark mode), no reading-time estimates, arrows only where they open a page, Continue reading ring. Merges, runs CI and publishes. |
-| voice | `wt-voice` | One fast bundled voice. Removes the voice list, phone voice and optional voice files. |
+| voice | `wt-voice` | One fast bundled voice. Removes the voice list, phone voice and optional voice files. Committed as `f334260` (Supertonic 2), not merged. |
 | listen | `wt-listen` | Transcript of the whole document. No silently missing PDF text. |
 | marks | `wt-marks` | Highlights of exactly the selected words, and notes on them. |
 | speech | `wt-speech` | Narration that reads like a person: text cleanup before the voice. |
