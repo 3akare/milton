@@ -22,13 +22,13 @@ uri = "content://provider/books/one"
 execute("INSERT OR REPLACE INTO library", book, "Title", "Author", digest, 123, 2, 784)
 assert execute("SELECT title", book, "123") == ("Title", "Author", 2, 784)
 assert execute("SELECT title", book, "122") is None
-assert execute("SELECT id", digest) == (book,)
+assert execute("SELECT id FROM library WHERE", digest) == (book,)
 execute("INSERT OR REPLACE INTO sources", uri, "one", book)
 assert execute("SELECT book", uri, "one") == (book,)
 assert execute("SELECT book", uri, "two") is None
 execute("DELETE FROM library", book)
 execute("UPDATE sources", book)
-assert execute("SELECT id", digest) is None
+assert execute("SELECT id FROM library WHERE", digest) is None
 assert execute("SELECT book", uri, "one") == ("",)
 assert execute("SELECT book", uri, "two") is None
 db.close()
