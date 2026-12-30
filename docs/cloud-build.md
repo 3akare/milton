@@ -50,7 +50,6 @@ export FONTCONFIG_FILE="$PWD/build/preview-fonts.conf"
 ### Additional review tools
 
 - Run `MILTON_LAYOUT_REVIEW=1 ./gradlew previewMotion` to capture 18 shared UI layouts under `build/layout-review/`. Inspect the results against the [UI review](implementation-plan.md#review-findings-to-reproduce). This mode returns before the normal assertions, so run the standard preview separately.
-- See [the voice experiment](voice-packs.md#individual-voice-experiment) for the optional Linux test that compares a single speaker style to the full table. It uses independent temporary files and does not change the APK.
 
 ## Build Android
 
@@ -105,11 +104,11 @@ On a disposable device with matching signatures, use `adb install -r "$CURRENT_A
 
 ### Before you push
 
-The owner gets an email for each failed or cancelled run. Run the [quick checks](#quick-checks-without-the-voice-download) locally, then push one finished batch. Do not push experiments or half-done work, and do not cancel runs to tidy up. Wait for a run to finish before pushing again.
+The owner gets an email for each failed or cancelled run. Run the [quick checks](#quick-checks-without-the-voice-download) locally, and for app changes run [device.py](../motion/checks/device.py) on a local emulator (it needs `adb root`; without hardware acceleration it is slow, and speech steps may not finish). Then push one finished batch. Do not push experiments or half-done work, and do not cancel runs to tidy up. Wait for a run to finish before pushing again.
 
 ### When it runs
 
-[The Android workflow](../.github/workflows/android.yml) runs on a push to `main` or `claude/**` that changes `motion/**` or this guide. A change to the workflow file alone, or to other documentation, starts nothing. It also runs on pull requests and by hand. A newer push does not cancel a running build, but GitHub does cancel one that is still waiting for its turn, which is another reason not to stack pushes.
+[The Android workflow](../.github/workflows/android.yml) runs on a push to `main` or `claude/**` that changes something under `motion/` other than Markdown. Documentation, licence and workflow changes start nothing on their own. It also runs on pull requests and by hand. A newer push does not cancel a running build, but GitHub does cancel one that is still waiting for its turn, which is another reason not to stack pushes.
 
 ### What it does
 
@@ -139,7 +138,7 @@ Without the secrets, for example on a pull request from a fork, the APK name end
 **Publish a version.**
 
 1. Raise `versionCode` and `versionName` in `motion/build.gradle.kts` and the matching values in `motion/checks/verify_package.py`.
-2. Put `[release]` in the commit message, or run the workflow by hand with the release box ticked. It publishes `v<version>` as a prerelease. Only the message of the last commit in a push is read. A version that already exists fails the run, so never reuse the tag. Manual runs appear only once the workflow is on `main`.
+2. Put `[release]` in the commit message of a push that includes an app change. Without one, start the workflow by hand with the release box ticked. It publishes `v<version>` as a prerelease. Only the message of the last commit in a push is read. A version that already exists fails the run, so never reuse the tag. Manual runs appear only once the workflow is on `main`, which it is not yet.
 3. Resolve the rights review listed below before calling a version stable.
 
 ## Verification record for 0.8

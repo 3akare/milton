@@ -34,7 +34,7 @@ The second column describes the 0.8 code. The third is what still needs testing.
 
 Current secondary limits include 5,000 fixed pages or legacy sections, bounded archive expansion and image sizes. See [the parser and renderer map](architecture.md#find-the-implementation). Keep the limits visible in errors. Do not imply a book that fits the file-size limit is guaranteed to parse.
 
-**Other formats** wait for the owner to ask. A new one needs a real parser, file samples, size limits, a reading and location model, and Android routing tests before registration. Keep protected formats, arbitrary ZIP/RAR, executables and generic binaries outside advertised support. Do not advertise “all formats.”
+**Next formats.** Proposed for 0.9: FB2 notes, .fb2.zip, RTF and ODT. Still candidates: DRM-free MOBI/AZW3, DjVu, image folders, Markdown aliases such as .mdown, and table formats such as CSV with a useful table view. Each needs a real parser, file samples, size limits, a reading and location model, and Android routing tests before registration. Keep protected formats, arbitrary ZIP/RAR, executables and generic binaries outside advertised support. Do not advertise “all formats.”
 
 ## How files are recognized and read
 
@@ -44,7 +44,7 @@ Milton keeps a private copy and never changes or deletes the source. Identical b
 
 Markdown is parsed with CommonMark and the GitHub table, task and strikethrough extensions, then laid out as a book. Raw HTML stays inert, nothing is fetched and web links ask first. Saved places count rendered text, so a parser change needs a map from the old offsets.
 
-A Rendered / Source toggle, local Markdown images and new formats are not planned unless the owner asks.
+Still planned: a **Rendered / Source** toggle that keeps source read-only, a notice when the encoding was guessed, and local images read only from places the reader has authorized.
 
 ## Routing checks still to run
 

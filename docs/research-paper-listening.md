@@ -1,6 +1,6 @@
 # Listening to research papers
 
-**Planned for the Android PDF work.** Milton 0.5 has passage playback. It does not yet reconstruct scholarly layouts or filter technical blocks. This document tracks the work and the decisions a future agent needs. [Project handoff](../HANDOFF.md) · [Current architecture](architecture.md) · [Build and tests](cloud-build.md)
+Since 0.6 Milton orders columns and filters technical blocks page by page; the table below tracks what remains. The later sections are the original design and describe 0.5 as the starting point. [Project handoff](../HANDOFF.md) · [Current architecture](architecture.md) · [Build and tests](cloud-build.md)
 
 ## What the reader should hear
 
@@ -34,6 +34,24 @@ Update this table in place. Each row has a stable ID. Keep the current status he
 | --- | --- | --- |
 | [0.5 baseline](https://github.com/3akare/milton/commit/811eb31) | Existing synthetic PDF tests cover transport, page advance, empty text and passage return. | They supply page strings and cannot detect scrambled columns. |
 | Planning | Validated the example by accounting for all 19 input lines, 11 spoken cues, 7 silent lines and one inline omission. This checks the specification only. | RP-01 is the first implementation task. |
+
+## Share of words read
+
+Coordinator's host measurement on sample PDFs after [1d65b21](https://github.com/3akare/milton/commit/1d65b21), which reads text inside panels, tables and typewriter pages. It counts the share of each document's words that reach the voice. Not measured on a phone, and code, formulas and references are meant to be left out, so 100% is not the target for every paper.
+
+| Sample | Before | After |
+| --- | ---: | ---: |
+| WARN report | 0% | 100% |
+| nics table | 0% | 99% |
+| senate table | 0% | 100% |
+| typewriter page | 0% | 100% |
+| 001003ED | 1% | 96% |
+| TAMReview | 75% | 75% |
+| bitcoin | not recorded | 90% |
+| tracemonkey | 87% | 93% |
+| freeculture | 75% | 89% |
+
+Next: check that each missing word is left out by a stated rule, under LISTEN-1.
 
 ## What changes in the code
 
@@ -81,7 +99,7 @@ For uncertain body text, prefer preserving it over deleting it. For isolated sym
 
 ## Acceptance set
 
-[The fixture](../motion/checks/fixtures/research-columns.json) is original, synthetic test input and expected output. It is **not yet connected to a test runner**. Feed only the page, lines and regions to the analyzer. Reserve `expected` for assertions. Input line order deliberately alternates columns. Test again with shuffled input and renamed IDs. No algorithm should depend on the fixture's names.
+[The fixture](../motion/checks/fixtures/research-columns.json) is original, synthetic test input and expected output. [PageChecks.kt](../motion/src/desktopMain/kotlin/milton/PageChecks.kt) reads it. Feed only the page, lines and regions to the analyzer. Reserve `expected` for assertions. Input line order deliberately alternates columns. Test again with shuffled input and renamed IDs. No algorithm should depend on the fixture's names.
 
 - **Order and coverage.** Assert the expected source order, cue text and source relationships. Each substantive span appears once. Each omission has an identified reason. The caption appears once, the cross-column sentence stays intact, the citation is silent and the bracketed interval still reaches the voice.
 - **Failure cases.** Add one-column text, unequal columns, a full-width abstract followed by two columns, a mid-page heading, code beside prose, a rotated crop, a table, an uncaptioned plot, a figure-only page, a scanned page, duplicate OCR layers, unreliable tags, references followed by an appendix and a sentence spanning pages. Include meaningful brackets, percentages, scientific notation, hyphenated words and negative values.
