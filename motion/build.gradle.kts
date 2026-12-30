@@ -70,7 +70,17 @@ android {
 compose.resources { packageOfResClass="milton.assets" }
 compose.desktop { application { mainClass = "milton.DesktopKt" } }
 
+// Reading a scan runs apart: its native library and the one that draws the screens can crash in one process.
+val previewEyes=tasks.register<JavaExec>("previewEyes") {
+    dependsOn("desktopMainClasses")
+    val main=kotlin.targets["desktop"].compilations["main"]
+    classpath(main.output.allOutputs,main.runtimeDependencyFiles)
+    mainClass.set("milton.PreviewKt")
+    systemProperty("java.awt.headless","true")
+    environment("MILTON_PART","eyes")
+}
 tasks.register<JavaExec>("previewMotion") {
+    dependsOn(previewEyes)
     dependsOn("desktopMainClasses")
     val main=kotlin.targets["desktop"].compilations["main"]
     classpath(main.output.allOutputs,main.runtimeDependencyFiles)

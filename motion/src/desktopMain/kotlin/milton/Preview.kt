@@ -167,7 +167,6 @@ fun main(){
     checkTurns()
     checkPlay()
     checkTakes()
-    checkEyes()
     }
     if(part=="parts")return
     val s=State()
