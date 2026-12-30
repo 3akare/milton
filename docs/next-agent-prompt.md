@@ -18,6 +18,53 @@ Build **v0.9** from `docs/v0.9-plan.md`. It comes from my own use of v0.8 on my 
 2. **The voice must start at once and never stop between sentences.** On my phone it takes long to start, reads a few sentences, then keeps stopping. Do not tell me my phone is slow. Solve it.
 3. **Take the clutter off the screen,** as the plan describes: the player, Collections, search and the PDF tools.
 
+## The problems I found in v0.8
+
+I found these by using the app on my phone. **Every one must be fixed or answered in v0.9.** When you report to me, go through them by number.
+
+**The voice, most important**
+
+1. **It takes too long to start.** I open read aloud and wait a long time before any sound.
+2. **It keeps stopping between sentences.** It reads a few sentences, then the next one is bad.
+3. **It reads sentence by sentence, with no sense of the whole.** When one sentence is meant to flow into the next, it does not catch it. “The ball is in the bag” comes out as “The ball”, then “is in the bag”, if it is written on separate lines. It does not capture the meaning, or even guess at it. It feels like a machine turning text into sound, not a person reading.
+4. **I asked whether an LLM could give it context.** The plan says fix the cutting first and test an LLM only if I still hear the problem. Tell me honestly if that turns out to be wrong.
+
+**The player**
+
+5. **The last button, the stacked lines, does nothing** that I can see.
+6. **The moon makes no sense.** It says 15 minutes, then end of page, with no explanation. If it matters, put it on the left side of the dock.
+
+**Search**
+
+7. **The Search page is pointless.** It searches the same books I already see in the library. Tapping search should put a search bar on “More books”. I suggested swapping search and settings. The plan keeps settings at the top and explains why.
+
+**Collections**
+
+8. **It is inconsistent.** Reading history opens a pop-up. Favorites, In progress, Highlights & notes and My imports open a page. They should all behave the same way.
+9. **Arrows are in the wrong places.** I already said an arrow means another page opens. Rows that open a pop-up still have one.
+10. **I cannot delete a collection.**
+11. **Removing a book from a collection is too hard.** When I am inside a collection, the ⋯ menu should offer “Remove from collection”.
+12. **Things are repeated across the app.** The same books and the same functions show up in several places.
+
+**PDFs**
+
+13. **The zoom in and zoom out buttons are clutter.** I can already pinch.
+14. **Appearance has two different icons.** It is a gear in a PDF and Aa in other books. Use one.
+
+**What I like. Do not break it.** The app looks really good. The voice itself is good, and the audio is much better than before. Search and pages in the PDF bar are fine. The bookmark seems to work.
+
+**Problems I reported before v0.8. They must not come back.**
+
+- Page turns that flash.
+- A full stop read aloud as “dot”.
+- A highlight that marks the whole page instead of the words I chose.
+- “Preparing speech” or any other status words on the player. The play button spins instead.
+- Reading time or minutes left in a book. The sleep timer’s own countdown is fine.
+- Notes attached to a whole page.
+- A list of voices, the phone’s own voice, or voice downloads.
+- The blurry splash screen.
+- A progress ring that is off center or shows one digit. It shows two, with a small %.
+
 ## Read these first, in this order
 
 1. `AGENTS.md`: the project rules. Follow them.
