@@ -148,13 +148,14 @@ fun main(){
     checkBackup()
     checkDocuments()
     checkComics()
-    checkVoices()
     checkScale()
     val s=State()
     val cueTest="Dr. Milton walked. Then came rain! "+"unbroken".repeat(40)
     val pieces=cues(cueTest)
     check(pieces.first().words=="Dr. Milton walked." && pieces[1].words=="Then came rain!")
     check(pieces.all{cueTest.startsWith(it.words,it.at)&&it.words.length<=128})
+    // Slower than speech, a head start covers the next minute. It never asks for more than that.
+    check(headStart(2f)==450&&headStart(1f) in 100..120&&headStart(50f)<900)
     val storage=mutableMapOf<String,String>()
     val before=State({storage[it]},{key,value->storage[key]=value})
     val volume=before.books.first()
@@ -166,11 +167,9 @@ fun main(){
         var playing=false
         var speed=1f
         var finish:()->Unit={}
-        var speaker=0
         var passage=""
         var ahead=emptyList<String>()
-        override fun prepare(text:String,upcoming:List<String>,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){
-            speaker=voice
+        override fun prepare(text:String,upcoming:List<String>,ready:()->Unit,ended:()->Unit,failed:()->Unit){
             passage=text
             ahead=upcoming
             finish=ended
@@ -311,13 +310,6 @@ fun main(){
             tap(99,798)
             hold("twice")
             check(audio.speed==2f&&!audio.playing)
-            tap(60,737)
-            hold("voices")
-            check(s.panel==Panel.Voices&&audio.speaker==QuickVoice)
-            s.talk!!.speak(QuickVoice+1)
-            s.panel=null
-            hold("secondVoice")
-            check(audio.speaker==QuickVoice+1&&!audio.playing)
             tap(84,268,quick=true)
             hold("seek")
             check(s.position>0&&audio.playing)
@@ -511,7 +503,7 @@ fun main(){
             s.back()
             hold("bookClosed")
             s.books.remove(speaking)
-            println("Voice, speed, transcript seek, PDF page advance, scan and passage return passed")
+            println("Speed, transcript seek, PDF page advance, scan and passage return passed")
             val fixed=Book("test.pdf","Fixed page","Test",0,"",emptyList(),pdf)
             s.books.add(fixed)
             s.open(fixed)

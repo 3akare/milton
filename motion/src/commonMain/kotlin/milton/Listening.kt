@@ -19,23 +19,15 @@ internal data class Cue(val at:Int,val words:String,val say:String=words)
 internal interface Narrator {
     /** What the voice is doing before sound is ready. */
     val status:String get()=""
-    /** Speech takes longer to make than to play. */
-    val slow:Boolean get()=false
+    /** Load the voice now, so a later first sentence starts sooner. */
+    fun warm(){}
     /** Load [text] now, then make [upcoming] in order while it plays. */
-    fun prepare(text:String,upcoming:List<String>,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit)
+    fun prepare(text:String,upcoming:List<String>,ready:()->Unit,ended:()->Unit,failed:()->Unit)
     /** Make [upcoming] without touching what is playing. */
-    fun ahead(upcoming:List<String>,voice:Int){}
+    fun ahead(upcoming:List<String>){}
     fun transport(playing:Boolean,speed:Float)
     fun stop()
-    /** Heart and George are a separate file. True once it is on this phone. */
-    val natural:Boolean get()=false
-    /** Progress or a problem while adding that file. */
-    val adding:String get()=""
-    val addNatural:(()->Unit)? get()=null
-    fun removeNatural(){}
 }
-/** Where the natural voices are published. Milton itself never connects. The browser does. */
-internal const val VoiceFile="https://github.com/3akare/milton/releases/download/voices-1/Milton-voices-1.zip"
 
 private val shortForms=setOf("Mr.","Mrs.","Ms.","Dr.","Prof.","St.","Fig.","Figs.","Eq.","Eqs.","Sec.","Ref.","Refs.","No.","Vol.",
     "pp.","vs.","cf.","e.g.","i.e.","al.","approx.","ca.")
@@ -85,10 +77,9 @@ internal fun opening(text:String):List<String> {
     val cut=Regex("[,;:—]\\s").findAll(text).map{it.range.last+1}.firstOrNull{it in 20..80&&text.length-it>16}?:return listOf(text)
     return listOf(text.take(cut).trim(),text.drop(cut).trim())
 }
-/** Saved by position, so new voices go at the end. The first two need the natural voice file. */
-internal val voices=listOf("Heart","George","Phone voice","Clara","Miles")
-internal const val PhoneVoice=2
-internal const val QuickVoice=3
+/** Characters of speech to have in hand before starting, when making it takes [lag] times as long as
+ * playing it. Enough to then run for about a minute. Speech is roughly 15 characters a second. */
+internal fun headStart(lag:Float)=(60*15*(1-1/lag.coerceAtLeast(1.15f))).toInt()
 /** Speakable sentences of one PDF page, or of the whole text. The flag marks column-aware text. */
 private suspend fun transcript(b:Book,page:Int,from:Int):Pair<List<Cue>,Boolean> =withContext(Dispatchers.Default){
     val layer=b.pdf?.layer(page)
@@ -127,12 +118,6 @@ internal data class Now(val book:Book,val passage:String,val place:String,val pl
 /** Reads a book aloud. It runs on [scope] and never waits for a frame, because Android stops
  * drawing and recomposing when the screen turns off. */
 internal class Talk(private val s:State,private val b:Book,private val engine:Narrator?,private val scope:CoroutineScope){
-    var voice by mutableIntStateOf(s.item("voice").toIntOrNull()?.coerceIn(voices.indices).let{saved->
-        val natural=engine?.natural==true
-        // Someone who already has Heart keeps it. A saved choice returns with its file.
-        if(saved==null)if(natural)0 else QuickVoice else if(saved<PhoneVoice&&!natural)QuickVoice else saved
-    })
-        private set
     var rate by mutableIntStateOf(s.item("speed").toIntOrNull()?.coerceIn(speeds.indices)?:0)
         private set
     var page by mutableIntStateOf(if(b.pdf==null)0 else s.position)
@@ -240,7 +225,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         var used=0
         return (list.asSequence().drop(index+1)+after.asSequence()).map{it.say}.takeWhile{used+=it.length;used<=room}.toList()
     }
-    private fun speakAhead(){engine?.ahead(upcoming(),voice)}
+    private fun speakAhead(){engine?.ahead(upcoming())}
     private fun speak(){
         val cue=current?:return
         serial++
@@ -248,10 +233,10 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         ready=false
         error=""
         if(engine==null){error="Audio is unavailable in this preview.";s.playing=false;return}
-        engine.prepare(cue.say,upcoming(),voice,
+        engine.prepare(cue.say,upcoming(),
             ready={ready=true},
             ended={finished()},
-            failed={error=if(voice==PhoneVoice)"The phone’s voice is unavailable. Check Text-to-speech in Android settings." else "Audio unavailable. Check free space and tap play to retry.";s.playing=false})
+            failed={error="Audio unavailable. Check free space and tap play to retry.";s.playing=false})
         drive()
     }
     fun seek(to:Int,play:Boolean=true,following:Boolean=false){
@@ -272,12 +257,6 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         if(!on||lines==null){s.playing=on;return}
         if(current==null)return
         if(error.isNotEmpty())seek(index) else s.playing=on
-    }
-    fun speak(with:Int){
-        engine?.stop()
-        voice=with
-        s.put("voice",with.toString())
-        speak()
     }
     fun faster(){rate=(rate+1)%speeds.size;s.put("speed",rate.toString())}
     fun close(){engine?.stop();s.announce(null)}
@@ -301,7 +280,6 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
     val current=talk.current
     val error=talk.error
     val ready=talk.ready
-    val voice=talk.voice
     val at=talk.at
     val pinned=current!=null&&s.pins(b).any{it.at==at&&it.start==current.at}
     LaunchedEffect(talk.lines){if(talk.index>0)scroll.scrollToItem(talk.index)}
@@ -332,11 +310,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
             }
         }
         if(error.isNotEmpty()&&list.isNotEmpty())Detail(error)
-        else if(engine?.slow==true&&voice!=PhoneVoice)Text(if(voice<PhoneVoice)"This voice is slow on your phone. Use Clara instead" else "This voice is slow on your phone. Use the phone’s own voice",
-            Modifier.press("Use a faster voice"){talk.speak(if(voice<PhoneVoice)QuickVoice else PhoneVoice)}.padding(12.dp),color=p.accent,fontSize=14.sp,textAlign=TextAlign.Center)
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-            Text(voices[voice]+"  ⇄",Modifier.press("Choose a voice"){s.panel=Panel.Voices}.padding(vertical=14.dp))
-            Spacer(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
             // One place for progress, the timer or the page, so large text never crowds it.
             val waiting=if(!ready&&error.isEmpty())engine?.status?.ifEmpty{null}?:"Preparing speech…" else null
             Row(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Sleep timer"){talk.sleepLater()},verticalAlignment=Alignment.CenterVertically){

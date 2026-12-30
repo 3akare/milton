@@ -32,12 +32,9 @@ internal fun reviewLayouts(){
             s.panel=Panel.Appearance
             save("appearance")
             s.panel=null
-            var rich by mutableStateOf(false)
             s.browse={}
             s.narrator=object:Narrator{
-                override val natural get()=rich
-                override val addNatural={}
-                override fun prepare(text:String,upcoming:List<String>,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){ready()}
+                override fun prepare(text:String,upcoming:List<String>,ready:()->Unit,ended:()->Unit,failed:()->Unit){ready()}
                 override fun transport(playing:Boolean,speed:Float){}
                 override fun stop(){}
             }
@@ -45,11 +42,6 @@ internal fun reviewLayouts(){
             save("listen")
             repeat(4){s.talk!!.sleepLater()}
             save("listen")
-            s.panel=Panel.Voices
-            save("voices")
-            rich=true
-            save("voices-all")
-            s.panel=null
         }finally{scene.close()}
     }
 }

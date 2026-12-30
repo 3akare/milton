@@ -48,9 +48,8 @@ Paths below are relative to the Android app sandbox. Use Android's directory API
 | `catalog.db` version 1 | `library(id, title, author, hash, bytes, units, extent)` and `sources(uri, stamp, book)`. Index on hash. | `SQLiteOpenHelper.onUpgrade` is empty in 0.5. Add migration tests before changing the schema. Losing source records also loses intentional removal markers. |
 | SharedPreferences `milton` | Book registration, reading data, preferences and the linked tree URI. | Required for restoration. The URI string alone cannot restore an Android read grant. |
 | `cacheDir/cover-<id>.webp` and `cacheDir/speech/` | Cover thumbnails and generated speech. | Disposable. There is no persistent rendered PDF page cache. |
-| `noBackupFilesDir/kokoro-986f8279/` | Extracted model, speakers, tokens, phoneme data and completion marker. | Recreated from packaged assets on first use. Change the extraction version when updating assets. |
 
-Android backup is disabled in the manifest. The storage figure in the UI sums files under the books directory. It excludes the APK, unpacked speech model, caches and database.
+Android backup is disabled in the manifest. The storage figure in the UI sums files under the books directory. It excludes the APK, caches and database.
 
 ### Documents, links and notes
 
@@ -82,7 +81,7 @@ All keys below are literal templates. Replace `<id>` with the stable book ID. `S
 | `ranges:<id>` | Comma-separated source text ranges written as `start-end`. The end is exclusive. |
 | `quads:<id>` | PDF highlights, one per line, as `page\|l,t,r,b;…\|text`. Boxes are fractions of the page. |
 | `pins:<id>`, `speech:<id>` | Newline-separated `at:start:label` passage pins. A PDF `start` of 1,000,000 or more counts in column-aware text, and a smaller one is a 0.5 pin matched by its label. Also and the last PDF speech location as `page:offset`. Pin labels can contain colons. |
-| `size`, `spacing`, `margin`, `theme`, `auto`, `tint`, `sans`, `continuous`, `feedback`, `reduce`, `voice`, `speed` | Appearance, behavior and listening choices. Voice and speed use list indices. `auto` follows Android’s light or dark setting. When it is absent, a stored nonzero `theme` counts as a choice. |
+| `size`, `spacing`, `margin`, `theme`, `auto`, `tint`, `sans`, `continuous`, `feedback`, `reduce`, `speed` | Appearance, behavior and listening choices. Speed uses a list index. A `voice` value from 0.8 or earlier is ignored. `auto` follows Android’s light or dark setting. When it is absent, a stored nonzero `theme` counts as a choice. |
 
 Text positions use Kotlin string offsets in the parsed source. Fixed pages use zero-based page indices. For text, `splitPages` and `Book.starts` retain older section locations even though the visible page depends on width and typography. At a section boundary `Book.key` is `<id>:<section>`. Elsewhere it is `<id>:@<offset>`. Changing parsing whitespace or section splitting can move saved locations. Preserve fixtures before editing either.
 
@@ -109,9 +108,9 @@ At normal zoom, after a 90 ms delay the reader requests the next page in the cur
 
 `State.listen` selects the starting point. `Talk` in Listening.kt owns the queue. It runs on a coroutine scope and must never depend on recomposition or frames, because Android stops both when the screen turns off. `Listening` only draws it. `Talk` derives short cues from reflowable text or from one PDF page's ordered text. Splitting is a text operation. Only the current cue and about 2,700 following characters go to the voice, or 450 with battery saver. PDF pages read the next page early so speech can cross the turn.
 
-`Voice` makes one sentence at a time on a serial worker. Each clip is named by a hash of voice and text and written under that name only when complete, so repeats and rereading cost nothing. Neural speech is stored as 56 kbps AAC in `cacheDir/speech`, up to 400 MB. Android may clear it. When a sentence is not saved, `opening` splits it at an early clause so sound can start sooner. A running native synthesis cannot be cancelled, and its clip is still kept.
+`Voice` makes one sentence at a time on a serial worker. Each clip is named by a hash of voice and text and written under that name only when complete, so repeats and rereading cost nothing. Speech is stored as 64 kbps AAC in `cacheDir/speech`, up to 400 MB. Android may clear it. When a sentence is not saved, `opening` splits it at an early clause so sound can start sooner. A running native synthesis cannot be cancelled, and its clip is still kept.
 
-Voices 0 and 1 are Kokoro speakers 3 and 26 and need the natural voice file. Voice 2 is Android's own engine, restricted to voices that work offline. Voices 3 and 4 are the Piper voices in `assets/quick.zip`. Only one model is in memory. A saved choice of 0 or 1 without its file falls back to 3 and is kept. `slow` compares recent synthesis time with playback time, and the listener then offers a faster voice.
+The one [voice](voice-packs.md) is Supertonic 2, read in place from `assets/voice/` in the APK. `warm` loads it when a readable book opens if this phone holds saved speech. `rest` gives its memory back and is safe while paused, because speech already made does not need the model. The thread count follows the number of fast cores, from 2 to 4. `Voice` compares recent synthesis time with playback time. When it is behind and the next sentence is not ready, it collects a head start (`headStart`) and shows its progress. It then plays for about a minute instead of stopping after every sentence.
 
 The main thread owns `MediaPlayer` and audio focus. Moving to the next sentence keeps focus. Pause retains the current player. A transient focus loss, such as a call, pauses and then resumes. A permanent loss or unplugged headphones stop playback. A wake lock is held only while playing, with a ten-minute limit renewed for each sentence.
 

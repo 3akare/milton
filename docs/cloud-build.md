@@ -50,22 +50,20 @@ export FONTCONFIG_FILE="$PWD/build/preview-fonts.conf"
 ### Additional review tools
 
 - Run `MILTON_LAYOUT_REVIEW=1 ./gradlew previewMotion` to capture 18 shared UI layouts under `build/layout-review/`. Inspect the results against the [UI review](implementation-plan.md#review-findings-to-reproduce). This mode returns before the normal assertions, so run the standard preview separately.
-- See [the voice experiment](voice-packs.md#individual-voice-experiment) for the optional Linux test that compares a single speaker style to the full table. It uses independent temporary files and does not change the APK.
 
 ## Build Android
 
 ```sh
 python3 prepare-voices.py
 test -s .voices/sherpa.aar
-test -s .voices/assets/quick.zip
-test -s .voices/Milton-voices-1.zip
+test -s .voices/assets/voice/vector_estimator.int8.onnx
 ./gradlew --max-workers=2 assembleDebug
 ./gradlew --max-workers=2 assembleRelease
 ```
 
-[prepare-voices.py](../motion/prepare-voices.py) verifies pinned SHA-256 digests for the sherpa-onnx 1.12.23 AAR, two Piper voices and the Kokoro multilingual int8 v1.0 archive. It builds `.voices/assets/quick.zip`, which the APK packages, and `.voices/Milton-voices-1.zip`, which it does not. CI publishes the second file once as the `voices-1` release. The script stops if its contents no longer match the hash in Voice.kt. A different set of voices needs a new file name, hash and release.
+[prepare-voices.py](../motion/prepare-voices.py) verifies pinned SHA-256 digests for the sherpa-onnx 2.0.4 AAR and the Supertonic 2 int8 archive. It writes the model to `.voices/assets/voice/`, which the APK packages uncompressed. It clears `.voices/assets` first, so run it again after switching branches.
 
-For a prepopulated cache, set `MILTON_VOICE_CACHE` to an existing directory containing the two original downloads named `sherpa.aar` and `kokoro.tbz`. A generated `kokoro.zip` is different from the upstream archive. On a mismatch, inspect the cached file and upstream release before changing any pins. When deliberately updating the model, check the speaker mapping, extraction directory version, native bindings and package assertions together.
+For a prepopulated cache, set `MILTON_VOICE_CACHE` to an existing directory containing the two original downloads named `sherpa-2.0.4.aar` and `supertonic-2.tbz`. On a mismatch, inspect the cached file and upstream release before changing any pins. When deliberately updating the model, follow [the list in the voice guide](voice-packs.md#how-it-is-packaged).
 
 | Output | Use |
 | --- | --- |
@@ -96,7 +94,7 @@ Set `CURRENT_APK` and `PREVIOUS_APK` to the signed APK paths. The previous one i
 python3 checks/verify_package.py "$CURRENT_APK" "$PREVIOUS_APK"
 ```
 
-[verify_package.py](../motion/checks/verify_package.py) checks signature, alignment, package/version, intent filters, permissions, archive integrity, the profile, voice assets and JNI classes across the four expected ABIs. It also fails if the APK passes 90 MB. Update those assertions with the next version bump.
+[verify_package.py](../motion/checks/verify_package.py) checks signature, alignment, package/version, intent filters, permissions, archive integrity, the profile, voice assets and JNI classes across the four expected ABIs. It also fails if the APK passes 160 MB, holds a second voice, compresses the voice or contains eSpeak NG. Update those assertions with the next version bump.
 
 **A new cloud machine normally has a different debug key.** Matching the application ID alone cannot upgrade an earlier APK signed by a different certificate. Do not uninstall a user's existing app to solve a signing conflict. Use a separate test device or emulator, or build both revisions using the same authorized test key. Never commit keys, passwords or user books.
 
