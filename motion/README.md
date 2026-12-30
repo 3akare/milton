@@ -8,6 +8,9 @@ If Android shows Milton in **Open with**, choose **Always** when offered to reus
 
 ## What changed in 0.8
 
+0.8 is not published yet. The [handoff](../HANDOFF.md#where-things-stand) says which build is which.
+
+- **Voice.** One bundled voice; being replaced for 0.8.
 - **Back up and restore** from Settings. One file holds your books, notes, highlights and places. Restoring adds to what is already here and removes nothing.
 - **Share notes and highlights** for a book as text.
 - **Sleep timer** while listening. Tap the moon for 15, 30 or 60 minutes, or the end of the page or chapter.
@@ -30,7 +33,7 @@ If Android shows Milton in **Open with**, choose **Always** when offered to reus
 - **Swipe to turn.** The page follows your finger and keeps its speed. Quick swipes all count. A tap on the page only shows or hides the tools.
 - **PDF.** Pinch from where your fingers are, and the page sharpens when you stop. Double-tap to fit a column. Search the text. Hold a word to select, copy, define, highlight or listen from there. Contents shows the document outline and page thumbnails.
 - **Papers.** Two-column pages are read in the right order. Code, formulas, figure labels, references and citation markers are skipped.
-- **Listening.** Speech starts from a short first clause, and about three minutes are prepared ahead. Finished speech is saved on the phone. First use shows its progress. Clara and Miles come with the app and start quickly. Tap the voice name to choose another.
+- **Listening.** Speech starts from a short first clause, and about three minutes are prepared ahead. Finished speech is saved on the phone. First use shows its progress.
 - **Theme.** Milton follows Android's light or dark setting. **Settings**, the gear on the library, has the other themes. In a PDF, **Match pages to theme** also tints the paper.
 - **Markdown** files open as formatted books. Plain text keeps its spacing.
 
@@ -48,11 +51,11 @@ Use a book's **… → Remove from Milton** to confirm removal of its private co
 
 ### Listening
 
-Tap the headphones in a book. For a specific starting point in reflowable text, select a passage first and tap the headphones beside the selection. Tap any transcript passage to play from there. The dock switches to speed, previous, pause or play, next and follow. Tap the voice name to switch voices. Every voice speaks English on the phone. Speeds are 1×, 1.5× and 2×. The active passage is highlighted even while it is being prepared. Long sentences are split at nearby spaces.
+Tap the headphones in a book. For a specific starting point in reflowable text, select a passage first and tap the headphones beside the selection. Tap any transcript passage to play from there. The dock switches to speed, previous, pause or play, next and follow. Speech is English and made on the phone. Speeds are 1×, 1.5× and 2×. The active passage is highlighted even while it is being prepared. Long sentences are split at nearby spaces.
 
 The bookmark in listening mode saves the current passage. The bookmark beside a text selection saves its start and a short excerpt. Open **Bookmarks & notes → Saved passages** to return with playback paused. The down arrow leaves listening and returns to the book at the active passage. PDF bookmarks in this view refer to extracted text on a page. The original PDF is never rewritten.
 
-First use unpacks about 40 MB for Clara and Miles. Heart and George sound more natural but take more work, and are a separate 124 MB file: tap the voice name, download it in your browser, then choose **Add the file**. Anyone who used them in 0.5 to 0.7 already has them. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
+Voice: one bundled voice; being replaced for 0.8. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
 
 ### Motion
 
@@ -62,10 +65,10 @@ The three destinations share a fixed title position and timed fades. Their lists
 
 1. Press and hold a book cover to open its menu. Favorite it or add it to a named collection. Collections also contains reading history and time spent reading. The timer counts foreground reading time with sheets closed, including idle time. Tap Search to look for a title or author. The active tab slides into place.
 2. Resume Moby Dick. Tap the bookmark in the upper right. Toggle it quickly to check that the confirmation pulse settles. Haptics depend on Android and device settings.
-3. Tap Aa. Switch between light, sepia, charcoal and OLED. Adjust type, margins and line spacing. Tap a switch repeatedly. Use Reduce motion to compare. The gear on the library opens the same settings.
+3. Tap Aa. Switch between light, sepia, dark and OLED. Adjust type, margins and line spacing. Tap a switch repeatedly. Use Reduce motion to compare. The gear on the library opens the same settings.
 4. Close the sheet and tap the page to hide the tools. Swipe to turn pages. Change the text size and check the first line. The text reader saves your location in the book independently of the screen size, margins and font. Progress is a percentage of the source text. PDFs retain their printed page order.
 5. Use the + button to import a small local file. For PDFs use + and − zoom and the contents icon for thumbnails. For text, use Contents to jump to an EPUB heading and the magnifier to find a passage. Long-press text and adjust the selection handles, then use Highlight or Define. The marker also works on the first paragraph shown. The notebook opens notes at saved locations.
-6. Switch on Continuous scrolling in Aa, or in the gear menu for a PDF or comic. Double-tap or pinch a fixed page to zoom. Drag down from the top toolbar to return to the library. Paged text supports the gesture from the page too. The hidden text toolbar shows approximate minutes remaining at 220 words per minute.
+6. Switch on Continuous scrolling in Aa, or in the gear menu for a PDF or comic. Double-tap or pinch a fixed page to zoom. Drag down from the top toolbar to return to the library. Paged text supports the gesture from the page too.
 7. Import the same document under a different filename. A matching file digest reopens your existing copy.
 
 ## Navigation and memory
@@ -94,16 +97,15 @@ adb shell dumpsys meminfo app.readmilton.study
 ## Scope
 
 - This is a test release. The dock samples and blurs the shelf behind it on Android 12 and newer, with an opaque tint fallback on older devices. The resume card uses cover artwork where available. The six sample books have handpicked background colors. Optical refraction remains experimental and is excluded from this build.
-- The bundled books are excerpts. The reader measures text with the current type settings. Very short windows may still require vertical scrolling. After changing type or restarting, going back a page may show some familiar lines because the page boundaries have moved. Bookmarks, notes and highlights from 0.1 remain accessible via Bookmarks & notes. Text selection is limited to a single text block. Continuous reading resumes at block boundaries. PDFs and comics are rendered as images.
-- Test with trusted, unlocked files. The Android file picker makes a private local copy. PDF uses Android PdfRenderer. The EPUB reader follows the spine of UTF-8 XHTML books, loads raster covers, reads title and author metadata, and recognizes headings, bold, italics, underlines and blockquotes. The contents list comes from headings. Raster illustrations are grouped with the following passage. Common emphasis rules in inline styles and simple CSS classes are supported. Complex CSS, fixed-layout EPUBs, SVG and navigation links are unsupported. Encrypted or malformed books may fail to open.
-- Limits include 128 MiB for PDF, CBZ and CBR, 32 MiB for EPUB, 11 MiB for UTF-8 FB2, 1 MiB for TXT, 5,000 pages or legacy text sections, 2.5 million text characters and 12 MB of expanded EPUB XML. The comic reader supports JPEG, PNG and WebP entries up to 12 MB each. CBR may be RAR4 or RAR5, without a password. RAR5 and split archives are unsupported. In-book searches return up to 1,000 results.
+- The bundled books are excerpts. The reader measures text with the current type settings. Very short windows may still require vertical scrolling. After changing type or restarting, going back a page may show some familiar lines because the page boundaries have moved. Bookmarks, notes and highlights from 0.1 remain accessible via Bookmarks & notes. Text selection is limited to a single text block. Continuous reading resumes at block boundaries. PDF and comic pages are drawn as images. PDF text can be searched and selected; scans have no OCR.
+- Test with trusted, unlocked files. The Android file picker makes a private local copy. PDF uses Android PdfRenderer. The EPUB reader follows the spine of XHTML books, mends chapters that are not valid XML, loads raster covers, reads title and author metadata, and recognizes headings, bold, italics, underlines and blockquotes. Contents shows the publisher’s list, or the headings when there is none. Links and footnotes work. Raster illustrations are grouped with the following passage. Common emphasis rules in inline styles and simple CSS classes are supported. Complex CSS, fixed-layout EPUBs and SVG are unsupported. Encrypted or malformed books may fail to open.
+- Limits include 128 MiB for PDF, CBZ and CBR, 32 MiB for EPUB and Word (.docx), 12 MiB for saved web pages, 11 MiB for UTF-8 FB2, 1 MiB for Markdown and TXT, 5,000 pages or legacy text sections, 2.5 million text characters and 12 MB of expanded EPUB XML. The comic reader supports JPEG, PNG and WebP entries up to 12 MB each. CBR may be RAR4 or RAR5, without a password. Split archives are unsupported. In-book searches return up to 1,000 results.
 - Android saves preferences, progress and notes between launches. Clearing data or uninstalling removes all imported copies and annotations. Make a backup from Settings first. The app never deletes the source document.
 - The desktop target is a test window for the shared UI. Its transient library accepts plain text only. It does not package or validate macOS, Windows or Linux releases.
-- The accompanying motion clip uses the actual shared composables rendered offscreen at a controlled 60 fps timeline with simulated input. It is not a benchmark or phone recording.
 
 ## Build and check
 
-Use JDK 21 and an Android SDK with platform 35 and build tools 34.0.0. Set ANDROID_HOME. Run commands from this directory. Before any Android build, use Python 3 and curl to fetch the pinned speech runtime and model. The script verifies both SHA-256 hashes. The generated .voices directory stays outside version control. The desktop preview uses a test transport and requires no voice pack.
+Use JDK 21 and an Android SDK with platform 35 and build tools 34.0.0. Set ANDROID_HOME. Run commands from this directory. Before any Android build, use Python 3 and curl to fetch the pinned speech runtime and voice. The script verifies their SHA-256 hashes. The generated .voices directory stays outside version control. The desktop preview uses a test transport and requires no voice pack.
 
 ```sh
 python3 prepare-voices.py
@@ -113,7 +115,7 @@ python3 prepare-voices.py
 ./gradlew run
 ```
 
-Debug output appears at `build/outputs/apk/debug/Milton-debug.apk`. Release builds use R8, resource shrinking and a hand-authored baseline profile in `src/androidMain/baseline-prof.txt`. The rules target startup and reading code and should be refined using hardware traces. Gradle writes an unsigned APK to `build/outputs/apk/release/`. Sign it with your own protected key for distribution, using `sign.sh` or [the CI workflow](../docs/cloud-build.md#ci-builds-and-releases). The supplied evaluation APK uses the existing Milton debug certificate for in-place testing. The key is excluded from this project.
+Debug output appears at `build/outputs/apk/debug/Milton-debug.apk`. Release builds use R8, resource shrinking and a hand-authored baseline profile in `src/androidMain/baseline-prof.txt`. The rules target startup and reading code and should be refined using hardware traces. Gradle writes an unsigned APK to `build/outputs/apk/release/`. Sign it with your own protected key for distribution, using `sign.sh` or [the CI workflow](../docs/cloud-build.md#ci-builds-and-releases). [CI builds](../docs/cloud-build.md#ci-builds-and-releases) are signed with the owner’s permanent key, which is not in the repository.
 
 The preview task checks cache coalescing, eviction, cancellation, memory trimming, book switching, interrupted transitions, migration of 0.1 bookmarks and notes, restart behavior, and text continuity across three combinations of width and type size. It exercises a 392 × 844 dp layout. It checks the reader state, bookmark, appearance panel, type switch, color themes, page turn and hidden controls. It writes stills to build/review. Set MILTON_TEST_EPUB to a local EPUB path with chapter headings to exercise the shared parser and render the chapter opener and contents. Set MILTON_ART_EPUB to a second EPUB with raster pictures to render an illustration. Set MILTON_REEL=1 to emit the numbered animation frames. On Linux use a working fontconfig configuration with TrueType system fonts such as DejaVu Sans. Skia may fail if the system default font is a web-only WOFF2 file.
 
@@ -123,12 +125,12 @@ See SOURCES.md for animation decisions and references.
 
 ### Release checks
 
-Run `python3 checks/catalog.py` to exercise the catalog SQL in memory. Run `python3 checks/verify_package.py current.apk previous.apk` with ANDROID_HOME pointing at a local Android SDK with build-tools 35.0.0. This checks the signature, upgrade certificate, alignment, manifest registrations, absence of broad storage and network permissions, native speech classes and voice archive.
+Run `python3 checks/catalog.py` to exercise the catalog SQL in memory. Run `python3 checks/verify_package.py current.apk previous.apk` with ANDROID_HOME pointing at a local Android SDK with build-tools 35.0.0. This checks the signature, upgrade certificate, alignment, manifest registrations, absence of broad storage and network permissions, native speech classes and voice data.
 
 For device testing, use a private test folder with a text PDF, an image-only PDF and an EPUB. Exercise the following in addition to the performance checks above.
 
-1. Upgrade over 0.4 without clearing data. Open a previous import and confirm its progress, notes and highlights.
+1. Upgrade over the last release, v0.7 or newer, without clearing data. Open a previous import and confirm its progress, notes and highlights. Builds older than v0.7 used other keys and must be uninstalled once.
 2. Open a PDF from Files and share the same attachment from another app. Verify that one library copy exists. Share two different files together and inspect My imports.
 3. Link the folder, return to the app, rename a source, then add a new file and return. Check the counts. Remove a local copy, scan again, and verify that its original is still present and that the copy stays removed.
-4. Turn on airplane mode and start listening to the EPUB. Test pause within a sentence, restart, both voices and all speeds. Seek while audio is still preparing. Switch apps and confirm that playback pauses.
+4. Turn on airplane mode and start listening to the EPUB. Test pause within a sentence, restart and all speeds. Seek while audio is still preparing. Turn the screen off and switch apps, and confirm that playback continues. Try the lock screen, notification and headset controls, a call and unplugging headphones.
 5. In the PDF transcript, save a passage, advance to the next page, close listening and return via Saved passages. Check a page without extractable text. Verify that the reader reports the limitation and allows skipping it.

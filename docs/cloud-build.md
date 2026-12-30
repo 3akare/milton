@@ -104,9 +104,28 @@ On a disposable device with matching signatures, use `adb install -r "$CURRENT_A
 
 ## CI builds and releases
 
-[The Android workflow](../.github/workflows/android.yml) runs on pushes to `main` and `claude/**`, on pull requests and by hand. One job runs the catalog and shared UI checks. The other builds the optimized APK, including vital lint, then signs it with [sign.sh](../motion/sign.sh) and runs the package checks. A green run says nothing about behavior on a phone.
+### Before you push
 
-**Download a build.** The newest successful push is always [Milton.apk in the test release](https://github.com/3akare/milton/releases/download/test/Milton.apk). Numbered versions stay on the [Releases page](https://github.com/3akare/milton/releases). Both are public.
+The owner gets an email for each failed or cancelled run. Run the [quick checks](#quick-checks-without-the-voice-download) locally, then push one finished batch. Do not push experiments or half-done work, and do not cancel runs to tidy up. Wait for a run to finish before pushing again.
+
+### When it runs
+
+[The Android workflow](../.github/workflows/android.yml) runs on a push to `main` or `claude/**` that changes `motion/**`, the workflow file itself or this guide. It also runs on pull requests and by hand. Other documentation pushes start nothing. A newer push does not cancel a running build, but GitHub does cancel one that is still waiting for its turn, which is another reason not to stack pushes.
+
+### What it does
+
+| Job | Work |
+| --- | --- |
+| `checks` | Catalog SQL and the shared UI checks. |
+| `apk` | Builds the optimized APK, including vital lint, signs it with [sign.sh](../motion/sign.sh) and runs the package checks. |
+| `device` | After `apk`, runs [device.py](../motion/checks/device.py) on an accelerated Android 11 emulator: an update over v0.7, import, page turns, listening, theme, document types, backup and the launcher shortcut. Results are annotations on the run, with screenshots in the `device-review` artifact. |
+| `release` | After the three jobs above pass, replaces the rolling `test` release. Not run for pull requests. |
+
+Android's own file picker sometimes ignores the script's touches. The restore step then raises a **Not checked** warning and the job can still pass. A green run is evidence of a restore only if it has the note “Backup, uninstall and restore brought back all four books.”
+
+A green run is emulator evidence. It says nothing about behavior on a phone.
+
+**Download a build.** [Milton.apk in the test release](https://github.com/3akare/milton/releases/download/test/Milton.apk) is from the last run whose release job succeeded. Check the commit in the release notes. Numbered versions stay on the [Releases page](https://github.com/3akare/milton/releases). Both are public.
 
 **Signing.** Add these under repository Settings → Secrets and variables → Actions. Keep a private backup of the key. Losing it means later builds cannot update installed copies. The secrets are set. Builds from run 52799979816 on carry certificate SHA-256 `5ee5efc911fc1f7b06fe7cbd17bd286f942dd2999468ff93e78b66990c8dfbc7`.
 
@@ -121,7 +140,7 @@ Without the secrets, for example on a pull request from a fork, the APK name end
 **Publish a version.**
 
 1. Raise `versionCode` and `versionName` in `motion/build.gradle.kts` and the matching values in `motion/checks/verify_package.py`.
-2. Put `[release]` in the commit message, or run the workflow by hand with the release box ticked. It publishes `v<version>` as a prerelease and refuses a version that exists. Manual runs appear only once the workflow is on `main`.
+2. Put `[release]` in the commit message, or run the workflow by hand with the release box ticked. It publishes `v<version>` as a prerelease. Only the message of the last commit in a push is read. A version that already exists fails the run, so never reuse the tag. Manual runs appear only once the workflow is on `main`.
 3. Resolve the rights review listed below before calling a version stable.
 
 ## Verification record for 0.8

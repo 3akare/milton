@@ -1,12 +1,35 @@
 # Milton Android handoff
 
-**Current build** — 0.8 on `claude/pensive-faraday-812wfc`, a **test build** for Android 9 and newer. [Download the latest](https://github.com/3akare/milton/releases/download/test/Milton.apk). The previous baseline is [0.5, commit 811eb31](https://github.com/3akare/milton/commit/811eb31fcdf2ee4f2352fe73b5a923beda1356ec). CI has signed with the owner's permanent key since 30 December 2026 ([signing](docs/cloud-build.md#ci-builds-and-releases)), so later builds can update these. Earlier builds must be uninstalled once. Production signing, phone validation and distribution are open.
+Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-tracker). State as of 30 December 2026.
+
+## Where things stand
+
+- **Latest numbered release:** [v0.7](https://github.com/3akare/milton/releases/tag/v0.7), commit [d20afa5](https://github.com/3akare/milton/commit/d20afa5). The owner tried 0.7 on their phone, and their feedback sets the work for 0.8.
+- **Next release:** v0.8. It is not published. 0.9 and 1.0 work has started alongside it.
+- **The [rolling test link](https://github.com/3akare/milton/releases/download/test/Milton.apk) is not v0.8.** It holds an early 0.8 snapshot from [87f094b](https://github.com/3akare/milton/commit/87f094b) with none of the fixes from the 0.7 feedback. Its emulator check failed at the restore step.
+- **Integration branch:** `claude/pensive-faraday-812wfc`. At [c1600d8](https://github.com/3akare/milton/commit/c1600d8) it has no completed CI build. It holds a stopgap with two quick voices and a Heart and George file that was never published, so that file cannot be downloaded. `main` is behind and holds nothing after the 0.5 era plans.
+- **Signing:** CI has signed with the owner's permanent key since 30 December 2026 ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. Builds older than that must be uninstalled once.
+- **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks.
+
+## Who is doing what
+
+| Agent | Branch | Work |
+| --- | --- | --- |
+| main (coordinator) | `claude/pensive-faraday-812wfc` | No page-turn flash, no reading-time estimates, arrows only where they open a page, Continue reading ring. Merges, runs CI and publishes. |
+| voice | `wt-voice` | One fast bundled voice. Removes the voice list, phone voice and optional voice files. |
+| listen | `wt-listen` | Transcript of the whole document. No silently missing PDF text. |
+| marks | `wt-marks` | Highlights of exactly the selected words, and notes on them. |
+| reliable | `wt-reliable` | 0.9: reliability, large libraries, battery, memory, device measurement. |
+| release | `wt-release` | 1.0: rights, signing, upgrades, release checks, privacy, distribution. |
+| docs | `wt-docs` | This handoff and the tracker. |
+
+reliable and release review each other's work. The `wt-` branches were local to the session and not pushed. If they are gone, check the integration branch for merges and redo what is missing from the tracker.
 
 | If you need to… | Start here |
 | --- | --- |
-| Choose the next task and record progress | [Delivery tracker and UX review](docs/implementation-plan.md#delivery-tracker) |
+| Choose the next task and record progress | [Delivery tracker](docs/implementation-plan.md#delivery-tracker) |
 | Handle Markdown, TXT and Android defaults | [Format coverage and opening behavior](docs/documents.md) |
-| The optional natural voice file and voice measurements | [Optional voice packs and upgrade tests](docs/voice-packs.md) |
+| Voice measurements and earlier delivery designs | [Voice notes](docs/voice-packs.md) |
 | Download a CI build or publish a release | [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) |
 | Build or test on a fresh cloud machine | [Cloud build and verification](docs/cloud-build.md) |
 | Trace an import, page turn, annotation or narration callback | [Architecture and persisted data](docs/architecture.md) |
@@ -21,18 +44,6 @@ Milton should feel like a quiet personal library. Take the quick access and clar
 - Blood was explored early. The checked-in app uses Kotlin Multiplatform and Compose Multiplatform, with Android APIs for files, rendering and audio. A Blood checkout is unnecessary.
 - Use the black, geometrically centered Newsreader **M** on white. The earlier Bodoni and optical-offset studies are historical. In the app, Newsreader is the display face and Source Serif 4 is the default prose face. See [launcher artwork](icons/Newsreader/) and [the alignment comparison](Milton-comparison.png).
 - Keep books local. The app has no account, server, analytics or Internet permission. A user-selected document provider or dictionary can have its own network behavior.
-
-## What works and where it stops
-
-| Area | Current implementation | Boundaries |
-| --- | --- | --- |
-| Library | Continue reading, cover grid, collections, favorites, history, elapsed time, sort and title/author/format search | Search filters the in-memory book list. History time includes foreground idle time. Large libraries need measurement. |
-| Android entry points | System picker, Open with, Share, multiple attachments, linked folders, a Continue reading widget and a launcher shortcut | All routes import private copies. There is no temporary open-in-place mode or whole-device scan. Providers must supply readable URIs. |
-| Folder management | Persistent read grant, recursive checks on foreground entry, manual refresh, duplicate detection, unlink and confirmed removal, for any number of folders | No continuous background watcher. Changes can create a new edition. No missing-file repair or full cache manager. |
-| Reading | PDF with pinch zoom, sharp tiles, column fit, search, selection, highlights and outline. Continuous or swiped pages. Reflowable EPUB, Markdown, TXT and FB2, image-based CBZ and limited CBR | EPUB styling is partial. Scans have no OCR. No editing or form filling. |
-| Annotations | Page bookmarks, notes, highlights in text and PDF, saved passages in the transcript. Backup and restore of the whole library, and notes shared as text | Stored locally outside the source document. Backups are made by hand. Uninstalling without one loses everything. No cloud sync. |
-| Listening | Clara and Miles in the app, Heart and George as an optional file, and the phone’s own voice. Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning, sleep timer | Kokoro may be slower than playback on some phones. No word timestamps. |
-| Appearance | Follows Android light or dark. Light, sepia, dark and OLED themes, optional PDF tint, text size, spacing, margins, sans serif, motion and haptic preferences | The widget has not been seen on a real launcher. |
 
 ## What the owner asked for
 
@@ -52,11 +63,43 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **Continue reading card:** the title centered vertically, and one ring with the percentage inside it. No book icon.
 - **Highlights cover exactly the selected words**, never a page or paragraph. A note belongs to selected words and must be visible on the page without opening anything. No page notes.
 - **Be minimalist.** “We just want something that is good, clean, and works as intended.” Do not add features, options or variants that nobody asked for. If a request can be met with one thing, build one. Write the plan down first and check it against this list.
-- **No reading-time estimates.** Do not show “minutes left” anywhere. Show the page and total, or the percentage.
+- **No reading-time estimates.** Do not show “minutes left” anywhere. Show the page and total, or the percentage. The owner asked why Milton seems to avoid pages, then said it may be because the samples they were given were not PDFs.
 - **Page turns must not flash.** In 0.7 the owner saw the page go dark, then bright, on every swipe, and wants a better transition.
-- **Use the best voice, and credit it.** Milton is open source and not for sale, so give full credit and include the licence wherever it is due. A voice marked “all rights reserved” (Piper’s Alan) still cannot ship, because credit alone does not grant permission.
-- **Working method:** run about three agents in parallel, each on Opus 5.6 at high effort, with one coordinator merging their work. Write down every preference the owner states here, on the day they state it.
+- **Use the best voice, and credit it.** Milton is open source and not for sale, so give full credit and include the licence wherever it is due. A voice marked “all rights reserved” (Piper’s Alan) still cannot ship, because credit alone does not grant permission. The owner wants it shipped and said “give me the best”.
+- **Working method:** run about three agents in parallel, each on Opus 5.6 at high effort, with one coordinator merging their work. Write down every preference the owner states here, on the day they state it. Do not waste time.
+- **0.9 and 1.0 run alongside 0.8:** three more agents, two that work and cross-check each other and one (the owner suggested Sonnet) that documents.
 - Give builds as GitHub release links, never as files in the chat. Keep updates short and plain.
+- **2026-12-30:** “Pipelines must not keep failing: the owner gets an email for each failed or cancelled run.”
+- **2026-12-30:** “Give regular, plain progress updates: what is done, what is being worked on, what is next. The owner should not have to ask.”
+
+## Mistakes not to repeat
+
+Earlier agents did each of these. Plans were not written down, so check this list and the one above before building.
+
+| What happened | Rule |
+| --- | --- |
+| A heavy voice shipped as the default without a test on a slow phone. The owner waited 3–5 minutes per sentence with George. | Measure speed on the slowest target before anything becomes the default. A server or emulator timing does not count as a phone. |
+| Voices nobody asked for were added. | Build only what was asked. One thing where one will do. |
+| The transcript covered one page only. | Test listening on a real multi-page document, start to end. |
+| Arrows were used as decoration. | Every symbol has a job. An arrow means “this opens another page”. |
+| A highlight marked a whole paragraph. | Mark exactly the selected words. |
+| Page notes could not be seen. | What the reader saves must show where they saved it, without opening anything. A note belongs to selected words. |
+| 0.6 removed the working page arrows without being asked. 0.7 restored them. | Never remove a working control unless the owner asks. |
+| GitHub was used for trial and error, which sent the owner about 20 failure and cancellation emails. | Check locally. Push only finished batches. Never push experiments. Never cancel runs to tidy up. See [before you push](docs/cloud-build.md#before-you-push). |
+
+## What works and where it stops
+
+This describes the integration branch at c1600d8. It changes as the 0.8 work is merged.
+
+| Area | Current implementation | Boundaries |
+| --- | --- | --- |
+| Library | Continue reading, cover grid, collections, favorites, history, elapsed time, sort and title/author/format search | Search filters the in-memory book list. History time includes foreground idle time. Large libraries are not measured on a phone. |
+| Android entry points | System picker, Open with, Share, multiple attachments, linked folders, a Continue reading widget and a launcher shortcut | All routes import private copies. There is no temporary open-in-place mode or whole-device scan. Providers must supply readable URIs. |
+| Folder management | Persistent read grant, recursive checks on foreground entry, manual refresh, duplicate detection, unlink and confirmed removal, for any number of folders | No continuous background watcher. Changes can create a new edition. A book whose private copy is gone is listed, not repaired. No full cache manager. |
+| Reading | PDF with pinch zoom, sharp tiles, column fit, search, selection, highlights and outline. Continuous or swiped pages. Reflowable EPUB, Markdown, TXT, FB2, Word and web pages, image-based CBZ and limited CBR | The owner saw page turns flash in 0.7. “Minutes left” still shows in text books. EPUB styling is partial. Scans have no OCR. No editing or form filling. |
+| Annotations | Page bookmarks, notes, highlights in text and PDF, saved passages in the transcript. Backup and restore of the whole library, and notes shared as text | The owner reports highlights covering a paragraph and page notes that cannot be seen. Restore has not passed an emulator check. Backups are made by hand. Uninstalling without one loses everything. No cloud sync. |
+| Listening | Stopgap voice list (see above). Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning, sleep timer | The PDF transcript shows one page at a time. Speed on a slow phone is the main failure reported. No word timestamps. |
+| Appearance | Follows Android light or dark. Light, sepia, dark and OLED themes, optional PDF tint, text size, spacing, margins, sans serif, motion and haptic preferences | The widget has not been seen on a real launcher. |
 
 ## What changed after the 0.4 test
 
@@ -69,33 +112,19 @@ The owner reported uneven title transitions, a sheet handle that did nothing, an
 
 ## Research-paper listening
 
-The owner wants a two-column paper read in the sequence a human would follow, without hearing code syntax, raw formulas or graph labels. 0.6 orders and filters each page this way. The [plan](docs/research-paper-listening.md) lists what remains.
+The owner wants a two-column paper read in the sequence a human would follow, without hearing code syntax, raw formulas or graph labels. 0.6 orders and filters each page this way. What is left out on purpose must stay distinct from text lost by mistake, which must not happen. The [plan and task table](docs/research-paper-listening.md#live-implementation-tracker) track this feature. The [synthetic two-column example](motion/checks/fixtures/research-columns.json) specifies expected reading order, spoken text and intentional omissions. The host checks run it.
 
-Use the [live task table](docs/research-paper-listening.md#live-implementation-tracker) to pick up this work and record progress. It is the source of truth for this feature. The [synthetic two-column example](motion/checks/fixtures/research-columns.json) specifies expected reading order, spoken text and intentional omissions. The host checks run it.
+## Next work
 
-## Recommended next work
+The [delivery tracker](docs/implementation-plan.md#delivery-tracker) is the work queue, with exit checks.
 
-Use the [delivery tracker](docs/implementation-plan.md#delivery-tracker) as the current work queue. In order:
+1. Finish and merge the 0.8 rows. Get a green CI run, device job included, on the commit to be released.
+2. Publish v0.8 ([how](docs/cloud-build.md#ci-builds-and-releases)) and ask the owner to try it on their phone. Listening comes first.
+3. Finish 0.9, then 1.0.
 
-1. **VOICE-2.** Ask the owner how listening behaves on their phone. Ask which voice they prefer as the default. Check the 0.8 sleep timer with the screen off.
-2. **UX-3 and PERF-1.** Measure frame timing on a phone.
-3. **DOC-3.** EPUB and comics fidelity, then further formats.
-4. **LIB-1.** Repair of missing files and scoped cache clearing.
-
-The storage work still includes multiple folder grants, repair, safe removal, indexed library performance and a round-trip backup. Do not treat a clean-install success as proof of a safe upgrade. The provider, performance and audio device checks remain open.
-
-### Longer-term direction
-
-| Milestone | Intended scope |
-| --- | --- |
-| 0.7 | EPUB fidelity, navigation, format coverage and reading customization. |
-| 0.8 | Backup and restore, annotation export, accessibility, widgets and shortcuts. Bring data protection forward if storage changes require it. |
-| 0.9 | Reliability, device profiling, large libraries, battery and memory pressure tests. |
-| 1.0 | Resolve distribution rights, production signing, upgrade strategy, release checks and distribution. |
-
-Cloud sync and desktop distribution have no committed implementation. Android has no generic document-reader role. Milton registers for compatible intents and the user can choose Always when Android offers it. See [default-handler limitations](docs/documents.md#what-a-reader-can-do-today).
+Do not treat a clean-install success as proof of a safe upgrade. Cloud sync and desktop distribution have no committed implementation. Android has no generic document-reader role. Milton registers for compatible intents and the user can choose Always when Android offers it. See [default-handler limitations](docs/documents.md#what-a-reader-can-do-today).
 
 ## Evidence and history
 
-- [Identity decision](https://github.com/3akare/milton/commit/8b5383d) → [library studies](https://github.com/3akare/milton/commit/65f81fb) → [first Android prototype](https://github.com/3akare/milton/commit/c1b3eb8) → [measured pagination](https://github.com/3akare/milton/commit/0cf70e3) → [bounded prefetch](https://github.com/3akare/milton/commit/bc02005) → [0.4](https://github.com/3akare/milton/commit/a2a8cc6) → [0.5 changes](https://github.com/3akare/milton/compare/a2a8cc6...811eb31).
-- The [verification record](docs/cloud-build.md#verification-record-for-05) separates package checks, host tests and unverified phone behavior. The APK, recordings, sample audio, local test key and downloaded model files are outside Git. A fresh agent can work from the repository and the documented public build dependencies.
+- [Identity decision](https://github.com/3akare/milton/commit/8b5383d) → [library studies](https://github.com/3akare/milton/commit/65f81fb) → [first Android prototype](https://github.com/3akare/milton/commit/c1b3eb8) → [measured pagination](https://github.com/3akare/milton/commit/0cf70e3) → [bounded prefetch](https://github.com/3akare/milton/commit/bc02005) → [0.4](https://github.com/3akare/milton/commit/a2a8cc6) → [0.5 changes](https://github.com/3akare/milton/compare/a2a8cc6...811eb31) → [0.5 to 0.7](https://github.com/3akare/milton/compare/811eb31...d20afa5).
+- The verification records for [0.8](docs/cloud-build.md#verification-record-for-08), [0.7](docs/cloud-build.md#verification-record-for-07), [0.6](docs/cloud-build.md#verification-record-for-06) and [0.5](docs/cloud-build.md#verification-record-for-05) separate package checks, host tests, emulator runs and unverified phone behavior. The APKs, recordings, sample audio, keys and downloaded model files are outside Git. A fresh agent can work from the repository and the documented public build dependencies.
