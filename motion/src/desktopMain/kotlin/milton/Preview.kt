@@ -194,7 +194,7 @@ fun main(){
             finish=ended
             ready()
         }
-        override fun ahead(upcoming:List<String>,voice:Int){ahead=upcoming}
+        override fun ahead(upcoming:List<String>){ahead=upcoming}
         override fun transport(playing:Boolean,speed:Float){this.playing=playing;this.speed=speed}
         override fun stop(){playing=false}
     }
@@ -470,13 +470,13 @@ fun main(){
                 override val count=4
                 override suspend fun render(index:Int,width:Int)=ImageBitmap(100,140)
             }
-            val spokenPdf=pages("Page one. Last sentence.","Read this page.","")
+            val spokenPdf=pages("This is page one. Last sentence.","Read this page.","")
             val speaking=Book("spoken.pdf","Audio PDF","Test",0,"",emptyList(),spokenPdf)
             s.books.add(speaking)
             s.open(speaking)
             s.listen()
             hold("listenPdf")
-            check(audio.playing&&audio.passage=="Page one.")
+            check(audio.playing&&audio.passage=="This is page one.")
             audio.finish()
             hold("pdfSecond")
             check(audio.passage=="Last sentence.")
@@ -537,33 +537,33 @@ fun main(){
             fun screen(from:Int=0,to:Int=844)=scene.render(clock).use{img->img.encodeToData()!!.use{it.bytes}}.let{
                 javax.imageio.ImageIO.read(it.inputStream())}.let{it.getRGB(0,(from*density).toInt(),it.width,((to-from)*density).toInt(),null,0,it.width)}
             // Page 3 ends inside a sentence, page 6 is a blank plate and page 7 cannot be read.
-            var t=listenTo(1,pages("One. Two.","Three. Four.","Five. We recorded","the time to the first match. Six.","Seven.","","!","Eight.","Nine. Ten."))
+            var t=listenTo(1,pages("This is line one. This is line two.","This is line three. This is line four.","This is line five. We recorded","the time to the first match. This is line six.","This is line seven.","","!","This is line eight.","This is line nine. This is line ten."))
             check(t.list.map{it.page}.distinct()==listOf(0,1,2,3,4,7,8)){t.list}
             check(t.list.single{"recorded" in it.words}.let{it.words=="We recorded the time to the first match."&&it.page==2}&&t.list.none{it.words.startsWith("the time")})
-            check(audio.passage=="Three."&&"Seven." in audio.ahead&&"Ten." in audio.ahead){audio.ahead}
+            check(audio.passage=="This is line three."&&"This is line seven." in audio.ahead&&"This is line ten." in audio.ahead){audio.ahead}
             repeat(3){audio.finish()}
-            check(audio.passage.startsWith("We recorded")&&s.position==2&&s.item("speech:long.pdf")=="2:6")
+            check(audio.passage.startsWith("We recorded")&&s.position==2&&s.item("speech:long.pdf")=="2:19")
             audio.finish()
-            check(audio.passage=="Six."&&s.position==3)
+            check(audio.passage=="This is line six."&&s.position==3)
             repeat(2){audio.finish()}
-            check(audio.passage=="Eight."&&s.position==7&&s.playing)
+            check(audio.passage=="This is line eight."&&s.position==7&&s.playing)
             t.previous()
-            check(audio.passage=="Seven."&&s.position==4)
+            check(audio.passage=="This is line seven."&&s.position==4)
             repeat(20){t.previous()}
-            check(audio.passage=="One."&&s.position==0&&s.playing)
+            check(audio.passage=="This is line one."&&s.position==0&&s.playing)
             repeat(20){audio.finish()}
-            check(audio.passage=="Ten."&&s.position==8&&!s.playing)
+            check(audio.passage=="This is line ten."&&s.position==8&&!s.playing)
             // A place saved in the second half of a shared sentence opens the whole sentence.
-            t=listenTo(2,pages("One.","Five. We recorded","the time to the first match. Six."),4)
+            t=listenTo(2,pages("This is line one.","This is line five. We recorded","the time to the first match. This is line six."),4)
             check(t.current!!.words.startsWith("We recorded")&&s.position==1)
             // Starting in the middle of a document waits for no other page, and pages above slide in unseen.
             val gate=kotlinx.coroutines.CompletableDeferred<Unit>()
             val body=(1..8).joinToString(" "){"Sentence number $it fills some of this page with words."}
-            t=listenTo(2,pages(body,body,"Start here. Then stop.",body,gate={if(it!=2)gate.await()}))
-            check(audio.passage=="Start here."&&t.list.size==2)
+            t=listenTo(2,pages(body,body,"We can start here. Then we can stop.",body,gate={if(it!=2)gate.await()}))
+            check(audio.passage=="We can start here."&&t.list.size==2)
             audio.finish()
             audio.finish()
-            check(s.playing&&audio.passage=="Then stop.")
+            check(s.playing&&audio.passage=="Then we can stop.")
             // A pause while the next page is still being read must hold.
             t.play(false)
             hold("waiting")
@@ -573,7 +573,7 @@ fun main(){
             val still=screen(110,230)
             gate.complete(Unit)
             hold("afterAbove")
-            check(t.list.size==26&&t.above==16&&audio.passage=="Start here."&&!audio.playing&&!s.playing){"${t.list.size} ${t.above} ${audio.passage} ${audio.playing} ${s.playing}"}
+            check(t.list.size==26&&t.above==16&&audio.passage=="We can start here."&&!audio.playing&&!s.playing){"${t.list.size} ${t.above} ${audio.passage} ${audio.playing} ${s.playing}"}
             check(screen(110,230).contentEquals(still)){"Pages arriving above moved the transcript"}
             // Looking around is not undone by the next sentence.
             t.play(true)
@@ -582,15 +582,15 @@ fun main(){
             val around=screen()
             audio.finish()
             hold("stillAround")
-            check(audio.passage=="Then stop."&&screen().contentEquals(around)){"The transcript moved under the reader"}
+            check(audio.passage=="Then we can stop."&&screen().contentEquals(around)){"The transcript moved under the reader"}
             // The same pause when the voice, not the reader, is waiting.
             val late=kotlinx.coroutines.CompletableDeferred<Unit>()
-            t=listenTo(0,pages("Only this.","Later on.",gate={if(it==1)late.await()}))
+            t=listenTo(0,pages("There is only this.","Then comes later on.",gate={if(it==1)late.await()}))
             audio.finish()
             t.play(false)
             late.complete(Unit)
             hold("pausedBetween")
-            check(t.current!!.words=="Later on."&&s.position==1&&!s.playing&&!audio.playing)
+            check(t.current!!.words=="Then comes later on."&&s.position==1&&!s.playing&&!audio.playing)
             t.play(true)
             hold("resumedBetween")
             check(audio.playing)
@@ -609,8 +609,8 @@ fun main(){
             t=listenTo(1,pages("","",""))
             hold("nothing")
             check(t.list.isEmpty()&&"OCR" in t.error&&!s.playing)
-            t=listenTo(2,pages("Words.","",""))
-            check(t.current!!.words=="Words."&&t.error.isEmpty())
+            t=listenTo(2,pages("These are words.","",""))
+            check(t.current!!.words=="These are words."&&t.error.isEmpty())
             s.endListening()
             s.back()
             hold("wholeClosed")
