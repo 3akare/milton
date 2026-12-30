@@ -3,6 +3,7 @@ package app.readmilton.study
 import milton.Emphasis
 import milton.Heading
 import milton.Illustration
+import milton.Link
 import milton.TextSource
 import java.io.File
 import java.io.StringReader
@@ -13,7 +14,7 @@ import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.helpers.DefaultHandler
 
-internal data class Edition(val source:TextSource,val title:String,val author:String,val cover:String?)
+internal data class Edition(val source:TextSource,val title:String,val author:String,val cover:String?,val rtl:Boolean=false)
 internal fun epubText(file: File): String = edition(file).source.text
 
 /** Keep source character offsets from 0.1 so existing notes still map to the same passage. */
@@ -24,6 +25,7 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
     val css=mutableMapOf<String,Set<String>>()
     /** Where each file and each id begins, for the table of contents. */
     val anchors=mutableMapOf<String,Int>()
+    val links=mutableListOf<Triple<Int,Int,String>>()
     val sheets=mutableListOf<String>()
     fun styles(rules:String):Set<String>{
         val fields=rules.lowercase().replace(Regex("\\s+"),"")
@@ -57,7 +59,9 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
         require("<!ENTITY" !in xml && "<![" !in xml.replace("<![CDATA[",""))
         val safe=xml.replace(Regex("<!DOCTYPE[^>]*>"),"").let(::plainEntities)
         require("<!DOCTYPE" !in safe)
-        parser.parse(InputSource(StringReader(safe)),object:DefaultHandler(){
+        fun handler()=object:DefaultHandler(){
+            var href:String?=null
+            var linkStart=0
             var depth=0
             var field:String?=null
             val value=StringBuilder()
@@ -90,6 +94,7 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
                     if(rules.isNotEmpty())styledRuns[depth]=output.length to rules
                 }
                 if(local=="br"&&body)output?.append('\n')
+                if(local=="a"&&output!=null&&body){href=a.getValue("href");linkStart=output.length}
             }
             override fun characters(ch:CharArray,start:Int,length:Int){
                 if(field!=null&&value.length<1024)value.append(ch,start,length)
@@ -99,6 +104,16 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
                 if(local==field){
                     meta[local]=value.toString().trim().take(300)
                     field=null
+                }
+                if(local=="a"&&output!=null)href?.let{to->
+                    href=null
+                    if(output.length>linkStart&&links.size<20000){
+                        val target=if(opens(to))to else runCatching{
+                            val file=if(to.startsWith("#"))path else localPath(path,to.substringBefore('#'))
+                            file?.let{if('#' in to)it+"#"+java.net.URLDecoder.decode(to.substringAfter('#').replace("+","%2B"),"UTF-8") else it}
+                        }.getOrNull()
+                        if(target!=null)links.add(Triple(linkStart,output.length,target))
+                    }
                 }
                 styledRuns.remove(depth)?.let{(lo,tags)->
                     if(output!=null && output.length>lo)for(tag in tags){
@@ -120,9 +135,21 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
                 if(body&&local in blocks)output?.append("\n\n")
                 depth--
             }
-        })
+        }
+        val before=listOf(output?.length?:0,marks.size,headings.size,illustrations.size,links.size)
+        val known=anchors.keys.toSet()
+        try{parser.parse(InputSource(StringReader(safe)),handler())}
+        catch(e:org.xml.sax.SAXParseException){
+            // Many books hold a chapter that browsers accept and XML does not. Mend it and read it again.
+            if(output==null)throw e
+            output.setLength(before[0])
+            listOf(marks,headings,illustrations,links).forEachIndexed{i,list->while(list.size>before[i+1])list.removeAt(list.lastIndex)}
+            anchors.keys.retainAll(known)
+            parser.parse(InputSource(StringReader(mended(safe))),handler())
+        }
     }
     var packagePath=""
+    var rtl=false
     read("META-INF/container.xml",{tag,a->if(tag=="rootfile"&&packagePath.isEmpty())packagePath=a.getValue("full-path")})
     val spine=mutableListOf<String>()
     val manifest=mutableMapOf<String,String>()
@@ -146,6 +173,7 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
                 }
             }
         }
+        if(tag=="spine")rtl=a.getValue("page-progression-direction")=="rtl"
         if(tag=="itemref"&&a.getValue("linear")!="no")spine.add(a.getValue("idref"))
     })
     for(path in sheets.take(12)){
@@ -190,7 +218,18 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
         while(at<raw.lastIndex&&raw[at].isWhitespace())at++
         pic.copy(at=at)
     }
-    Edition(TextSource(raw,styles,chapters,pics),meta["title"].orEmpty(),meta["creator"].orEmpty(),images[coverId])
+    fun shown(at:Int):Int {
+        var n=(at-first).coerceIn(0,raw.lastIndex)
+        while(n<raw.lastIndex&&raw[n].isWhitespace())n++
+        return n
+    }
+    val found=links.mapNotNull{(from,to,target)->
+        val start=(from-first).coerceIn(0,raw.length)
+        val end=(to-first).coerceIn(0,raw.length)
+        val place=anchors[target]?:anchors[target.substringBefore('#')]
+        if(end<=start)null else if(opens(target))Link(start,end,web=target) else place?.let{Link(start,end,shown(it))}
+    }.sortedBy{it.start}
+    Edition(TextSource(raw,styles,chapters,pics,links=found),meta["title"].orEmpty(),meta["creator"].orEmpty(),images[coverId],rtl)
 }
 /** Titles and targets from an EPUB 3 navigation document or an EPUB 2 NCX. */
 internal fun tableOfContents(source:String):List<Pair<String,String>> {

@@ -11,7 +11,11 @@ If Android shows Milton in **Open with**, choose **Always** when offered to reus
 - **Back up and restore** from Settings. One file holds your books, notes, highlights and places. Restoring adds to what is already here and removes nothing.
 - **Share notes and highlights** for a book as text.
 - **Sleep timer** while listening. Tap the moon for 15, 30 or 60 minutes, or the end of the page or chapter.
+- **Word files and saved web pages** open as books.
+- **Links and footnotes work.** A note opens in a card without losing your page. Web links ask first.
 - **More EPUBs open**, and Contents shows the publisher’s own chapter list.
+- **Manga** turns from right to left when the file says so, or from Appearance. RAR5 comics open.
+- **Missing files** are listed under Files & storage. Import the same file and its notes come back.
 - **Continue reading** from a home screen widget, or by holding the Milton icon.
 - **Several linked folders**, each removable on its own.
 

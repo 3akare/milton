@@ -57,6 +57,7 @@ Test feedback identified inconsistent tab changes, a handle that could not dismi
 
 ## Android 0.6
 
+- [jsoup](https://jsoup.org/) 1.18.3 (MIT) reads saved web pages and repairs EPUB chapters that are not valid XML. Added in 0.8.
 - [commonmark-java](https://github.com/commonmark/commonmark-java) 0.24.0 (BSD 2-Clause) parses Markdown, with its tables, strikethrough and task list extensions.
 - The copy and dictionary icons are from [Lucide](https://lucide.dev/) 0.460.0 (ISC).
 - [AndroidX SplashScreen](https://developer.android.com/jetpack/androidx/releases/core) 1.0.1 (Apache 2.0) shows the launch screen on Android 9 and newer. Added in 0.7.

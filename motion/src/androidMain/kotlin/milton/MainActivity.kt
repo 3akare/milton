@@ -27,9 +27,6 @@ import milton.State
 import java.io.File
 import java.util.UUID
 
-/** A refusal with a reason worth showing. */
-private class Refused(message:String):Exception(message)
-
 class MainActivity:ComponentActivity(){
     private val engine=PdfEngine()
     private val voice by lazy { Voice(applicationContext){state?.playing=false} }
@@ -149,13 +146,24 @@ class MainActivity:ComponentActivity(){
         prefs.edit().putString("sha:"+f.name,hash).apply()
         return null
     }
+    /** The same bytes as a book whose private copy has gone. Give it back its old ID, and so its notes. */
+    private fun returned(f:File):Pair<File,String>? {
+        val hash=digest(f)
+        val id=prefs.all.entries.firstOrNull{(k,v)->k.startsWith("sha:")&&v==hash&&!File(shelf,k.drop(4)).isFile&&
+            k.endsWith("."+f.extension)&&prefs.contains("title:"+k.drop(4))}?.key?.drop(4)?:return null
+        val home=File(shelf,id)
+        return if(f.renameTo(home))home to prefs.getString("title:$id",null).orEmpty() else null
+    }
+    private fun showLost(s:State){
+        s.lost=prefs.all.entries.filter{(k,v)->k.startsWith("title:")&&v is String&&!File(shelf,k.drop(6)).isFile}.map{it.value.toString()}.sorted()
+    }
     private suspend fun decode(f:File,title:String):Book {
         val pdf=when(f.extension){
             "pdf"->Pages(f,engine)
-            "cbz","cbr"->Comics(f,engine.pool)
+            "cbz","cbr"->Comics(f,engine.pool,File(cacheDir,"comic-"+f.name))
             else->null
         }
-        val edition=when(f.extension){"epub"->edition(f);"fb2"->fiction(f);"md"->markdown(decodeText(f.readBytes()));else->null}
+        val edition=when(f.extension){"epub"->edition(f);"fb2"->fiction(f);"md"->markdown(decodeText(f.readBytes()));"docx"->wordFile(f);"html"->webPage(f.readBytes());else->null}
         val source=edition?.source ?: if(pdf==null) plainText(decodeText(f.readBytes())) else null
         val pages=if(source==null)emptyList() else splitPages(source.text)
         val cover=try {
@@ -168,11 +176,11 @@ class MainActivity:ComponentActivity(){
             }
         }catch(e:CancellationException){throw e}catch(_:Exception){null}
         val imageLoader:(suspend (String)->androidx.compose.ui.graphics.ImageBitmap)?=
-            if(f.extension!="epub")null else {path->withContext(Dispatchers.IO) {
+            if(f.extension !in setOf("epub","docx"))null else {path->withContext(Dispatchers.IO) {
                 ZipFile(f).use{decodePicture(it.readBounded(path),800)}
             }}
         val b=Book(f.name,edition?.title.orEmpty().ifBlank{title},edition?.author.orEmpty().ifBlank{"On this device"},
-            0,title,pages,pdf,source,cover,imageLoader)
+            0,title,pages,pdf,source,cover,imageLoader,rtl=edition?.rtl==true||(pdf as? Comics)?.rtl==true)
         require(b.count in 1..5000)
         if(pdf==null){b.starts;b.wordCount}
         return b
@@ -248,6 +256,11 @@ class MainActivity:ComponentActivity(){
                     }
                 }
             }
+            returned(f)?.let{(home,title)->
+                val again=index(home,title)
+                handler.post{state?.let(::showLost);state?.message="Welcome back. Its notes were kept."}
+                return@withLock if(folder==null)again else{catalog.remember(folder,again.id);compact(again)}
+            }
             val prior=duplicate(f)
             val b=if(prior!=null){
                 f.delete()
@@ -319,6 +332,8 @@ class MainActivity:ComponentActivity(){
     }
     private suspend fun storage(s:State){
         s.bytes=withContext(Dispatchers.IO){shelf.listFiles().orEmpty().sumOf{it.length()}}
+        s.audioBytes=withContext(Dispatchers.IO){File(cacheDir,"speech").listFiles().orEmpty().sumOf{it.length()}}
+        showLost(s)
     }
     private suspend fun scan(s:State){
         val linked=trees()
@@ -358,6 +373,7 @@ class MainActivity:ComponentActivity(){
             val f=File(shelf,b.id)
             if(f.exists()&&!f.delete())return@withLock false
             coverFile(f).delete()
+            File(cacheDir,"comic-"+f.name).deleteRecursively()
             state?.covers?.drop(b.id)
             catalog.forget(b.id)
             true
@@ -430,7 +446,17 @@ class MainActivity:ComponentActivity(){
             val opener=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)restore(s,uri)}
             LaunchedEffect(Unit){
                 s.backUp={saver.launch("Milton backup ${java.time.LocalDate.now()}.zip")}
-                s.restore={opener.launch(arrayOf("application/zip","application/octet-stream","application/x-zip-compressed"))}
+                // Providers disagree about the type of a zip, and Android greys out what does not match.
+                s.restore={opener.launch(arrayOf("*/*"))}
+                s.browse={address->
+                    try{startActivity(Intent(if(address.startsWith("mailto:",true))Intent.ACTION_SENDTO else Intent.ACTION_VIEW,android.net.Uri.parse(address)))}
+                    catch(_:android.content.ActivityNotFoundException){s.message="No app can open this link"}
+                }
+                s.clearAudio={scope.launch{
+                    withContext(Dispatchers.IO){File(cacheDir,"speech").listFiles().orEmpty().forEach{it.delete()}}
+                    storage(s)
+                    s.message="Saved audio cleared"
+                }}
                 s.share={title,text->
                     if(text.length>200_000)s.message="There are too many notes to share at once"
                     else startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")

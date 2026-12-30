@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.*
@@ -43,6 +44,18 @@ import kotlinx.coroutines.*
             }
         }
     }
+    val links=remember(b,leaf,n){b.source?.links.orEmpty().filter{it.end>n&&it.start<leaf.next}}
+    val linked=if(links.isEmpty())styled else remember(styled,links,p.accent){
+        buildAnnotatedString{
+            append(styled)
+            links.forEach{l->
+                val lo=leaf.local(l.start)
+                val hi=leaf.local(l.end)
+                if(hi>lo)addStyle(SpanStyle(color=p.accent),lo,hi)
+            }
+        }
+    }
+    val laid=remember(leaf){arrayOfNulls<TextLayoutResult>(1)}
     val width=with(LocalDensity.current){layout.width.toDp()}
     val pictureHeight=with(LocalDensity.current){(layout.height*.31f).toDp()}
     val loader=b.illustrate
@@ -62,7 +75,7 @@ import kotlinx.coroutines.*
     }
     var range by remember(leaf,s.resetSelection){mutableStateOf(TextRange.Zero)}
     BasicTextField(
-        value=TextFieldValue(styled,selection=range),readOnly=true,
+        value=TextFieldValue(linked,selection=range),readOnly=true,
         onValueChange={field->
             range=field.selection
             val lo=(range.min-leaf.prefix).coerceIn(0,leaf.offsets.lastIndex)
@@ -73,7 +86,21 @@ import kotlinx.coroutines.*
             }else s.selection=null
         },
         textStyle=layout.style.copy(color=p.ink),
-        modifier=Modifier.width(width)
+        onTextLayout={laid[0]=it},
+        modifier=Modifier.width(width).then(if(links.isEmpty())Modifier else Modifier.semantics{
+            customActions=links.take(12).map{l->CustomAccessibilityAction("Open link: "+b.text.substring(l.start,l.end).trim().take(60)){s.follow(b,l);true}}
+        }.pointerInput(leaf,links){
+            // Runs after pageTaps sees the same touch, which then decides between a link and the controls.
+            awaitEachGesture{
+                val at=awaitFirstDown(false,PointerEventPass.Initial).position
+                val text=laid[0]?:return@awaitEachGesture
+                fun away(l:Link)=(leaf.local(l.start) until minOf(leaf.local(l.end),text.layoutInput.text.length)).minOfOrNull{i->
+                    val box=text.getBoundingBox(i)
+                    maxOf(box.left-at.x,at.x-box.right,box.top-at.y,at.y-box.bottom,0f)
+                }?:Float.MAX_VALUE
+                s.under=links.map{it to away(it)}.minByOrNull{it.second}?.takeIf{it.second<10.dp.toPx()}?.first
+            }
+        })
     )
 }
 
@@ -81,6 +108,7 @@ import kotlinx.coroutines.*
 internal fun Modifier.pageTaps(s:State)=pointerInput(s){
     awaitEachGesture{
         val down=awaitFirstDown(false,PointerEventPass.Initial)
+        s.under=null
         var tap=true
         do{
             val event=awaitPointerEvent(PointerEventPass.Initial)
@@ -89,7 +117,11 @@ internal fun Modifier.pageTaps(s:State)=pointerInput(s){
                 c.uptimeMillis-down.uptimeMillis>300)tap=false
         }while(event.changes.any{it.pressed})
         if(tap){
-            if(s.selection!=null)s.clearSelection() else s.chrome=!s.chrome
+            val link=s.under
+            val b=s.reader
+            if(s.selection!=null)s.clearSelection()
+            else if(link!=null&&b!=null)s.follow(b,link)
+            else s.chrome=!s.chrome
         }
     }
 }

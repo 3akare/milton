@@ -24,6 +24,9 @@
     <data android:mimeType="text/plain"/>
     <data android:mimeType="text/markdown"/>
     <data android:mimeType="text/x-markdown"/>
+    <data android:mimeType="text/html"/>
+    <data android:mimeType="application/xhtml+xml"/>
+    <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
 </intent-filter>
 
 <intent-filter>
@@ -40,6 +43,9 @@
     <data android:mimeType="text/plain"/>
     <data android:mimeType="text/markdown"/>
     <data android:mimeType="text/x-markdown"/>
+    <data android:mimeType="text/html"/>
+    <data android:mimeType="application/xhtml+xml"/>
+    <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
 </intent-filter>
 </activity>
 <service android:name=".Playback" android:exported="false" android:foregroundServiceType="mediaPlayback"/>

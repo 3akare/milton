@@ -3,9 +3,7 @@ package app.readmilton.study
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.github.junrar.Archive
 import java.io.File
-import java.io.OutputStream
 import java.util.zip.ZipFile
 import milton.*
 
@@ -21,12 +19,14 @@ internal fun decodePicture(data:ByteArray,width:Int):ImageBitmap {
     return bmp.asImageBitmap()
 }
 
-internal class Comics(private val file:File,private val pool:PagePool):Pdf {
+internal class Comics(private val file:File,private val pool:PagePool,spare:File):Pdf {
     private val rar=file.extension=="cbr"
-    private val names=if(rar)Archive(file).use { archive->
-        require(!archive.isEncrypted && archive.fileHeaders.none{it.isSolid||it.isEncrypted})
-        imageOrder(archive.fileHeaders.map{it.fileName})
-    }else ZipFile(file).use{zip->
+    /** ComicInfo.xml marks manga that reads from right to left. */
+    val rtl=!rar&&runCatching{ZipFile(file).use{zip->
+        zip.entries().asSequence().firstOrNull{it.name.substringAfterLast('/').equals("ComicInfo.xml",true)}?.let{zip.readBounded(it.name,500_000).decodeToString()}
+    }?.contains(Regex("<Manga>\\s*YesAndRightToLeft"))==true}.getOrDefault(false)
+    private val archive=if(rar)RarPages(file,spare) else null
+    private val names=archive?.names?:ZipFile(file).use{zip->
         require(zip.size()<=10000)
         imageOrder(zip.entries().asSequence().map{it.name}.toList())
     }
@@ -50,22 +50,7 @@ internal class Comics(private val file:File,private val pool:PagePool):Pdf {
         }finally{decoder.recycle()}
     }
     override val baseWidth=if(pool.budget<20L*1024*1024)760 else 1080
-    private fun bytes(n:Int)=if(!rar)ZipFile(file).use{it.readBounded(names[n])}else Archive(file).use{archive->
-        val header=archive.fileHeaders.first{it.fileName==names[n]}
-        require(header.fullUnpackSize in 1..12_000_000L)
-        val data=ByteArray(header.fullUnpackSize.toInt())
-        var offset=0
-        archive.extractFile(header,object:OutputStream(){
-            override fun write(b:Int){require(offset<data.size);data[offset++]=b.toByte()}
-            override fun write(b:ByteArray,off:Int,len:Int){
-                require(len in 0..data.size-offset)
-                b.copyInto(data,offset,off,off+len)
-                offset+=len
-            }
-        })
-        require(offset==data.size)
-        data
-    }
+    private fun bytes(n:Int)=archive?.bytes(n)?:ZipFile(file).use{it.readBounded(names[n])}
     fun cover()=decodePicture(bytes(0),300)
     override fun cached(index:Int,width:Int)=pool.peek(PageKey(file.name,index,width))
     override suspend fun render(index:Int,width:Int)=pool.load(PageKey(file.name,index,width)){

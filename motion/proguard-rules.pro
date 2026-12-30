@@ -5,3 +5,5 @@
 # PDFBox only extracts text. Android PdfRenderer owns all image rendering.
 # PDFBox's optional JPEG 2000 image decoder isn't used by the text stripper.
 -dontwarn com.gemalto.jp2.JP2Decoder
+# Annotations jsoup compiles against but does not ship.
+-dontwarn org.jspecify.annotations.**

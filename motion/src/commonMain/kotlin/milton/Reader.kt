@@ -171,13 +171,14 @@ import androidx.compose.ui.platform.LocalDensity
                 delta.floatValue=0f
             }
         }
+        val rtl=s.rtl(b)
         val gesture=Modifier.draggable(rememberDraggableState{dx->
             val d=delta.floatValue
             if(dx!=0f)slide.last=dx
             // Past the first or last page the sheet follows with resistance.
             val stuck=if(d+dx>0)s.position<=0 else after(s.position)>=b.length
             delta.floatValue=if(stuck)(d+dx*(.42f*(1-kotlin.math.abs(d)/(span*.3f)).coerceIn(0f,1f))) else (d+dx).coerceIn(-span,span)
-        },Orientation.Horizontal,enabled=s.selection==null&&s.grab==null,
+        },Orientation.Horizontal,reverseDirection=rtl,enabled=s.selection==null&&s.grab==null,
             onDragStarted={slide.held=true;land();slide.from=delta.floatValue;slide.last=0f;slide.began=s.clock()},
             onDragStopped={velocity->
                 slide.held=false
@@ -215,7 +216,7 @@ import androidx.compose.ui.platform.LocalDensity
             val following=if(next<b.length&&(side<0||idle==pos))next else null
             for(n in listOfNotNull(previous,pos,following))key(n){
                 val origin=if(n==pos)0f else if(n>pos)span else -span
-                Box(Modifier.fillMaxSize().graphicsLayer{translationX=origin+delta.floatValue}.clipToBounds()
+                Box(Modifier.fillMaxSize().graphicsLayer{translationX=(origin+delta.floatValue)*if(rtl)-1 else 1}.clipToBounds()
                     .then(if(n==pos)Modifier else Modifier.clearAndSetSemantics{})){
                     if(layout!=null){
                         Column(Modifier.fillMaxSize().pageTaps(s).verticalScroll(rememberScrollState()).padding(top=72.dp,bottom=128.dp),
@@ -250,11 +251,11 @@ import androidx.compose.ui.platform.LocalDensity
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg)))
                 .padding(12.dp,12.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Tap(Res.drawable.icarrowleft,"Previous page"){settle(-1)}
+                    Tap(Res.drawable.icarrowleft,if(rtl)"Next page" else "Previous page"){settle(if(rtl)1 else -1)}
                     var target by remember(pos){mutableStateOf(pos.toFloat())}
                     var scrubbing by remember(pos){mutableStateOf(false)}
                     val progress by animateFloatAsState(target,if(s.motion&&!scrubbing)tween(210) else snap())
-                    BoxWithConstraints(Modifier.weight(1f).height(48.dp),contentAlignment=Alignment.CenterStart){
+                    BoxWithConstraints(Modifier.weight(1f).height(48.dp).graphicsLayer{scaleX=if(rtl)-1f else 1f},contentAlignment=Alignment.CenterStart){
                         val fraction=(progress/maxOf(1,b.length-1)).coerceIn(0f,1f)
                         Box(Modifier.padding(horizontal=6.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(p.ink.copy(.15f))){
                             Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(p.accent))
@@ -274,7 +275,7 @@ import androidx.compose.ui.platform.LocalDensity
                         })
                     }
                     Detail(if(b.pdf==null)"  "+b.label(target.toInt()) else " ${(target+.5f).toInt()+1}/${b.count}",12)
-                    Tap(Res.drawable.icarrowright,"Next page"){settle(1)}
+                    Tap(Res.drawable.icarrowright,if(rtl)"Previous page" else "Next page"){settle(if(rtl)-1 else 1)}
                 }
                 Row(Modifier.frost().padding(6.dp,4.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.iclist,"Contents"){s.panel=Panel.Contents}

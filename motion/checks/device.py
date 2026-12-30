@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import time
+import zipfile
 import xml.etree.ElementTree as tree
 from pathlib import Path
 
@@ -256,11 +257,28 @@ wait("^Settings$", 20)
 shot("5-library-light")
 note("Markdown opened, and the theme followed Android without a restart.")
 
+# A Word file and a saved web page, with a note that opens in place.
+word = Path("device-check.docx")
+with zipfile.ZipFile(word, "w") as z:
+    ns = "xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'"
+    z.writestr("word/document.xml", f"<w:document {ns}><w:body><w:p><w:pPr><w:pStyle w:val='Title'/></w:pPr><w:r><w:t>A Word file</w:t></w:r></w:p>"
+               "<w:p><w:r><w:t>Its first paragraph.</w:t></w:r></w:p></w:body></w:document>")
+    z.writestr("word/styles.xml", f"<w:styles {ns}><w:style w:styleId='Title'><w:name w:val='Title'/></w:style></w:styles>")
+send(word, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+word.unlink()
+wait("Its first paragraph", 40, "the Word file")
+shell("input keyevent BACK")
+send(HERE / "fixtures/page.html", "text/html")
+wait("Web pages open as books", 40, "the web page")
+shot("5b-web")
+note("A Word file and a saved web page opened.")
+shell("input keyevent BACK")
+
 # Back up, lose everything, and restore.
 tap("^Settings$")
 reach("^Back up library$")
 tap("(?i)^save$", 40)
-wait("^Backed up 2 books", 40, "the backup message")
+wait("^Backed up 4 books", 40, "the backup message")
 adb("uninstall", APP)
 print(adb("install", sys.argv[1]).strip())
 launch()
@@ -274,11 +292,13 @@ for _ in range(4):
     time.sleep(3)
     if seen("^Milton backup .*zip") is None:
         break
+    found = seen("^Milton backup .*zip")
+    print("Picker row", found.attrib if found is not None else None, flush=True)
     tap("^Milton backup .*zip")
-wait("^2 restored", 30, "the restore message")
+wait("^4 restored", 30, "the restore message")
 wait("Reading a research note", 30, "the restored note")
 shot("7-restored")
-note("Backup, uninstall and restore brought back both books.")
+note("Backup, uninstall and restore brought back all four books.")
 
 # The launcher shortcut and the home screen widget share this intent.
 shell("input keyevent HOME")

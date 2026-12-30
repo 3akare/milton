@@ -52,6 +52,12 @@ Paths below are relative to the Android app sandbox. Use Android's directory API
 
 Android backup is disabled in the manifest. The storage figure in the UI sums files under the books directory. It excludes the APK, unpacked speech model, caches and database.
 
+### Documents, links and notes
+
+[Documents.kt](../motion/src/jvmShared/kotlin/milton/Documents.kt) turns Word files and web pages into the same `TextSource` as EPUB and Markdown. `TextSource.links` holds source ranges with a place in the book or a web address. `ReadText` colors them. A touch reaches `pageTaps` first, then the text records `State.under`, and on release `pageTaps` follows the link or toggles the controls. `State.follow` shows a short mark such as 12 or [3] in a card and jumps for anything else. Only http, https and mailto addresses are kept.
+
+Right-to-left books mirror the drag and the page offsets in Reader.kt. All turning logic stays in reading order. `rtl:<id>` overrides what the file says.
+
 ### Widget and shortcut
 
 `ShelfWidget` reads only the `widget` preferences and `filesDir/widget.webp`, which `MainActivity` saves on pause. The widget and the launcher shortcut both send `app.readmilton.study.CONTINUE`, which opens `recent` once the shelf has loaded.

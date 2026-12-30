@@ -2,6 +2,7 @@ package app.readmilton.study
 
 import milton.Emphasis
 import milton.Heading
+import milton.Link
 import milton.Passage
 import milton.TextSource
 import java.nio.ByteBuffer
@@ -18,6 +19,8 @@ internal enum class BookType(val names:List<String>,val mimes:List<String>,val m
     Epub(listOf("epub"),listOf("application/epub+zip"),32),
     Markdown(listOf("md","markdown"),listOf("text/markdown","text/x-markdown"),1),
     Text(listOf("txt"),listOf("text/plain"),1),
+    Word(listOf("docx"),listOf("application/vnd.openxmlformats-officedocument.wordprocessingml.document"),32),
+    Web(listOf("html","htm","xhtml"),listOf("text/html","application/xhtml+xml"),12),
     Fiction(listOf("fb2"),listOf("application/x-fictionbook+xml"),11),
     Cbz(listOf("cbz"),listOf("application/vnd.comicbook+zip","application/x-cbz"),128),
     Cbr(listOf("cbr"),listOf("application/vnd.comicbook-rar","application/x-cbr"),128);
@@ -76,6 +79,7 @@ internal fun markdown(raw:String):Edition {
     val marks=mutableListOf<Emphasis>()
     val headings=mutableListOf<Heading>()
     val quiet=mutableListOf<Passage>()
+    val links=mutableListOf<Triple<Int,Int,String>>()
     var depth=0
     var tight=false
     fun gap(){
@@ -123,13 +127,18 @@ internal fun markdown(raw:String):Edition {
         override fun visit(n:Code){mark("code"){out.append(n.literal)}}
         override fun visit(n:FencedCodeBlock)=code(n.literal)
         override fun visit(n:IndentedCodeBlock)=code(n.literal)
-        override fun visit(n:Link){mark("u"){visitChildren(n)}}
+        override fun visit(n:org.commonmark.node.Link){
+            val from=out.length
+            mark("u"){visitChildren(n)}
+            if(out.length>from)links.add(Triple(from,out.length,n.destination.orEmpty()))
+        }
         override fun visit(n:Image){
             val from=out.length
             visitChildren(n)
             val words=out.substring(from)
             out.setLength(from)
             marks.removeAll{it.start>=from}
+            links.removeAll{it.first>=from}
             mark("em"){out.append("[Image"+(if(words.isBlank())"" else ": $words")+"]")}
         }
         override fun visit(n:ThematicBreak){gap();quietly{out.append("⁂")};out.append("\n\n")}
@@ -180,7 +189,7 @@ internal fun markdown(raw:String):Edition {
             gap()
             quietly{
                 val head=rows(n.firstChild).firstOrNull().orEmpty()
-                val names=head.map{cell->val from=out.length;visitChildren(cell);out.substring(from).also{out.setLength(from);marks.removeAll{it.start>=from}}}
+                val names=head.map{cell->val from=out.length;visitChildren(cell);out.substring(from).also{out.setLength(from);marks.removeAll{it.start>=from};links.removeAll{it.first>=from}}}
                 val body=rows(n.firstChild?.next)
                 if(body.isEmpty())out.append(names.joinToString("  ·  "))
                 for(row in body){
@@ -200,7 +209,21 @@ internal fun markdown(raw:String):Edition {
     parser.parse(frontMatter.replace(raw,"")).accept(visitor)
     val text=out.toString().trimEnd()
     require(text.isNotBlank()){"Empty document"}
+    // Headings get the same names GitHub gives them, so "#a-section" works.
+    val names=mutableMapOf<String,Int>()
+    for(h in headings){
+        val slug=h.title.lowercase().replace(Regex("[^\\p{L}\\p{N}\\s_-]"),"").trim().replace(Regex("\\s"),"-")
+        var name=slug
+        var n=0
+        while(name in names)name="$slug-${++n}"
+        names[name]=h.start
+    }
+    val found=links.mapNotNull{(from,to,target)->
+        val end=minOf(to,text.length)
+        val place=if(target.startsWith("#"))names[target.drop(1).lowercase()] else null
+        if(from>=end)null else if(place!=null)Link(from,end,place) else if(opens(target))Link(from,end,web=target) else null
+    }
     fun keep(e:Emphasis)=if(e.start>=text.length)null else e.copy(end=minOf(e.end,text.length))
     return Edition(TextSource(text,(marks.mapNotNull(::keep)+Emphasis(0,text.length,"pre")).sortedBy{it.start},headings.filter{it.start<text.length},
-        quiet=quiet.map{Passage(it.at,minOf(it.end,text.length))}),headings.firstOrNull()?.title.orEmpty(),"",null)
+        quiet=quiet.map{Passage(it.at,minOf(it.end,text.length))},links=found),headings.firstOrNull()?.title.orEmpty(),"",null)
 }

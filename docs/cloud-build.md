@@ -127,7 +127,7 @@ Without the secrets, for example on a pull request from a fork, the APK name end
 
 | Evidence | Result and scope |
 | --- | --- |
-| Host checks | `previewMotion` passes. It covers a backup round trip, a merge into a used library, five kinds of bad file, the page-end sleep timer and note export. The minute timers and folder linking are compiled but not exercised. |
+| Host checks | `previewMotion` passes. It covers a backup round trip, a merge into a used library, five kinds of bad file, the page-end sleep timer, note export, Word, web, EPUB links and notes, right-to-left turns, and RAR5 and solid comics built in the test. The harness now runs the interface on one thread. A timer on another thread could hang it, which happened once in CI. The minute timers and folder linking are compiled but not exercised. |
 | Layout review | Listening inspected at 320, 392 and 844 dp up to font scale 2.0 with the timer on. |
 
 ## Verification record for 0.7

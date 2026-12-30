@@ -4,6 +4,9 @@ plugins {
     id("org.jetbrains.compose") version "1.8.2"
     id("com.android.application") version "8.7.2"
 }
+val rar=listOf("com.github.junrar:junrar:8.1.2","org.slf4j:slf4j-api:2.0.17")
+// Reads saved web pages and mends broken EPUB chapters.
+val web="org.jsoup:jsoup:1.18.3"
 kotlin {
     androidTarget()
     jvm("desktop")
@@ -22,15 +25,15 @@ kotlin {
         getByName("desktopMain").kotlin.srcDir("src/jvmShared/kotlin")
         androidMain.dependencies {
             markdown.forEach{implementation(it)}
+            implementation(web)
             implementation("androidx.activity:activity-compose:1.10.1")
             implementation("androidx.core:core-splashscreen:1.0.1")
             implementation("androidx.profileinstaller:profileinstaller:1.4.0")
             implementation(files(".voices/sherpa.aar"))
             implementation("com.tom-roush:pdfbox-android:2.0.27.0")
-            implementation("com.github.junrar:junrar:8.1.2")
-            implementation("org.slf4j:slf4j-api:2.0.17")
+            rar.forEach{implementation(it)}
         }
-        val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs);markdown.forEach{implementation(it)} } }
+        val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs);implementation(web);rar.forEach{implementation(it)};markdown.forEach{implementation(it)} } }
     }
 }
 android {

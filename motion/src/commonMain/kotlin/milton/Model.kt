@@ -49,14 +49,19 @@ internal data class Heading(val start:Int,val title:String)
 internal data class Illustration(val at:Int,val path:String,val description:String)
 internal class TextSource(val text:String,val marks:List<Emphasis> = emptyList(),val chapters:List<Heading> = emptyList(),val pictures:List<Illustration> = emptyList(),
     /** Shown but not read aloud, such as listings and tables. */
-    val quiet:List<Passage> = emptyList())
+    val quiet:List<Passage> = emptyList(),
+    val links:List<Link> = emptyList())
+/** Tappable words. [to] is a place in the same book, or -1 when [web] has an address. */
+internal data class Link(val start:Int,val end:Int,val to:Int=-1,val web:String="")
 
 internal data class Book(
     val id:String, val title:String, val author:String, val cover:Int, val chapter:String,
     val pages:List<String>, val pdf:Pdf?=null,
     val source:TextSource?=null, val artwork:ImageBitmap?=null,
     val illustrate:(suspend (String)->ImageBitmap)?=null,
-    val indexedCount:Int=0,val indexedLength:Int=0
+    val indexedCount:Int=0,val indexedLength:Int=0,
+    /** The publisher says pages turn from right to left. */
+    val rtl:Boolean=false
 ) {
     val stub get()=indexedCount>0
     val count get()=if(stub)indexedCount else pdf?.count ?: pages.size
@@ -102,7 +107,7 @@ internal data class Book(
     }
 }
 
-internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings, Shelves, History, Storage, Remove }
+internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings, Shelves, History, Storage, Remove, Link }
 internal data class Passage(val at:Int,val end:Int)
 internal class State(
     val load:(String)->String?={null},
@@ -348,6 +353,33 @@ internal class State(
         val legacy=(0 until b.count).asSequence().filter{n->annotated("${b.id}:$n")}.map{b.offset(it)}
         return (legacy+passages(b).map{it.at}+item("anchors:"+b.id).split(',').asSequence().mapNotNull{it.toIntOrNull()}
             .filter{it in 0 until b.length && annotated(b.key(it))}).distinct().sorted().toList()
+    }
+    /** Titles whose files have gone. Importing the same file brings back its notes. */
+    var lost by mutableStateOf<List<String>>(emptyList())
+    var audioBytes by mutableLongStateOf(0L)
+    var clearAudio:()->Unit={}
+    fun rtl(b:Book)=item("rtl:"+b.id).let{if(it.isEmpty())b.rtl else it=="1"}
+    var browse:((String)->Unit)?=null
+    var link by mutableStateOf<Link?>(null)
+    /** The link under a finger that has just gone down. */
+    var under:Link?=null
+    fun follow(b:Book,l:Link){
+        val words=b.text.substring(l.start,l.end).trim()
+        // A short mark such as 12, [3] or * leads to a note. Show it without leaving the page.
+        val mark=words.length<=6&&words.any{it.isDigit()||it in "*†‡§¶"}&&words.none{it.isLetter()}
+        if(l.to<0||mark&&l.to>l.end){link=l;panel=Panel.Link}
+        else leap(l.to)
+    }
+    fun noteAt(b:Book,at:Int):String {
+        var end=at
+        while(end<b.length){
+            val stop=b.text.indexOf("\n\n",end).let{if(it<0)b.length else it}
+            end=stop
+            while(end<b.length&&b.text[end].isWhitespace())end++
+            // A number alone on its line belongs to the paragraph after it.
+            if(b.text.substring(at,stop).count{it.isLetter()}>2||end>=b.length||stop-at>1200)return b.text.substring(at,minOf(stop,at+1200)).trim()
+        }
+        return b.text.substring(at).trim()
     }
     /** Every note and highlight in one book, as Markdown. */
     fun written(b:Book)=buildString{

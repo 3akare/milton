@@ -10,7 +10,7 @@ import java.util.zip.ZipFile
 import app.readmilton.study.readBounded
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 
 import androidx.compose.runtime.remember
@@ -123,6 +123,17 @@ private fun checkFlow(book:Book,measurer:TextMeasurer,font:FontFamily){
     }
 }
 
+/** Runs the interface on the thread that draws it, as Android does. A timer that resumed
+ * elsewhere could change state in the middle of a frame, or leave a check waiting forever. */
+internal class OneThread:CoroutineDispatcher(){
+    private val queue=java.util.concurrent.LinkedBlockingQueue<Runnable>()
+    override fun dispatch(context:kotlin.coroutines.CoroutineContext,block:Runnable){queue.add(block)}
+    /** Run what is ready, and wait up to [patience] ms for more. */
+    fun pump(patience:Long=0){
+        while(true)(if(patience>0)queue.poll(patience,java.util.concurrent.TimeUnit.MILLISECONDS) else queue.poll())?.run()?:return
+    }
+}
+
 /** Renders the shared screen with a controlled frame clock and simulated taps. */
 fun main(){
     if(System.getenv("MILTON_LAYOUT_REVIEW")=="1"){
@@ -135,6 +146,8 @@ fun main(){
     checkPages()
     checkFormats()
     checkBackup()
+    checkDocuments()
+    checkComics()
     val s=State()
     val cueTest="Dr. Milton walked. Then came rain! "+"unbroken".repeat(40)
     val pieces=cues(cueTest)
@@ -170,7 +183,8 @@ fun main(){
         Book("test.epub",e.title,e.author,0,e.title,splitPages(e.source.text),source=e.source)
     }
     val density=1.5f
-    val scene=ImageComposeScene(588,1266,density=Density(density), coroutineContext=Dispatchers.Unconfined) {
+    val turns=OneThread()
+    val scene=ImageComposeScene(588,1266,density=Density(density), coroutineContext=turns) {
         val measurer=rememberTextMeasurer()
         val type=FontFamily(Font(Res.font.novel))
         remember(measurer){
@@ -195,6 +209,7 @@ fun main(){
     fun ticks(at24:Int)=(at24*fps+12)/24
     fun frame(save:Boolean=true){
         clock+=1000000000L/fps
+        turns.pump()
         scene.render(clock).use{ img->
             if(movie&&save)img.encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG,97)!!.use{
                 File(out,"f${index++}.jpg").writeBytes(it.bytes)
@@ -202,7 +217,7 @@ fun main(){
         }
     }
     fun hold(name:String,frames:Int=15){
-        if(!movie)repeat(3){clock+=180000000;frame(false)}
+        if(!movie)repeat(3){clock+=180000000;frame(false);turns.pump(25)}
         scene.render(clock).use{img->img.encodeToData()!!.use{File(out,"$name.png").writeBytes(it.bytes)}}
         println("$name  panel=${s.panel} page=${s.page} theme=${s.theme} chrome=${s.chrome}")
         if(movie)scene.render(clock).use{img->
@@ -510,6 +525,35 @@ fun main(){
             hold("zoomReset")
             check(s.zoom==1f)
             checkZoom(s,scene,density,{clock},{frame(false)},{hold(it)})
+            // Manga turns the other way, and so do the swipe and both arrows.
+            s.put("rtl:"+fixed.id,"1")
+            s.jump(1)
+            hold("rtl")
+            tap(39,741)
+            hold("rtlLeft")
+            check(s.position==2)
+            tap(353,741)
+            hold("rtlRight")
+            check(s.position==1)
+            drag(72,326,300,326)
+            hold("rtlSwipe")
+            check(s.position==2)
+            s.put("rtl:"+fixed.id,"")
+            val words="Plain words come first.\n\nThen a mark[1] here.\n\n[1] The note itself."
+            val noted=Book("noted.epub","Noted","Test",0,"",splitPages(words),source=TextSource(words,links=listOf(Link(words.indexOf("[1]"),words.indexOf("[1]")+3,words.lastIndexOf("[1]")))))
+            s.books.add(noted)
+            s.open(noted)
+            hold("linkPage")
+            tap(148,146)
+            hold("linkNote")
+            check(s.panel==Panel.Link){"No tap reached the link"}
+            s.panel=null
+            hold("linkClosed")
+            s.back()
+            s.books.remove(noted)
+            hold("linkDone")
+            s.open(fixed)
+            hold("fixedAgain")
             s.jump(1)
             s.continuous=true
             hold("fixedScroll")

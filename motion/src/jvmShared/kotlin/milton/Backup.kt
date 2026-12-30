@@ -15,7 +15,7 @@ internal class BadBackup(message:String):Exception(message)
 internal class Restored(val books:List<File>,val already:Int,val changes:Map<String,String>)
 
 private val prefixes=listOf("title:","sha:","pos:","done:","seconds:","favorite","shelf:","bookmark","highlight","note",
-    "anchors:","ranges:","quads:","pins:","speech:")
+    "anchors:","ranges:","quads:","pins:","speech:","rtl:")
 private val whole=setOf("recent","history","shelves","size","spacing","margin","theme","auto","tint","sans","continuous","feedback","reduce","voice","speed")
 private val oldPage=Regex("^p[0-9a-f].*")
 /** Folder links are left out, because Android's permission for them cannot be copied. */

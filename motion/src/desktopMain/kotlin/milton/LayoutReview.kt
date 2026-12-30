@@ -3,7 +3,6 @@ package milton
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
-import kotlinx.coroutines.Dispatchers
 import java.io.File
 
 /** Capture shared layouts for visual inspection. This is not an Android
@@ -12,10 +11,11 @@ internal fun reviewLayouts(){
     val dir=File("build/layout-review").apply{mkdirs()}
     for((width,height,scale) in listOf(Triple(320,640,1.3f),Triple(392,844,2f),Triple(844,392,1f))){
         val s=State()
-        val scene=ImageComposeScene(width,height,density=Density(1f,fontScale=scale),coroutineContext=Dispatchers.Unconfined){Milton(s){}}
+        val turns=OneThread()
+        val scene=ImageComposeScene(width,height,density=Density(1f,fontScale=scale),coroutineContext=turns){Milton(s){}}
         var time=0L
         fun save(name:String){
-            repeat(5){time+=250000000;scene.render(time).close()}
+            repeat(5){time+=250000000;turns.pump(25);scene.render(time).close()}
             scene.render(time).use{img->img.encodeToData()!!.use{File(dir,"$width-$name.png").writeBytes(it.bytes)}}
             println("$width $name")
         }

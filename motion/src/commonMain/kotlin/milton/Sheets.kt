@@ -82,6 +82,7 @@ import milton.assets.*
         Toggle("Match pages to theme",s.tint){s.tint=!s.tint;s.preferences()}
         if(s.theme==0)Detail("Choose Sepia, Dark or OLED to see tinted pages.")
     }
+    s.reader?.let{b->if(b.kind in listOf("CBZ","CBR","EPUB","PDF"))Toggle("Pages turn right to left",s.rtl(b)){s.put("rtl:"+b.id,if(s.rtl(b))"0" else "1");s.tick()}}
     if(s.reader!=null)Toggle("Continuous scrolling",s.continuous){
         s.continuous=!s.continuous;s.zoom=1f;s.clearSelection();s.preferences();s.tick()
     }
@@ -174,6 +175,7 @@ import milton.assets.*
                         Panel.Contents->if(b?.pdf!=null)"Pages" else "Contents"
                         Panel.Edit->"Page note"
                         Panel.Notes->"Bookmarks & notes"
+                        Panel.Link->if(s.link?.web.isNullOrEmpty())"Note" else "Open this link?"
                     }
                     Box(Modifier.padding(top=31.dp,bottom=8.dp)){H(title,24,1)}
                 }
@@ -214,6 +216,13 @@ import milton.assets.*
                         if(s.folders.isNotEmpty()&&!s.scanning)Line("Check for new books",Res.drawable.icsearch){s.scanFolder()}
                         Line(if(s.folders.isEmpty())"Link a folder" else "Link another folder",Res.drawable.icfolder){s.addFolder?.invoke()}
                         if(s.folders.isEmpty())Detail("Milton checks linked folders and their subfolders when you return to the app.")
+                        if(s.audioBytes>1048576)Line("Clear saved audio  ·  ${s.audioBytes/1048576} MB",Res.drawable.ictrash2){s.clearAudio()}
+                        if(s.lost.isNotEmpty()){
+                            HorizontalDivider()
+                            Text("Missing files",Modifier.padding(top=14.dp))
+                            s.lost.take(20).forEach{Detail(it)}
+                            Text("Import the same file again and its notes and place come back.",Modifier.padding(vertical=8.dp),fontSize=14.sp,color=muted)
+                        }
                         Line("View imported books",Res.drawable.icbookopen){s.panel=null;s.tab=1;s.filter="My imports"}
                     }
                     Panel.Remove->if(b!=null){
@@ -328,6 +337,18 @@ import milton.assets.*
                                     s.panel=null
                                 }
                             }
+                        }
+                    }
+                    Panel.Link->s.link?.let{l->
+                        val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
+                        if(l.web.isNotEmpty()){
+                            Text(l.web,maxLines=6,overflow=TextOverflow.Ellipsis)
+                            Detail("This leaves Milton and may use the internet.")
+                            s.browse?.let{go->Line("Open outside Milton",Res.drawable.icbookopen){s.panel=null;go(l.web)}}
+                            Line("Copy link",Res.drawable.iccopy){clipboard.setText(androidx.compose.ui.text.AnnotatedString(l.web));s.message="Copied";s.panel=null}
+                        }else if(b!=null){
+                            Text(remember(l,b){s.noteAt(b,l.to)},fontFamily=if(s.sans)androidx.compose.ui.text.font.FontFamily.SansSerif else prose.current,fontSize=17.sp,lineHeight=25.sp)
+                            Line("Go to this note",Res.drawable.icarrowright){s.panel=null;s.leap(l.to)}
                         }
                     }
                     Panel.Edit->if(b!=null){
