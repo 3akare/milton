@@ -132,14 +132,18 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
                         book.pdf?.warm(anchor)?:layout?.warm(anchor)
                     }
                 }
-                val covered=opening.currentState&&opening.targetState
-                Box(Modifier.fillMaxSize().graphicsLayer{alpha=if(covered)0f else 1f}
+                // Fade the cover grid first to keep its lettering from showing through prose.
+                // Read the animated value only in the layer, never recompose the shelf per frame.
+                val shelfAlpha by opening.animateFloat(transitionSpec={
+                    if(!s.motion)snap() else if(targetState)tween(95) else tween(120,delayMillis=35)
+                },label="Shelf visibility"){if(it)0f else 1f}
+                Box(Modifier.fillMaxSize().graphicsLayer{alpha=shelfAlpha}
                     .then(if(s.reader!=null)Modifier.clearAndSetSemantics{} else Modifier)){
                     Library(s,shelfBook,import)
                 }
                 opening.AnimatedVisibility(visible={it},
-                    enter=fadeIn(tween(if(s.motion)165 else 0))+scaleIn(tween(if(s.motion)200 else 0),initialScale=.983f),
-                    exit=fadeOut(tween(if(s.motion)140 else 0))+scaleOut(tween(if(s.motion)155 else 0),targetScale=.989f)){
+                    enter=fadeIn(tween(if(s.motion)150 else 0,delayMillis=if(s.motion)38 else 0))+scaleIn(tween(if(s.motion)200 else 0),initialScale=.983f),
+                    exit=fadeOut(tween(if(s.motion)105 else 0))+scaleOut(tween(if(s.motion)155 else 0),targetScale=.989f)){
                     if(book!=null)key(book.id){Reader(s,book,layout)}
                 }
                 Sheets(s)
