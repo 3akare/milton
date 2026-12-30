@@ -4,7 +4,7 @@
 
 Android ships first. v0.7 is the latest numbered release. v0.8 is next and not published.
 
-**Roadmap.** 0.8 answers the owner's feedback on 0.7. The rest was reshaped on 30 December 2026 and is **proposed, awaiting the owner's go-ahead**: 0.9 adds [Google Drive sync](cloud-sync.md) on Android, reliability and formats from the earlier plan; 1.0 is the computer app, continuing where the phone stopped. Licences, upgrades, privacy and release checks are part of every release, not a version of their own.
+**Roadmap.** 0.8 answers the owner's feedback on 0.7. **For now the only focus is the Android app running perfectly.** The later shape is a proposal: 0.9 holds reliability, formats from the earlier plan and [books in the cloud](cloud-sync.md); 1.0 is the computer app. The owner parked cloud and computer work until about 3 January 2027. Licences, upgrades, privacy and release checks are part of every release, not a version of their own.
 
 ## Delivery tracker
 
@@ -17,8 +17,8 @@ States: **Queued**, **Ready**, **In progress**, **Blocked**, **Host verified**, 
 | Version | Done | Doing | To do |
 | --- | --- | --- | --- |
 | 0.8, feedback on 0.7 | Built and host checked, not released: backup, sleep timer, several folders, Word and web pages, links and footnotes | VOICE-1, VOICE-2, LISTEN-1, SAY-1, MARK-1, MARK-2, UX-5 to UX-8, DATA-2 | REL-2, publish |
-| 0.9, proposed | UX-3 on host and emulator | RELY-1, LIB-1, PERF-1, PERF-2 | SYNC-1 to SYNC-3, DATA-1, PDF-1 (OCR), DOC-3 (FB2 notes, RTF, ODT) |
-| 1.0, proposed | None | None | DESK-1 |
+| 0.9, proposed | UX-3 on host and emulator | RELY-1, LIB-1, PERF-1, PERF-2 | DATA-1, PDF-1 (OCR), DOC-3 (FB2 notes, RTF, ODT). Parked: SYNC-1 to SYNC-3 |
+| 1.0, proposed | None | None | Parked: DESK-1 |
 | Every release | MIT licence, permanent signing key in CI | REL-1, REL-3 to REL-6 | The owner's phone test |
 
 No row is Device verified.
@@ -44,9 +44,9 @@ No row is Device verified.
 
 | ID | State | Scope and evidence | Exit check and next action |
 | --- | --- | --- | --- |
-| SYNC-1 | Queued | **Sync engine.** Match books by SHA-256, one state file per device, merge without overwriting ([design](cloud-sync.md#design)). | Host checks merge two devices: nothing is lost, the newest place wins and can be undone, deletions carry over, offline edits merge. |
-| SYNC-2 | Queued | **Google sign-in and Drive.** `drive.file` scope, no server ([design](cloud-sync.md)). Needs the owner's Google Cloud project and the `INTERNET` permission. | First [prove the computer can see the phone's files](cloud-sync.md#prove-this-first). Then sign-in, upload, download and a new token after an hour on a phone. |
-| SYNC-3 | Queued | **Cloud books in the library.** The reader chooses what to upload; other devices list it, read it or download it. | A book uploaded on one device opens on a second at the same place. Without sign-in the app behaves as before. |
+| SYNC-1 | Queued | **Upload and download a book.** Books only: no reading place, notes, highlights, bookmarks or collections ([design](cloud-sync.md#how-it-would-work)). Parked until about 3 January 2027. | A host check with a stand-in for Drive uploads, lists and downloads a book; identical bytes do not make a duplicate. |
+| SYNC-2 | Queued | **Google sign-in and Drive,** no server ([notes](cloud-sync.md#technical-notes-for-whoever-builds-it)). Adds the `INTERNET` permission. Parked until about 3 January 2027. | Sign in, upload, list and download on a phone, including after the token's hour. |
+| SYNC-3 | Queued | **Cloud books in the library.** “Upload to Cloud” on a book; other signed-in devices show it and can download it. Apple Books is the model. Parked until about 3 January 2027. | A book uploaded on one phone appears on another when Milton opens and downloads into its library. Without sign-in the app behaves as before. |
 | RELY-1 | In progress | **Reliability.** Rapid opens, rotation, process death, interrupted import or removal, revoked grants and missing files ([findings](#review-findings-to-reproduce)). Assigned to `wt-reliable`, no commit yet. | Each finding has a reproducing check and is fixed or shown not to happen. |
 | DATA-1 | Ready | **Data safety.** The library spans private copies, preferences and SQLite ([data contract](architecture.md#where-data-lives)). 0.6 rebuilds purged covers, never drops a queued import and ignores a slow open after a newer one. `onUpgrade` is empty. | Test interrupted imports and removal, restoration after rotation, missing files, revoked grants and versioned migrations. Preserve IDs and locations. |
 | LIB-1 | In progress | **Folders and missing files.** 0.8 links any number of folders and lists books whose private copy is gone; importing the same file returns its ID and notes. Saved audio is measured and can be cleared. Folder linking is compiled, not exercised. | Overlapping folders, changed documents and a returned book with real providers. |
@@ -54,13 +54,13 @@ No row is Device verified.
 | PERF-2 | In progress | **Battery and memory.** Nothing measured on a phone. Assigned to `wt-reliable`, no commit yet. | Record battery use over a long screen-off listen and memory with long PDFs and repeated opens. Fix what the numbers show. |
 | UX-3 | Host verified | **Swipe to turn.** The page follows the finger and settles on a spring; quick swipes all count; an edge tap no longer turns. Arrows beside the slider stay. 6 of 6 quick swipes turned a page on the CI emulator (87f094b). The flash seen on a phone is UX-5. | Record frame timing at 60 and 120 Hz on a phone. |
 | PDF-1 | Host verified | Built: positioned text now serves [narration](research-paper-listening.md#live-implementation-tracker), search, selection, copy and highlights. Pinch follows the fingers, sharp tiles load after it settles, and a double tap fits the column. Pages can match the theme. | Try rotated, cropped, encrypted and very long PDFs on a phone. Proposed for 0.9: read scanned PDFs aloud (OCR). Queued. |
-| DOC-3 | In progress | [Document coverage matrix](documents.md#format-coverage). 0.8 adds Word (.docx) and saved web pages (.html, .htm, .xhtml), links and in-place footnotes for EPUB, Word, web and Markdown, the publisher’s EPUB contents, mended EPUB chapters, right-to-left page turns, and RAR5 and solid comics. Links leave Milton only after a confirmation. Host checks cover each with synthetic files. A Word file and a saved web page opened on the CI emulator (87f094b). | Try a real corpus on a phone. Proposed for 0.9: FB2 notes, .fb2.zip, RTF and ODT, then a Markdown Rendered / Source toggle. Do not register unsupported MIME types. |
+| DOC-3 | In progress | [Document coverage matrix](documents.md#format-coverage). 0.8 adds Word (.docx) and saved web pages (.html, .htm, .xhtml), links and in-place footnotes for EPUB, Word, web and Markdown, the publisher’s EPUB contents, mended EPUB chapters, right-to-left page turns, and RAR5 and solid comics. Links leave Milton only after a confirmation. Host checks cover each with synthetic files. A Word file and a saved web page opened on the CI emulator (87f094b). | Try a real corpus on a phone. Proposed for 0.9: FB2 notes, .fb2.zip, RTF and ODT, then a Markdown Rendered / Source toggle. The owner asked for RTF and ODT to be taken into account. Do not register unsupported MIME types. |
 
 ### 1.0 (proposed)
 
 | ID | State | Scope and evidence | Exit check and next action |
 | --- | --- | --- | --- |
-| DESK-1 | Queued | **Computer app that continues where the phone stopped.** The desktop target runs the shared UI for development and cannot import or render real documents ([cost](cloud-sync.md#computer-app)). | On a computer: sign in, see the uploaded books, open a PDF at the phone's place and carry a note back. |
+| DESK-1 | Queued | **Computer app with the same books.** The desktop target runs the shared UI for development and cannot import or render real documents ([cost](cloud-sync.md#computer-app)). Parked until about 3 January 2027. | First [check the computer can see the phone's uploads](cloud-sync.md#computer-app). Then sign in, list, download and open a PDF. |
 
 ### Every release
 

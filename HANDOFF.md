@@ -6,7 +6,7 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 
 - **Latest numbered release:** [v0.7](https://github.com/3akare/milton/releases/tag/v0.7), commit [d20afa5](https://github.com/3akare/milton/commit/d20afa5). The owner tried 0.7 on their phone, and their feedback sets the work for 0.8.
 - **Next release:** v0.8. It is not published. 0.9 and 1.0 work has started alongside it.
-- **Roadmap, proposed and awaiting the owner's go-ahead:** 0.8 as is; 0.9 adds [Google Drive sync](docs/cloud-sync.md), reliability and older format plans; 1.0 is the computer app. Licences, upgrades, privacy and release checks belong to every release.
+- **Focus:** the Android app running perfectly. [Books in the cloud](docs/cloud-sync.md) and the computer app are parked until about 3 January 2027; do not ask about them before then. Licences, upgrades, privacy and release checks belong to every release.
 - **The [rolling test link](https://github.com/3akare/milton/releases/download/test/Milton.apk) is not v0.8.** It holds an early 0.8 snapshot from [87f094b](https://github.com/3akare/milton/commit/87f094b) with none of the fixes from the 0.7 feedback. Its emulator check failed at the restore step.
 - **Integration branch:** `claude/pensive-faraday-812wfc`. At [7b3f2e3](https://github.com/3akare/milton/commit/7b3f2e3) no app build has completed since 87f094b’s. It holds a stopgap with two quick voices and a Heart and George file that was never published, so that file cannot be downloaded. `main` is behind and holds nothing after the 0.5 era plans.
 - **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms (REL-3). The chosen voice, not yet merged, is under Open RAIL-M, which restricts some uses and is not an open-source licence; the owner has to be told.
@@ -34,7 +34,7 @@ reliable and release review each other's work. The `wt-` branches were local to 
 | Choose the next task and record progress | [Delivery tracker](docs/implementation-plan.md#delivery-tracker) |
 | Handle Markdown, TXT and Android defaults | [Format coverage and opening behavior](docs/documents.md) |
 | The voice chosen, the others and the timings | [Voice decision](docs/voice-packs.md) |
-| Google Drive sync and the computer app | [Cloud sync design](docs/cloud-sync.md) |
+| Books in the cloud and the computer app (parked) | [Cloud design](docs/cloud-sync.md) |
 | Download a CI build or publish a release | [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) |
 | Build or test on a fresh cloud machine | [Cloud build and verification](docs/cloud-build.md) |
 | Trace an import, page turn, annotation or narration callback | [Architecture and persisted data](docs/architecture.md) |
@@ -45,10 +45,10 @@ reliable and release review each other's work. The `wt-` branches were local to 
 
 Milton should feel like a quiet personal library. Take the quick access and clarity of Apple Books and use translucent controls where they help. Keep covers and text dominant. Favor consistent spacing, readable type, restrained press feedback and gestures that immediately follow the finger. Keep commonly used actions easy to find without permanently adding controls to the reading page.
 
-- Ship Android first, then a computer app that continues where the phone stopped. There is no current iOS deliverable. The desktop target exercises shared code and has a basic TXT picker. It has no equivalent Android storage or speech backend.
+- Ship Android first. A computer app comes later. There is no current iOS deliverable. The desktop target exercises shared code and has a basic TXT picker. It has no equivalent Android storage or speech backend.
 - Blood was explored early. The checked-in app uses Kotlin Multiplatform and Compose Multiplatform, with Android APIs for files, rendering and audio. A Blood checkout is unnecessary.
 - Use the black, geometrically centered Newsreader **M** on white. The earlier Bodoni and optical-offset studies are historical. In the app, Newsreader is the display face and Source Serif 4 is the default prose face. See [launcher artwork](icons/Newsreader/) and [the alignment comparison](Milton-comparison.png).
-- Books stay local unless the reader chooses to upload them. v0.7 and 0.8 have no account, server, analytics or Internet permission. [Cloud sync](docs/cloud-sync.md) will add a Google sign-in and the Internet permission, with no server of ours. A user-selected document provider or dictionary can have its own network behavior.
+- Books stay local unless the reader chooses to upload them. v0.7 and 0.8 have no account, server, analytics or Internet permission. [Cloud upload](docs/cloud-sync.md), when built, adds a Google sign-in and the Internet permission, with no server of ours. Users are never asked about that permission and the owner has no objection to it. A user-selected document provider or dictionary can have its own network behavior.
 
 ## What the owner asked for
 
@@ -78,7 +78,9 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **2026-12-30:** “Narration must read like a person, as Google’s does. It read a full stop aloud as ‘dot’. Do not add an LLM unless it is the best approach.”
 - **2026-12-30:** “Give regular, plain progress updates: what is done, what is being worked on, what is next. The owner should not have to ask.” Give them as a list of done, doing and to do, **for all versions**, not only the next one.
 - **2026-12-30:** Licensing, testing and publishing are not a version of their own. **The licence is MIT.** The owner tests on their phone and reports back if it is bad.
-- **2026-12-30:** **Cloud sync,** the way Apple Books uses iCloud. A book is imported and stays local; the reader can then choose to upload it to their own Google Drive, after signing in, into a folder only for Milton, stored as uploaded. Every signed-in device learns the book exists and can read or download it, and reading continues where it stopped, phone to computer. No server, no database, nothing for the owner to run; the best and simplest way that works. They suspected a small backend might be needed and want the options explained before settling. ([Design](docs/cloud-sync.md).)
+- **2026-12-30:** **Books in the cloud,** the way Apple Books does it. “Save the book on the cloud, and then when I open the app I should be able to download it.” A book is imported and stays local; the reader can choose to upload it, and any other signed-in device sees it and can download it. **Books only:** no syncing of reading place, notes, highlights, bookmarks or collections; the reader will remember the page. The local database stays. Call the action “Upload to Cloud” or something as calm, not “Upload to Drive”. It goes to a folder for Milton in the reader's own Google Drive, with no server for the owner to run, and Milton goes online only to sign in, upload, list and download. Don't over-engineer it. ([Design](docs/cloud-sync.md).)
+- **2026-12-30:** Sync and the computer app are for later, within about four days. Until then, focus only on getting the Android app running perfectly.
+- **2026-12-30:** Talk in plain, simple English, like a person. Be explicit and give the details; do not summarize them away or use jargon.
 - **2026-12-30:** Raise known gaps with the owner; do not leave them in a document. Do not narrow the owner's scope in the name of minimalism. Plans already discussed stay in the plan unless the owner drops them.
 - **2026-12-30:** Write up all findings and plans, and push them to GitHub where they belong.
 
@@ -95,6 +97,7 @@ Earlier agents did each of these. Plans were not written down, so check this lis
 | A highlight marked a whole paragraph. | Mark exactly the selected words. |
 | Page notes could not be seen. | What the reader saves must show where they saved it, without opening anything. A note belongs to selected words. |
 | 0.6 removed the working page arrows without being asked. 0.7 restored them. | Never remove a working control unless the owner asks. |
+| A request to upload a book and download it elsewhere was turned into a full state-sync design and explained in jargon. | Build what was asked, explain it in plain words and offer extras separately. |
 | Sync sat in the docs as “no committed implementation” and was never raised with the owner. | Raise known gaps with the owner. A line in a document is not raising it. |
 | Planned work was dropped or deferred as something nobody had asked for. | Minimalism limits extra UI and variants. It never removes the owner's scope. |
 | GitHub was used for trial and error, which sent the owner about 20 failure and cancellation emails. | Check locally. Push only finished batches. Never push experiments. Never cancel runs to tidy up. See [before you push](docs/cloud-build.md#before-you-push). |
@@ -132,10 +135,9 @@ The [delivery tracker](docs/implementation-plan.md#delivery-tracker) is the work
 
 1. Finish and merge the 0.8 rows. Run the checks locally, including `device.py` on an emulator, then get a green CI run, device job included, on the commit to be released.
 2. Publish v0.8 ([how](docs/cloud-build.md#ci-builds-and-releases)) and ask the owner to try it on their phone. Listening comes first.
-3. Ask the owner to approve the proposed 0.9 and 1.0, the Google Cloud project that sync needs, and the [open sync questions](docs/cloud-sync.md#needed-from-the-owner).
-4. Before building sync, [prove the computer can see files the phone uploads](docs/cloud-sync.md#prove-this-first).
+3. Keep to the Android app. Cloud upload and the computer app wait until the owner returns to them.
 
-Do not treat a clean-install success as proof of a safe upgrade. Sync and the computer app are not built. Android has no generic document-reader role. Milton registers for compatible intents and the user can choose Always when Android offers it. See [default-handler limitations](docs/documents.md#what-a-reader-can-do-today).
+Do not treat a clean-install success as proof of a safe upgrade. Cloud upload and the computer app are not built. Android has no generic document-reader role. Milton registers for compatible intents and the user can choose Always when Android offers it. See [default-handler limitations](docs/documents.md#what-a-reader-can-do-today).
 
 ## Evidence and history
 
