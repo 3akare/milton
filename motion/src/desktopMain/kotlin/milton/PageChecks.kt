@@ -41,7 +41,7 @@ internal fun checkPages(){
     for(seed in listOf(null,1,2,3)){
         val input=if(seed==null)lines else lines.shuffled(kotlin.random.Random(seed))
         val page=input.page(figures)
-        val got=cues(page.spoken.text).map{speech(it.words)}
+        val got=cues(page.spoken.text).map{spoken(it.words)}
         check(got==say){"Spoken order differs for seed $seed\n"+got.joinToString("\n")}
         check(squash(page.text)==squash(order.joinToString(""){id->lines.first{it.id==id}.text})){"Source order\n"+page.text}
     }
@@ -66,7 +66,7 @@ internal fun checkPages(){
     check(spoken.none{"Journal" in it.words})
     check(spoken.first().words.contains("automatic break"))
     check(single.spoken.text.split("\n\n").size==2){single.spoken.text}
-    check(speech("value was −4 °C at p < 0.05")=="value was minus 4 degrees Celsius at p is less than 0.05"){speech("value was −4 °C at p < 0.05")}
+    check(spoken("value was −4 °C at p < 0.05")=="value was minus four degrees Celsius at p is less than zero point zero five."){spoken("value was −4 °C at p < 0.05")}
 
     // A table inside one column must not split the page into columns.
     val table=(0..5).flatMap{i->listOf(line(20+i,"Cell $i",.15f),line(20+i,"${i*7}",.5f),line(20+i,"${i*3}%",.8f))}
