@@ -55,7 +55,7 @@ Tap the headphones in a book. For a specific starting point in reflowable text, 
 
 The bookmark in listening mode saves the current passage. The bookmark beside a text selection saves its start and a short excerpt. Open **Bookmarks & notes → Saved passages** to return with playback paused. The down arrow leaves listening and returns to the book at the active passage. PDF bookmarks in this view refer to extracted text on a page. The original PDF is never rewritten.
 
-The voice needs no setup. If a phone makes speech more slowly than it plays, Milton gets ahead first and shows its progress. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
+The voice needs no setup. If a phone makes speech more slowly than it plays, Milton uses a faster setting and gets ahead before it starts. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
 
 ### Motion
 

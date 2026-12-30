@@ -157,6 +157,11 @@ fun main(){
     check(pieces.all{cueTest.startsWith(it.words,it.at)&&it.words.length<=128})
     // Slower than speech, a head start covers the next minute. It never asks for more than that.
     check(headStart(2f)==450&&headStart(1f) in 100..120&&headStart(50f)<900)
+    // Speech already on the phone is found again, whole or in two parts.
+    val long="When she opened the letter, the room was already dark, and the rain had not stopped since morning."
+    val halves=pieces(long){false}
+    check(halves.size==2&&halves.joinToString(" ")==long)
+    check(pieces(long){it in halves}==halves&&pieces(long){it==long}==listOf(long))
     val storage=mutableMapOf<String,String>()
     val before=State({storage[it]},{key,value->storage[key]=value})
     val volume=before.books.first()
@@ -170,6 +175,8 @@ fun main(){
         var finish:()->Unit={}
         var passage=""
         var ahead=emptyList<String>()
+        var early=emptyList<String>()
+        override fun early(texts:List<String>){early=texts}
         override fun prepare(text:String,upcoming:List<String>,ready:()->Unit,ended:()->Unit,failed:()->Unit){
             passage=text
             ahead=upcoming
@@ -294,6 +301,8 @@ fun main(){
         drag(80,326,313,326)
         hold("swipeBack",6)
         check(s.position==0)
+        for(i in 1..100){if(audio.early.isNotEmpty())break;clock+=180000000;frame(false);turns.pump(50)}
+        val early=audio.early
         tap(301,34)
         hold("listening",10)
         check(s.listening)
@@ -301,6 +310,8 @@ fun main(){
         // A few minutes go to the voice, never the whole book.
         check(audio.ahead.size>1&&audio.ahead.sumOf{it.length}<=2700)
         check(audio.playing&&audio.passage.isNotBlank())
+        // What was made while the book was only open is what Play asks for.
+        check(early.size>1&&early==(listOf(audio.passage)+audio.ahead).take(early.size)){"$early, not ${audio.passage}"}
         tap(196,798)
         hold("paused",7)
         check(!audio.playing)

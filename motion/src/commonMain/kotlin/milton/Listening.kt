@@ -17,10 +17,10 @@ import milton.assets.*
 internal data class Pin(val at:Int,val start:Int,val label:String)
 internal data class Cue(val at:Int,val words:String,val say:String=words)
 internal interface Narrator {
-    /** What the voice is doing before sound is ready. */
-    val status:String get()=""
-    /** Load the voice now, so a later first sentence starts sooner. */
-    fun warm(){}
+    /** From Play until sound comes out, and whenever playback waits for speech. */
+    val loading:Boolean get()=false
+    /** Quietly make [texts] before anyone presses Play. A new list replaces the last. An empty one stops. */
+    fun early(texts:List<String>){}
     /** Load [text] now, then make [upcoming] in order while it plays. */
     fun prepare(text:String,upcoming:List<String>,ready:()->Unit,ended:()->Unit,failed:()->Unit)
     /** Make [upcoming] without touching what is playing. */
@@ -77,6 +77,8 @@ internal fun opening(text:String):List<String> {
     val cut=Regex("[,;:—]\\s").findAll(text).map{it.range.last+1}.firstOrNull{it in 20..80&&text.length-it>16}?:return listOf(text)
     return listOf(text.take(cut).trim(),text.drop(cut).trim())
 }
+/** The pieces to play for [text]. Speech already [saved], whole or split, is never made again. */
+internal fun pieces(text:String,saved:(String)->Boolean)=if(saved(text))listOf(text) else opening(text)
 /** Characters of speech to have in hand before starting, when making it takes [lag] times as long as
  * playing it. Enough to then run for about a minute. Speech is roughly 15 characters a second. */
 internal fun headStart(lag:Float)=(60*15*(1-1/lag.coerceAtLeast(1.15f))).toInt()
@@ -102,6 +104,23 @@ private suspend fun transcript(b:Book,page:Int,from:Int):Pair<List<Cue>,Boolean>
             add(hit+1,Cue(from,cue.words.drop(split)))
         } to false
     }else parts to false
+}
+
+/** The first sentences listening would speak at [at], so they can be made while the book is only open. */
+internal suspend fun beginning(s:State,b:Book,at:Int):List<String> {
+    var page=at
+    var from=s.spot(b,at)
+    repeat(4){
+        val (data,layered)=transcript(b,page,from)
+        if(data.isNotEmpty()){
+            var used=0
+            return data.drop(data.indexOfLast{it.at<=from}.coerceAtLeast(0)).map{it.say}.takeWhile{used+=it.length;used<=900}
+        }
+        if(!layered||page+1>=b.count)return emptyList()
+        page++
+        from=0
+    }
+    return emptyList()
 }
 
 /** The cue that best matches words saved by an earlier version. */
@@ -279,7 +298,6 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
     val index=talk.index
     val current=talk.current
     val error=talk.error
-    val ready=talk.ready
     val at=talk.at
     val pinned=current!=null&&s.pins(b).any{it.at==at&&it.start==current.at}
     LaunchedEffect(talk.lines){if(talk.index>0)scroll.scrollToItem(talk.index)}
@@ -311,12 +329,11 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         }
         if(error.isNotEmpty()&&list.isNotEmpty())Detail(error)
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
-            // One place for progress, the timer or the page, so large text never crowds it.
-            val waiting=if(!ready&&error.isEmpty())engine?.status?.ifEmpty{null}?:"Preparing speech…" else null
+            // One place for the timer or the page, so large text never crowds it.
             Row(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Sleep timer"){talk.sleepLater()},verticalAlignment=Alignment.CenterVertically){
                 CompositionLocalProvider(colors provides if(talk.nap>0)p.copy(ink=p.accent) else p){Glyph(Res.drawable.icmoon,18)}
                 Spacer(Modifier.width(8.dp))
-                Detail(waiting?:talk.napLabel.ifEmpty{b.label(at)})
+                Detail(talk.napLabel.ifEmpty{b.label(at)})
             }
         }
         Row(Modifier.padding(bottom=14.dp).frost().padding(8.dp,6.dp),verticalAlignment=Alignment.CenterVertically){
