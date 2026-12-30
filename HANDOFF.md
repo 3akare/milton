@@ -52,6 +52,10 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **Continue reading card:** the title centered vertically, and one ring with the percentage inside it. No book icon.
 - **Highlights cover exactly the selected words**, never a page or paragraph. A note belongs to selected words and must be visible on the page without opening anything. No page notes.
 - **Be minimalist.** “We just want something that is good, clean, and works as intended.” Do not add features, options or variants that nobody asked for. If a request can be met with one thing, build one. Write the plan down first and check it against this list.
+- **No reading-time estimates.** Do not show “minutes left” anywhere. Show the page and total, or the percentage.
+- **Page turns must not flash.** In 0.7 the owner saw the page go dark, then bright, on every swipe, and wants a better transition.
+- **Use the best voice, and credit it.** Milton is open source and not for sale, so give full credit and include the licence wherever it is due. A voice marked “all rights reserved” (Piper’s Alan) still cannot ship, because credit alone does not grant permission.
+- **Working method:** run about three agents in parallel, each on Opus 5.6 at high effort, with one coordinator merging their work. Write down every preference the owner states here, on the day they state it.
 - Give builds as GitHub release links, never as files in the chat. Keep updates short and plain.
 
 ## What changed after the 0.4 test
