@@ -89,7 +89,7 @@ with zipfile.ZipFile(apk) as z:
     check(not [n for n in names if "espeak" in n.lower() or n == "assets/quick.zip" or "GPL" in n], "GPL material in the APK")
     for notice in NOTICES:
         check("assets/notices/" + notice in names, f"Missing notice: {notice}")
-    shrunk = re.search(rb'~~R8\{[^}]*"pg-map-id":"(\w+)"', z.read("classes.dex"))
+    shrunk = re.search(rb'~~R8\{[^}]*"pg-map-id":"(\w+)"', b"".join(z.read(n) for n in names if re.fullmatch(r"classes\d*\.dex", n)))
     check(shrunk, "R8 did not process this build")
 
 mapping = Path("build/outputs/mapping/release/mapping.txt")
