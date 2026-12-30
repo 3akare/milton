@@ -110,8 +110,10 @@ private class Piece(val glyphs:MutableList<Glyph>){
         box=box.include(Rect(g.left,g.top,g.right,g.bottom))
     }
 }
-/** A line fragment, or every fragment inside one figure. */
-private class Block(val box:Rect,val pieces:List<Piece>,val figure:Boolean)
+/** A line fragment, or everything inside one box. A boxed panel is prose. A figure stays quiet. */
+private class Block(val box:Rect,val pieces:List<Piece>,val figure:Boolean=false,val boxed:Boolean=figure)
+private fun block(pieces:List<Piece>,figure:Boolean,around:Rect?=null)=
+    Block(pieces.fold(around?:pieces.first().box){a,p->a.include(p.box)},pieces,figure,true)
 private fun Rect.include(o:Rect)=Rect(minOf(left,o.left),minOf(top,o.top),maxOf(right,o.right),maxOf(bottom,o.bottom))
 
 private fun fragments(glyphs:List<Glyph>):List<Piece> {
@@ -176,17 +178,75 @@ private fun gutter(blocks:List<Block>):Float? {
 
 private fun rowsOf(blocks:List<Block>):List<Pair<List<Glyph>,Boolean>> {
     val rows=mutableListOf<MutableList<Piece>>()
-    val figures=mutableListOf<Boolean>()
-    val pieces=blocks.flatMap{b->b.pieces.map{it to b.figure}}.sortedBy{it.first.base}
-    for((piece,figure) in pieces){
+    for(piece in blocks.filter{!it.boxed}.flatMap{it.pieces}.sortedBy{it.base}){
         val i=(rows.lastIndex downTo maxOf(0,rows.size-4)).firstOrNull{i->
             abs(rows[i].first().base-piece.base)<.38f*maxOf(piece.size,rows[i].first().size) &&
                 rows[i].none{minOf(it.box.right,piece.box.right)-maxOf(it.box.left,piece.box.left)>.3f*piece.size}
         }
-        if(i==null){rows.add(mutableListOf(piece));figures.add(figure)}
-        else rows[i].add(piece)
+        if(i==null)rows.add(mutableListOf(piece)) else rows[i].add(piece)
     }
-    return rows.mapIndexed{i,row->row.sortedBy{it.box.left}.flatMap{it.glyphs} to figures[i]}
+    // A box is read as a whole, so a sidebar never mixes with the lines beside it.
+    val boxes=blocks.filter{it.boxed}.sortedBy{it.box.top}.groupBy{b->
+        val beside=rows.indices.filter{i->rows[i].first().box.center.y in b.box.top..b.box.bottom}
+        when {
+            beside.isEmpty()->rows.indexOfFirst{it.first().box.top>b.box.top}.let{if(it<0)rows.size else it}
+            beside.map{i->rows[i].minOf{it.box.left}}.average()>=b.box.left->beside.first()
+            else->beside.last()+1
+        }
+    }
+    val out=mutableListOf<Pair<List<Glyph>,Boolean>>()
+    for(i in 0..rows.size){
+        for(b in boxes[i].orEmpty()){
+            val inner=b.pieces.map{Block(it.box,listOf(it))}
+            if(b.figure)rowsOf(inner).forEach{out.add(it.first to true)} else out.addAll(order(inner))
+        }
+        if(i<rows.size)out.add(rows[i].sortedBy{it.box.left}.flatMap{it.glyphs} to false)
+    }
+    return out
+}
+
+private val Piece.words get()=glyphs.joinToString(""){it.text}
+private fun List<Piece>.lettering()=sumOf{p->p.glyphs.count{g->g.text.all{it.isLetter()}}}.toFloat()/sumOf{it.glyphs.size}
+private val numeric=Regex("^[-+−(]?[$€£]?[0-9.,]+")
+/** Rows of aligned cells holding figures. The axes of a chart have one such row at most. */
+private fun tabular(pieces:List<Piece>):Boolean {
+    val rows=mutableListOf<MutableList<Piece>>()
+    for(p in pieces.sortedBy{it.base})rows.lastOrNull()?.takeIf{abs(it[0].base-p.base)<.4f*p.size}?.add(p)?:rows.add(mutableListOf(p))
+    val same=rows.filter{it.size>2}.groupBy{it.size}.values.maxByOrNull{it.size}?:return false
+    if(same.size<3||same.flatten().count{numeric.containsMatchIn(it.words)}<same.size*same[0].size*.3f)return false
+    val sorted=same.map{row->row.sortedBy{it.box.left}}
+    fun spread(of:(Rect)->Float,i:Int)=sorted.maxOf{of(it[i].box)}-sorted.minOf{of(it[i].box)}
+    return sorted[0].indices.all{i->minOf(spread({it.left},i),spread({it.center.x},i),spread({it.right},i))<.015f}
+}
+/** What a painted box holds. Panels, sidebars and tables are read, and so is a sentence inside a picture. */
+private fun boxed(area:Rect,list:List<Piece>,most:Boolean):List<Block> {
+    if(most)return list.map{Block(it.box,listOf(it))}
+    val wide=list.count{it.box.width>area.width*.6f&&it.glyphs.size>12}
+    val prose=list.filter{it.glyphs.size>36&&it.box.width>.25f&&listOf(it).lettering()>.7f}
+    val edge=list.groupBy{(it.box.left/.012f).toInt()}.values.maxBy{it.size}
+    val column=edge.size>3&&edge.sumOf{it.glyphs.size}>list.sumOf{it.glyphs.size}*.7f&&edge.lettering()>.6f
+    if(wide>4||prose.size>2||column||tabular(list))return listOf(block(list,false,area))
+    if(prose.isEmpty())return listOf(block(list,true,area))
+    // Take the sentence and its last short line. Leave the labels around it.
+    val said=prose.toMutableList()
+    for(p in list.sortedBy{it.base})if(p !in said&&said.any{p.box.top-it.box.bottom in -.3f*p.size..p.size*.9f&&
+        abs(p.box.left-it.box.left)<.012f&&abs(p.size-it.size)<.1f*p.size})said.add(p)
+    if(said.sumOf{it.glyphs.size}>list.sumOf{it.glyphs.size}*.5f)return listOf(block(list,false,area))
+    val rest=list-said.toSet()
+    return listOfNotNull(block(said,false),if(rest.isEmpty())null else block(rest,true))
+}
+/** Numbers printed down the margin of a transcript or a proof, one for each line of the page. */
+private fun margin(pieces:List<Piece>):Set<Piece> {
+    val numbers=pieces.filter{it.glyphs.size<3&&it.words.all{c->c.isDigit()}}
+    for(run in numbers.groupBy{(it.box.center.x/.03f).toInt()}.values){
+        if(run.size<20)continue
+        val down=run.sortedBy{it.base}
+        val steps=down.zipWithNext().count{(a,b)->b.words.toInt()==a.words.toInt()+1}
+        val alone=down.count{n->pieces.none{it!==n&&abs(it.base-n.base)<n.size*.6f}}
+        // A ranked table has something beside every number.
+        if(down[0].words.toInt()<3&&steps>run.size*.8f&&(alone>0||pieces.all{it.glyphs[0].mono}))return run.toSet()
+    }
+    return emptySet()
 }
 
 private fun order(blocks:List<Block>,depth:Int=0):List<Pair<List<Glyph>,Boolean>> {
@@ -208,7 +268,7 @@ private fun order(blocks:List<Block>,depth:Int=0):List<Pair<List<Glyph>,Boolean>
         else {
             // Keep fragments of the same spanning line together.
             val line=spanning.lastOrNull()
-            if(line!=null&&!line.figure&&band.isEmpty()&&abs(line.pieces[0].base-b.pieces[0].base)<.3f*b.pieces[0].size){spanning.add(b);continue}
+            if(line!=null&&!line.boxed&&!b.boxed&&band.isEmpty()&&abs(line.pieces[0].base-b.pieces[0].base)<.3f*b.pieces[0].size){spanning.add(b);continue}
             if(spanning.isNotEmpty()){out.addAll(rowsOf(spanning));spanning.clear()}
             band.add(b)
         }
@@ -241,29 +301,29 @@ internal fun edgeLabel(text:String)=text.filter{it.isLetter()}.lowercase()
  * values already seen at the edge of a neighboring page.
  */
 internal fun analyze(glyphs:List<Glyph>,ratio:Float,figures:List<Rect> = emptyList(),repeated:Set<String> = emptySet()):PageText {
-    val pieces=fragments(glyphs)
-    if(pieces.isEmpty())return PageText("",FloatArray(0),emptyList())
+    val all=fragments(glyphs)
+    if(all.isEmpty())return PageText("",FloatArray(0),emptyList())
+    val numbered=margin(all)
+    val pieces=all.filter{it !in numbered}
     val inside=figures.map{mutableListOf<Piece>()}
     val loose=mutableListOf<Block>()
     for(p in pieces){
         val i=figures.indexOfFirst{it.contains(p.box.center)}
-        if(i>=0)inside[i].add(p) else loose.add(Block(p.box,listOf(p),false))
+        if(i>=0)inside[i].add(p) else loose.add(Block(p.box,listOf(p)))
     }
-    // A large boxed area full of prose is a panel or a frame, not a figure.
+    // A box holding most of the page is the page. Shaded panels, tables and slides must never be silent.
+    val amount=pieces.sumOf{it.glyphs.size}
+    val open=loose.map{it.pieces[0]}
     inside.forEachIndexed{i,list->
-        val wide=list.count{it.box.width>figures[i].width*.6f}
-        val sentences=list.count{p->p.glyphs.size>28&&p.box.width>.2f}
-        // A box holding most of the page is the page. Shaded panels, tables and slides must never be silent.
-        val most=list.sumOf{it.glyphs.size}>pieces.sumOf{it.glyphs.size}*.4f
-        if(wide>4||sentences>2||most)list.forEach{loose.add(Block(it.box,listOf(it),false))}
-        else if(list.isNotEmpty())loose.add(Block(list.fold(figures[i]){a,b->a.include(b.box)},list,true))
+        if(list.isEmpty())return@forEachIndexed
+        // Cells of a table that is only partly shaded or ruled finish the lines outside it.
+        val cells=list.size>1&&list.all{p->open.any{abs(it.base-p.base)<.06f*p.size}}
+        loose.addAll(boxed(figures[i],list,cells||list.sumOf{it.glyphs.size}>amount*.4f))
     }
-    // Tie running heads and page numbers down before looking for columns.
-    val lines=order(loose)
+    val lines=order(loose)+numbered.map{it.glyphs to false}
     val sizes=lines.filterNot{it.second}.flatMap{(row,_)->row.map{it.size}}.sorted()
     val body=sizes.getOrNull(sizes.size/2)?:pieces.first().size
-    // In a typewriter document the fixed-width type is the prose.
-    val typed=glyphs.count{it.mono}>glyphs.size*.6f
+    val listing=listings(lines.map{it.first})
 
     val text=StringBuilder()
     val boxes=ArrayList<Float>()
@@ -271,7 +331,9 @@ internal fun analyze(glyphs:List<Glyph>,ratio:Float,figures:List<Rect> = emptyLi
     var previous:Row?=null
     var previousSize=body
     var references=false
-    for((row,figure) in lines){
+    val scrambled=hashSetOf<Row>()
+    for((n,entry) in lines.withIndex()){
+        val (row,figure)=entry
         val from=text.length
         var last:Glyph?=null
         var bounds:Rect?=null
@@ -290,20 +352,24 @@ internal fun analyze(glyphs:List<Glyph>,ratio:Float,figures:List<Rect> = emptyLi
             bounds=bounds?.include(box)?:box
             last=g
         }
-        val line=text.substring(from)
         val box=bounds?:continue
+        // Letters whose font never says what they are would be spoken as noise. One repeated code is that font's space.
+        val odd=text.substring(from).filter{it.isISOControl()||it.category==CharCategory.PRIVATE_USE||it.category==CharCategory.UNASSIGNED||it=='\uFFFD'}
+        val noise=odd.isNotEmpty()&&(odd.length>(text.length-from)*.2f&&odd.toSet().size>2||(from until text.length).none{text[it].isLetter()})
+        if(!noise)for(i in from until text.length)if(text[i].isISOControl())text[i]=' '
+        val line=text.substring(from)
         val size=row.map{it.size}.sorted()[row.size/2]
-        val mono=row.count{it.mono}>.7f*row.size
         val bold=row.count{it.bold}>.7f*row.size
         val edge=box.bottom<.075f||box.top>.925f
         if(references && afterReferences.containsMatchIn(line))references=false
         val heading=line.length<140 && line.any{it.isLetter()} && (size>body*1.13f || bold&&size>=body*.98f&&line.length<90&&!line.endsWith('.'))
         var kind=when {
-            figure->Kind.Figure
+            figure||noise->Kind.Figure
+            n>=lines.size-numbered.size->Kind.Furniture
             edge&&(pageNumber.matches(line.trim())||edgeLabel(line).let{it.length>3&&it in repeated})->Kind.Furniture
             captionStart.containsMatchIn(line)&&line.length>8&&(size<body*.98f||previous?.kind!=Kind.Body||
                 captionStart.find(line)!!.value.last() in ".:|")->Kind.Caption
-            mono&&!typed->Kind.Code
+            listing[n]->Kind.Code
             isMath(row,line)->Kind.Math
             references->Kind.Reference
             heading->Kind.Heading
@@ -321,12 +387,41 @@ internal fun analyze(glyphs:List<Glyph>,ratio:Float,figures:List<Rect> = emptyLi
             follows&&space>height*.85f || ended&&box.left>above.box.left+size*.8f&&box.left<above.box.right
         val next=Row(from,text.length,box,kind,fresh)
         rows.add(next)
+        if(noise)scrambled.add(next)
         text.append('\n')
         boxes.addAll(listOf(box.right,box.top,box.right,box.bottom))
         previous=next
         previousSize=size
     }
-    return PageText(text.toString(),boxes.toFloatArray(),joined(text,rows))
+    // A form, a poster or a diagram with no caption can be nearly all labels. Then the labels are the page.
+    fun words(list:List<Row>)=list.sumOf{r->word.findAll(text.substring(r.from,r.to)).count()}
+    val labels=rows.filter{it.kind==Kind.Figure&&it !in scrambled}
+    val lost=scrambled.size>rows.size*.3f||rows.any{it.kind==Kind.Caption&&text.startsWith("fig",it.from,true)}
+    val read=if(!lost&&words(labels)>words(rows.filter{it.kind.spoken}))rows.map{if(it in labels)Row(it.from,it.to,it.box,Kind.Body,true) else it} else rows
+    return PageText(text.toString(),boxes.toFloatArray(),joined(text,read))
+}
+private val word=Regex("\\p{L}{2,}")
+
+/** Fixed-width lines that hold a program or raw output. Typewriter prose, and names set in
+ * a fixed-width font within a sentence, are ordinary words. */
+private fun listings(lines:List<List<Glyph>>):BooleanArray {
+    fun dense(row:List<Glyph>)=row.sumOf{g->g.text.count{it in "{}()[]<>=;_/\\*#$|&+@^~"}}
+    val mono=lines.map{row->row.count{it.mono}>.7f*row.size}
+    val lettered=lines.flatten().filter{g->g.text.any{it.isLetterOrDigit()}}
+    val out=BooleanArray(lines.size)
+    // In a typewriter document the fixed-width type is the prose.
+    if(lettered.count{it.mono}>lettered.size*.6f&&dense(lines.flatten())<lettered.size*.04f)return out
+    var from=0
+    while(from<lines.size){
+        if(!mono[from]){from++;continue}
+        var to=from+1
+        while(to<lines.size&&mono[to]&&lines[to][0].let{g->g.top-lines[to-1][0].bottom<g.size*2.5f&&g.top>lines[to-1][0].top-g.size*.5f})to++
+        val part=lines.subList(from,to).flatten()
+        val said=lines.subList(from,to).any{row->word.containsMatchIn(row.joinToString(""){it.text})}
+        if(!said||dense(part)>=part.size*.025f)for(i in from until to)out[i]=true
+        from=to
+    }
+    return out
 }
 
 /** A sentence interrupted by an equation, listing, figure or column break
