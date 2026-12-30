@@ -14,7 +14,7 @@ The [Android implementation plan](docs/implementation-plan.md) tracks the next w
 
 ## Download
 
-Get published APKs from [Releases](https://github.com/3akare/milton/releases). Builds of recent commits are attached to [Android workflow runs](https://github.com/3akare/milton/actions/workflows/android.yml) for 30 days. See [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) for signing and publishing.
+[Download the latest test build](https://github.com/3akare/milton/releases/download/test/Milton.apk), or choose a version from [Releases](https://github.com/3akare/milton/releases). See [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) for signing and publishing.
 
 ## Build the app
 

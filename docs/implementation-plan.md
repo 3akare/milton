@@ -32,7 +32,7 @@ This table owns milestone status. The linked documents contain the technical det
 | DATA-2 | Queued | No backup, restore or annotation export. Android backup is disabled. | Round-trip a versioned archive into an empty profile and a populated one. Resolve conflicts and reauthorize provider grants. Move this ahead of destructive migrations. |
 | UX-2 | Queued | Reading options are contextual. No widgets or packaged desktop reader. | Consolidate infrequent settings, add accessible launcher shortcuts and a Continue reading widget. Verify privacy on shared devices and behavior after book removal. |
 | PERF-1 | Ready | Host cache checks and a [device measurement procedure](../motion/README.md#device-performance-checks) exist. | Record baseline and candidate traces on 60/120 Hz devices with real documents. Profile memory and time to a usable shelf at scale. |
-| REL-1 | In progress | [CI builds and draft releases](cloud-build.md#ci-builds-and-releases) are defined on `claude/pensive-faraday-812wfc`. First CI run pending. | Add the signing secrets and merge to `main`. Then run full lint, verify package contents, signer continuity, rights, privacy disclosures and rollback before distribution. |
+| REL-1 | In progress | [CI builds and releases](cloud-build.md#ci-builds-and-releases) are defined on `claude/pensive-faraday-812wfc`. CI built and checked commit 70058a2. Pushes now publish a rolling test release. | Add the signing secrets so builds can update each other, and merge to `main`. Then run full lint, verify package contents, signer continuity, rights, privacy disclosures and rollback before distribution. |
 
 ### Review findings to reproduce
 

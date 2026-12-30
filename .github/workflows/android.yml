@@ -1,7 +1,6 @@
 name: Android
 
-# Every push builds an installable APK (run page > Artifacts).
-# Run workflow on main with "release" ticked drafts a GitHub release.
+# Every push builds an APK and publishes it under Releases.
 on:
   push:
     branches: [main, 'claude/**']
@@ -9,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Draft a GitHub release from this build
+        description: Publish this build as v<version>
         type: boolean
         default: false
 
@@ -100,32 +99,46 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  # Pushes refresh one rolling test release, so its download link never changes.
+  # "[release]" in the commit message, or the manual tick box, also publishes v<version>.
   release:
-    if: inputs.release && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request'
     needs: [checks, apk]
     runs-on: ubuntu-latest
+    concurrency:
+      group: milton-release
     permissions:
       contents: write
     defaults:
       run:
         working-directory: .
     steps:
-      - name: Require the permanent signing key
-        if: needs.apk.outputs.stable != 'true'
-        run: |
-          echo "::error::Add the MILTON_KEYSTORE_BASE64 and MILTON_KEYSTORE_PASSWORD secrets before releasing."
-          exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { pattern: Milton-*, path: dist, merge-multiple: true }
-      - name: Draft the release
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.apk.outputs.version }}
+          STABLE: ${{ needs.apk.outputs.stable }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          TICKED: ${{ inputs.release || false }}
         run: |
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            echo "::error::v$VERSION already exists. Raise versionCode and versionName first."
-            exit 1
+          mkdir out
+          mv dist/*.apk out/Milton.apk
+          note="Milton $VERSION for Android 9 and newer. Built from $GITHUB_SHA."
+          if [ "$STABLE" != true ]; then
+            note="$note
+
+          Signed with a one-off key. It cannot update another installed Milton, and removing an installed copy deletes its library and notes."
           fi
-          gh release create "v$VERSION" dist/* --draft --prerelease --target "$GITHUB_SHA" \
-            --title "Milton $VERSION" --generate-notes
+          if [ "$TICKED" = true ] || [[ "$MESSAGE" == *"[release]"* ]]; then
+            if gh release view "v$VERSION" >/dev/null 2>&1; then
+              echo "::error::v$VERSION is already published. Raise versionCode and versionName first."
+              exit 1
+            fi
+            cp out/Milton.apk "Milton-$VERSION.apk"
+            gh release create "v$VERSION" "Milton-$VERSION.apk" --prerelease --target "$GITHUB_SHA" --title "Milton $VERSION" --notes "$note"
+          fi
+          gh release delete test --cleanup-tag --yes 2>/dev/null || true
+          gh release create test out/Milton.apk --prerelease --target "$GITHUB_SHA" --title "Latest test build ($VERSION)" --notes "$note"
