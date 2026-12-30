@@ -69,6 +69,8 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **Working method:** run about three agents in parallel, each on Opus 5.6 at high effort, with one coordinator merging their work. Write down every preference the owner states here, on the day they state it. Do not waste time.
 - **0.9 and 1.0 run alongside 0.8:** three more agents, two that work and cross-check each other and one (the owner suggested Sonnet) that documents.
 - Give builds as GitHub release links, never as files in the chat. Keep updates short and plain.
+- **2026-12-30:** “Pipelines must not keep failing: the owner gets an email for each failed or cancelled run.”
+- **2026-12-30:** “Give regular, plain progress updates: what is done, what is being worked on, what is next. The owner should not have to ask.”
 
 ## Mistakes not to repeat
 
@@ -83,6 +85,7 @@ Earlier agents did each of these. Plans were not written down, so check this lis
 | A highlight marked a whole paragraph. | Mark exactly the selected words. |
 | Page notes could not be seen. | What the reader saves must show where they saved it, without opening anything. A note belongs to selected words. |
 | 0.6 removed the working page arrows without being asked. 0.7 restored them. | Never remove a working control unless the owner asks. |
+| GitHub was used for trial and error, which sent the owner about 20 failure and cancellation emails. | Check locally. Push only finished batches. Never push experiments. Never cancel runs to tidy up. See [before you push](docs/cloud-build.md#before-you-push). |
 
 ## What works and where it stops
 
