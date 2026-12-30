@@ -7,7 +7,7 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 - **Latest numbered release:** [v0.7](https://github.com/3akare/milton/releases/tag/v0.7), commit [d20afa5](https://github.com/3akare/milton/commit/d20afa5). The owner tried 0.7 on their phone, and their feedback sets the work for 0.8.
 - **Next release:** v0.8. It is not published. 0.9 and 1.0 work has started alongside it.
 - **The [rolling test link](https://github.com/3akare/milton/releases/download/test/Milton.apk) is not v0.8.** It holds an early 0.8 snapshot from [87f094b](https://github.com/3akare/milton/commit/87f094b) with none of the fixes from the 0.7 feedback. Its emulator check failed at the restore step.
-- **Integration branch:** `claude/pensive-faraday-812wfc`. At [c1600d8](https://github.com/3akare/milton/commit/c1600d8) it has no completed CI build. It holds a stopgap with two quick voices and a Heart and George file that was never published, so that file cannot be downloaded. `main` is behind and holds nothing after the 0.5 era plans.
+- **Integration branch:** `claude/pensive-faraday-812wfc`. At [614b59b](https://github.com/3akare/milton/commit/614b59b) no app build has completed since 87f094b’s. It holds a stopgap with two quick voices and a Heart and George file that was never published, so that file cannot be downloaded. `main` is behind and holds nothing after the 0.5 era plans.
 - **Signing:** CI has signed with the owner's permanent key since 30 December 2026 ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. Builds older than that must be uninstalled once.
 - **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks.
 
@@ -15,10 +15,11 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 
 | Agent | Branch | Work |
 | --- | --- | --- |
-| main (coordinator) | `claude/pensive-faraday-812wfc` | No page-turn flash, no reading-time estimates, arrows only where they open a page, Continue reading ring. Merges, runs CI and publishes. |
+| main (coordinator) | `claude/pensive-faraday-812wfc` | No page-turn flash (including Android’s automatic dark mode), no reading-time estimates, arrows only where they open a page, Continue reading ring. Merges, runs CI and publishes. |
 | voice | `wt-voice` | One fast bundled voice. Removes the voice list, phone voice and optional voice files. |
 | listen | `wt-listen` | Transcript of the whole document. No silently missing PDF text. |
 | marks | `wt-marks` | Highlights of exactly the selected words, and notes on them. |
+| speech | `wt-speech` | Narration that reads like a person: text cleanup before the voice. |
 | reliable | `wt-reliable` | 0.9: reliability, large libraries, battery, memory, device measurement. |
 | release | `wt-release` | 1.0: rights, signing, upgrades, release checks, privacy, distribution. |
 | docs | `wt-docs` | This handoff and the tracker. |
@@ -70,6 +71,7 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **0.9 and 1.0 run alongside 0.8:** three more agents, two that work and cross-check each other and one (the owner suggested Sonnet) that documents.
 - Give builds as GitHub release links, never as files in the chat. Keep updates short and plain.
 - **2026-12-30:** “Pipelines must not keep failing: the owner gets an email for each failed or cancelled run.”
+- **2026-12-30:** “Narration must read like a person, as Google’s does. It read a full stop aloud as ‘dot’. Do not add an LLM unless it is the best approach.”
 - **2026-12-30:** “Give regular, plain progress updates: what is done, what is being worked on, what is next. The owner should not have to ask.”
 
 ## Mistakes not to repeat
@@ -89,7 +91,7 @@ Earlier agents did each of these. Plans were not written down, so check this lis
 
 ## What works and where it stops
 
-This describes the integration branch at c1600d8. It changes as the 0.8 work is merged.
+This describes the app code on the integration branch at 614b59b. It changes as the 0.8 work is merged.
 
 | Area | Current implementation | Boundaries |
 | --- | --- | --- |
@@ -98,7 +100,7 @@ This describes the integration branch at c1600d8. It changes as the 0.8 work is 
 | Folder management | Persistent read grant, recursive checks on foreground entry, manual refresh, duplicate detection, unlink and confirmed removal, for any number of folders | No continuous background watcher. Changes can create a new edition. A book whose private copy is gone is listed, not repaired. No full cache manager. |
 | Reading | PDF with pinch zoom, sharp tiles, column fit, search, selection, highlights and outline. Continuous or swiped pages. Reflowable EPUB, Markdown, TXT, FB2, Word and web pages, image-based CBZ and limited CBR | The owner saw page turns flash in 0.7. “Minutes left” still shows in text books. EPUB styling is partial. Scans have no OCR. No editing or form filling. |
 | Annotations | Page bookmarks, notes, highlights in text and PDF, saved passages in the transcript. Backup and restore of the whole library, and notes shared as text | The owner reports highlights covering a paragraph and page notes that cannot be seen. Restore has not passed an emulator check. Backups are made by hand. Uninstalling without one loses everything. No cloud sync. |
-| Listening | Stopgap voice list (see above). Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning, sleep timer | The PDF transcript shows one page at a time. Speed on a slow phone is the main failure reported. No word timestamps. |
+| Listening | Stopgap voice list (see above). Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning, sleep timer | The PDF transcript shows one page at a time. Speed on a slow phone is the main failure reported. The owner heard a full stop read as “dot”. No word timestamps. |
 | Appearance | Follows Android light or dark. Light, sepia, dark and OLED themes, optional PDF tint, text size, spacing, margins, sans serif, motion and haptic preferences | The widget has not been seen on a real launcher. |
 
 ## What changed after the 0.4 test

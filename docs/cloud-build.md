@@ -58,12 +58,11 @@ export FONTCONFIG_FILE="$PWD/build/preview-fonts.conf"
 python3 prepare-voices.py
 test -s .voices/sherpa.aar
 test -s .voices/assets/quick.zip
-test -s .voices/Milton-voices-1.zip
 ./gradlew --max-workers=2 assembleDebug
 ./gradlew --max-workers=2 assembleRelease
 ```
 
-[prepare-voices.py](../motion/prepare-voices.py) verifies pinned SHA-256 digests for the sherpa-onnx 1.12.23 AAR, two Piper voices and the Kokoro multilingual int8 v1.0 archive. It builds `.voices/assets/quick.zip`, which the APK packages, and `.voices/Milton-voices-1.zip`, which it does not. CI publishes the second file once as the `voices-1` release. The script stops if its contents no longer match the hash in Voice.kt. A different set of voices needs a new file name, hash and release.
+[prepare-voices.py](../motion/prepare-voices.py) verifies pinned SHA-256 digests for the sherpa-onnx 1.12.23 AAR, two Piper voices and the Kokoro multilingual int8 v1.0 archive. It builds `.voices/assets/quick.zip`, which the APK packages. It also still builds `.voices/Milton-voices-1.zip`, which nothing publishes: there is no `voices-1` release. The one-voice work for 0.8 is replacing this.
 
 For a prepopulated cache, set `MILTON_VOICE_CACHE` to an existing directory containing the two original downloads named `sherpa.aar` and `kokoro.tbz`. A generated `kokoro.zip` is different from the upstream archive. On a mismatch, inspect the cached file and upstream release before changing any pins. When deliberately updating the model, check the speaker mapping, extraction directory version, native bindings and package assertions together.
 
@@ -110,7 +109,7 @@ The owner gets an email for each failed or cancelled run. Run the [quick checks]
 
 ### When it runs
 
-[The Android workflow](../.github/workflows/android.yml) runs on a push to `main` or `claude/**` that changes `motion/**`, the workflow file itself or this guide. It also runs on pull requests and by hand. Other documentation pushes start nothing. A newer push does not cancel a running build, but GitHub does cancel one that is still waiting for its turn, which is another reason not to stack pushes.
+[The Android workflow](../.github/workflows/android.yml) runs on a push to `main` or `claude/**` that changes `motion/**` or this guide. A change to the workflow file alone, or to other documentation, starts nothing. It also runs on pull requests and by hand. A newer push does not cancel a running build, but GitHub does cancel one that is still waiting for its turn, which is another reason not to stack pushes.
 
 ### What it does
 
@@ -147,8 +146,12 @@ Without the secrets, for example on a pull request from a fork, the APK name end
 
 | Evidence | Result and scope |
 | --- | --- |
-| Host checks | `previewMotion` passes. It covers a backup round trip, a merge into a used library, five kinds of bad file, the page-end sleep timer, note export, Word, web, EPUB links and notes, right-to-left turns, and RAR5 and solid comics built in the test. The harness now runs the interface on one thread. A timer on another thread could hang it, which happened once in CI. The minute timers and folder linking are compiled but not exercised. |
+| Host checks | `previewMotion` passes, last in CI on 87f094b and 4718a86. It covers a backup round trip, a merge into a used library, five kinds of bad file, the page-end sleep timer, note export, Word, web, EPUB links and notes, right-to-left turns, and RAR5 and solid comics built in the test. The harness now runs the interface on one thread. A timer on another thread could hang it, which happened once in CI. The minute timers and folder linking are compiled but not exercised. |
 | Layout review | Listening inspected at 320, 392 and 844 dp up to font scale 2.0 with the timer on. |
+| Android 11 emulator in CI | No 0.8 commit has passed the device job. On 2f0bff4, 9d5562d and 87f094b it failed at restore: the restore message never appeared. On e230f89 it failed because pause in the notification did nothing. Later runs were cancelled. |
+| Passed on 87f094b before that failure | An update from v0.7 kept the book and page. 6 of 6 quick swipes. First sound after 17.3 s with one-time setup, 2.1 s on the second listen. 10 sentences started in 40 s with the screen off, and headset and notification pause worked. Markdown, a live theme change, a Word file and a web page opened. |
+| Test release | The release job did not yet wait for the device job, so the rolling test release was published from 87f094b. |
+| Not verified | Restore on Android and any physical phone. |
 
 ## Verification record for 0.7
 
