@@ -1,0 +1,114 @@
+# Build and verify Milton in a fresh workspace
+
+[Project handoff](../HANDOFF.md) · [Code map](architecture.md) · [Device checklist](../motion/README.md#release-checks)
+
+Use the checkout of [3akare/milton](https://github.com/3akare/milton). These examples use a Linux shell. Start at the repository root. The app builds from `motion/` and all remaining commands run there. No sibling repositories, private build scripts or earlier chat attachments are needed to build from source.
+
+```sh
+git status -sb
+git log -1 --oneline
+cd motion
+java -version
+python3 --version
+curl --version
+printf 'Android SDK %s\n' "$ANDROID_HOME"
+```
+
+## Toolchain
+
+- JDK 21 with `JAVA_HOME` pointing at the JDK and its `bin` on PATH. The wrapper supplies Gradle 8.11.1. The build pins Kotlin 2.1.21, Compose Multiplatform 1.8.2 and Android Gradle Plugin 8.7.2.
+- Set `ANDROID_HOME` to an SDK with platform 35 and build-tools 34.0.0. Install build-tools 35.0.0 as well for the package verifier. Add platform-tools to PATH for adb. Android 9 / API 28 is the minimum. The compile and target SDK are 35.
+- Python 3 with its standard library and curl prepare the speech runtime. The catalog check uses Python SQLite. Host previews use Skia and system fonts. Neither test requires a connected phone.
+- First builds need access to the Gradle distribution, plugin repositories, Google Maven and Maven Central. Speech preparation also needs GitHub release downloads. Use the wrapper's `--offline` option only after the needed Gradle dependencies are cached. The project sets a 2350 MB Gradle heap. Leave space for the SDK, dependency caches, model archives and build intermediates.
+
+## Quick checks without the voice download
+
+```sh
+python3 checks/catalog.py
+./gradlew --max-workers=2 previewMotion
+```
+
+[The SQL check](../motion/checks/catalog.py) exercises catalog statements against an in-memory database. [The preview](../motion/src/desktopMain/kotlin/milton/Preview.kt) drives a 392 × 844 dp Compose scene with simulated touch input. It writes PNGs under `build/review/`. Look for `BUILD SUCCESSFUL` and the console assertions. The synthetic PDF provides its own text and the fake narrator controls completion. No Android document provider, PDFBox extraction, native speech session or real media playback runs in this test.
+
+Optional fixture variables enable extra EPUB checks. `MILTON_TEST_EPUB` should point to a book with chapter headings and styled text. `MILTON_ART_EPUB` should contain an illustration after the first fifth of the text. Use absolute paths to available local fixtures. Leave the variables unset if unavailable. `MILTON_REEL=1` writes a large sequence of JPEG frames for a controlled 60 fps timeline. Use a separate run without this flag for the full set of assertions. `./gradlew run` opens the desktop test window on a machine with a display.
+
+If Linux Skia fails to pick a working default font, install DejaVu Sans or use an existing TrueType directory. This local workaround worked for the 0.5 preview on Linux with DejaVu installed.
+
+```sh
+mkdir -p build
+cat > build/preview-fonts.conf <<'FONTCONFIG'
+<fontconfig>
+  <dir>/usr/share/fonts/truetype/dejavu</dir>
+  <cachedir prefix="xdg">fontconfig</cachedir>
+  <alias><family>sans-serif</family><prefer><family>DejaVu Sans</family></prefer></alias>
+</fontconfig>
+FONTCONFIG
+export FONTCONFIG_FILE="$PWD/build/preview-fonts.conf"
+./gradlew --max-workers=2 previewMotion
+```
+
+## Build Android
+
+```sh
+python3 prepare-voices.py
+test -s .voices/sherpa.aar
+test -s .voices/assets/kokoro.zip
+./gradlew --max-workers=2 assembleDebug
+./gradlew --max-workers=2 assembleRelease
+```
+
+[prepare-voices.py](../motion/prepare-voices.py) verifies pinned SHA-256 digests for the sherpa-onnx 1.12.23 AAR and Kokoro multilingual int8 v1.0 archive. It builds `.voices/assets/kokoro.zip` with model, tokens, speaker table and eSpeak NG data. The Android build reads that directory as assets and loads the AAR as a local dependency. A fresh checkout does not contain either file.
+
+For a prepopulated cache, set `MILTON_VOICE_CACHE` to an existing directory containing the two original downloads named `sherpa.aar` and `kokoro.tbz`. A generated `kokoro.zip` is different from the upstream archive. On a mismatch, inspect the cached file and upstream release before changing any pins. When deliberately updating the model, check the speaker mapping, extraction directory version, native bindings and package assertions together.
+
+| Output | Use |
+| --- | --- |
+| `build/outputs/apk/debug/Milton-debug.apk` | Development install, signed with the local Android debug key. |
+| `build/outputs/apk/release/Milton-release-unsigned.apk` | R8-optimized unsigned build. Align before signing with an authorized key. |
+| `build/outputs/mapping/release/mapping.txt` | Preserve privately with the matching release to retrace crash reports. |
+
+The [R8 rules](../motion/proguard-rules.pro) preserve names needed by speech JNI and suppress a warning for PDFBox's optional JPEG 2000 decoder. Android renders PDF images. If that responsibility changes, revisit the decoder dependency. The [baseline profile](../motion/src/androidMain/baseline-prof.txt) is hand-authored. Verify changes using hardware measurements.
+
+### Parser smoke test
+
+After compiling the Android variant, run [EpubCheck.java](../motion/checks/EpubCheck.java) with JDK 21. This uses the release classes. Substitute `debug` if that is the only compiled variant. The library path is tied to the Kotlin version in Gradle.
+
+```sh
+cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1"
+stdlib=$(find "$cache/org.jetbrains.kotlin/kotlin-stdlib/2.1.21" -name 'kotlin-stdlib-2.1.21.jar' -print -quit)
+test -f "$stdlib"
+java -cp "build/tmp/kotlin-classes/release:$stdlib" checks/EpubCheck.java
+```
+
+The test constructs fixtures for EPUB metadata, spine order, styles and images, FB2 structure and comic page ordering. Append local EPUB paths to inspect additional books.
+
+### Signed package and upgrade checks
+
+Set `CURRENT_APK` and `PREVIOUS_APK` to the signed APK paths. The previous one is optional when checking a standalone build. Use both for an upgrade claim.
+
+```sh
+python3 checks/verify_package.py "$CURRENT_APK" "$PREVIOUS_APK"
+```
+
+[verify_package.py](../motion/checks/verify_package.py) checks signature, alignment, package/version, intent filters, permissions, archive integrity, the profile, voice assets and JNI classes across the four expected ABIs. It currently expects version code 5 and name 0.5. Update those assertions with the next version bump.
+
+**A new cloud machine normally has a different debug key.** Matching the application ID alone cannot upgrade an earlier APK signed by a different certificate. Do not uninstall a user's existing app to solve a signing conflict. Use a separate test device or emulator, or build both revisions using the same authorized test key. Never commit keys, passwords or user books.
+
+On a disposable device with matching signatures, use `adb install -r "$CURRENT_APK"`. Follow the [device checklist](../motion/README.md#release-checks). Measure cold and warm runs with [frames.py](../motion/checks/frames.py) and the [performance procedure](../motion/README.md#device-performance-checks). Record device, Android version, refresh rate, document characteristics and p95 frame duration. Exercise TalkBack, larger type, battery saver, low memory and repeated app switching.
+
+## Verification record for 0.5
+
+The following results apply to application revision `811eb31`. Later documentation commits do not change that code.
+
+| Evidence | Result and scope |
+| --- | --- |
+| Android build | Optimized `assembleRelease -x lintVitalRelease` succeeded. The original build skipped vital release lint. Run the normal release task and lint before production sign-off. |
+| Original test APK | `Milton-0.5-test.apk`, approximately 160 MiB. Package `app.readmilton.study`, v3 signature verified, same signer as `Milton-0.4-test.apk`. No Internet or broad storage permission. Packaged voice data expands to 160,453,833 bytes on first use. |
+| APK SHA-256 | `1a0d1a9bc1e0569997a47847cc6a9f7b279866f4bb4cfb788eeff60f4b7a92a0`. Identifies the original signed file only. A local rebuild may differ. |
+| Host checks | The SQL, parser and signed-package checks passed again during handoff. The parser was also exercised on Alice's Adventures in Wonderland, Pride and Prejudice and an illustrated Alice edition during development. |
+| UI checks | Gradle `previewMotion` passed with both EPUB fixture variables set. The run covered pagination continuity at three sizes, cache behavior, tab changes, short and long sheet pulls, swipes, interrupted transitions, zoom, pins, seek, rate, voice switching, synthetic PDF page changes and empty-page handling. |
+| Speech and video | The two listening samples were synthesized on Linux with the pinned model. The 29.6-second motion preview was rendered offscreen. Neither confirms performance on an Android phone. |
+
+The original delivery also included a project source ZIP, a Git bundle containing the design history, a preview PNG, an MP4 and MP3 samples. They were separate chat downloads. The Git repository contains the source, checks, references and asset preparation script. Use the repository for the newest documentation.
+
+**Still unverified on Android** — live content-provider behavior, grant persistence after reboot, upgrade data retention, real PDF extraction quality, native speech latency, audio focus, actual dropped frames, accessibility and large-library stability. Before public distribution, review [third-party notices](../motion/src/androidMain/assets/notices/) and [dependency sources](../motion/SOURCES.md), including eSpeak NG GPL obligations, Junrar restrictions, sample rights and model redistribution.

@@ -2,6 +2,10 @@
 
 Milton is a local Android reader for PDF, EPUB, TXT, FB2 and comic archives. It uses Kotlin and Compose Multiplatform. The mobile app targets Android 9 or newer.
 
+## Continuing development
+
+Read the [project handoff](HANDOFF.md) for current capabilities, product decisions and the next work. The [code map](docs/architecture.md) covers the storage model and Android integration. The [cloud build guide](docs/cloud-build.md) explains how to reproduce the checks from a clean checkout.
+
 ## Android 0.5 test build
 
 The reader supports offline English narration, saved passages, Open with, sharing book files and a user-selected import folder. [See the guide](motion/README.md) for controls, storage and limitations.
