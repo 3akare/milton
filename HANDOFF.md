@@ -3,7 +3,7 @@
 Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-tracker), which lists done, doing and to do for every version. State as of 30 December 2026.
 
 
-**Latest: [v0.8](https://github.com/3akare/milton/releases/tag/v0.8) is published** from dc04c96, with every CI job green. The owner tried it on their phone: it looks good, but the audio is slow to start, stops between sentences and does not flow. **Next: [the plan for v0.9](docs/v0.9-plan.md). It is written, not started. Do not build until the owner says so.** Older notes below that call 0.8 unpublished, and the agent table, are out of date. No agents are running.
+**Latest: [v0.8](https://github.com/3akare/milton/releases/tag/v0.8) is published** from dc04c96, with every CI job green. The owner tried it on their phone: it looks good, but the audio is slow to start, stops between sentences and does not flow. **Next: [the plan for v0.9](docs/v0.9-plan.md). Approved and in progress: everything in 0.9 except the cloud and the computer app.** Older notes below that call 0.8 unpublished, and the agent table, are out of date. No agents are running.
 
 To continue with a new agent, give it [this prompt](docs/next-agent-prompt.md). Work that never reached the app is saved in [docs/unmerged](docs/unmerged/README.md).
 

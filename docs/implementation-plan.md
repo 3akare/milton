@@ -4,7 +4,7 @@
 
 Android ships first. **v0.8 is the latest release.**
 
-**Roadmap.** 0.8 is published and the owner has tried it. **0.9 answers their feedback: natural reading, speed, and a simpler screen.** The full plan is in [v0.9-plan.md](v0.9-plan.md). It is written, not started, and waits for the owner’s word. The work earlier proposed as 0.9 follows it and is not dropped. [Books in the cloud](cloud-sync.md) and the computer app are parked until about 3 January 2027. Licences, upgrades, privacy and release checks are part of every release, not a version of their own.
+**Roadmap.** 0.8 is published and the owner has tried it. **0.9 is everything except the cloud and the computer app:** the feedback on 0.8 ([plan](v0.9-plan.md)) and all the work proposed earlier for 0.9. The owner approved it on 30 December 2026: “Finish it all up.” [Books in the cloud](cloud-sync.md) and the computer app are parked until about 3 January 2027. Licences, upgrades, privacy and release checks are part of every release, not a version of their own.
 
 ## Delivery tracker
 
@@ -17,8 +17,8 @@ States: **Queued**, **Ready**, **In progress**, **Blocked**, **Host verified**, 
 | Version | Done | Doing | To do |
 | --- | --- | --- | --- |
 | 0.8, feedback on 0.7 | Published. Every CI job passed. The owner tried it: looks good, audio still too slow and choppy | None | None. What is left moved to 0.9 |
-| 0.9, feedback on 0.8 | [The plan](v0.9-plan.md) | None, waiting for the owner’s word | VOICE-3, VOICE-4, UX-11 to UX-14, SHELF-1, REL-7 |
-| After 0.9, proposed | UX-3 on host and emulator | None | RELY-1, DATA-1, LIB-1, PERF-1, PERF-2, PDF-1 (OCR), DOC-3 (FB2 notes, RTF, ODT). Parked: SYNC-1 to SYNC-3 |
+| 0.9 | [The plan](v0.9-plan.md). UX-3 on host and emulator | VOICE-3 | VOICE-4, UX-11 to UX-14, SHELF-1, RELY-1, DATA-1, LIB-1, PERF-1, PERF-2, PDF-1 (scanned pages), DOC-3 (FB2 notes, .fb2.zip, RTF, ODT), DOC-1 (plain text, Markdown source), REL-7 |
+| Parked | None | None | SYNC-1 to SYNC-3 |
 | 1.0, proposed | None | None | Parked: DESK-1 |
 | Every release | MIT licence, permanent signing key in CI | REL-1, REL-3 to REL-6 | The owner's phone test |
 
@@ -49,7 +49,7 @@ No row is Device verified.
 
 | ID | State | Scope and evidence | Exit check and next action |
 | --- | --- | --- | --- |
-| VOICE-3 | Queued | **Read in passages, not pieces.** v0.8 cuts text at 128 characters and speaks each piece alone. Join lines and paragraphs the page broke. No LLM first. | Split sentences are spoken as one. The owner prefers the new recording of the same page. |
+| VOICE-3 | In progress | **Read in passages, not pieces.** v0.8 cuts text at 128 characters and speaks each piece alone. Join lines and paragraphs the page broke. No LLM first. | Split sentences are spoken as one. The owner prefers the new recording of the same page. |
 | VOICE-4 | Queued | **Start at once, never stop.** The owner’s phone is likely slower than playback; not measured. Keep the voice loaded, prepare the whole document, fewer steps, then a faster form of the model. | On the owner’s phone: Play answers within a second when prepared, and ten minutes play without a stop. |
 | UX-14 | Queued | **Player dock:** moon, previous, play, next, speed. “Back to current” appears only after scrolling away. | No button that seems to do nothing. The sleep timer explains itself. |
 | SHELF-1 | Queued | **Delete a collection, and remove a book from one.** Deleting was never built. | Both take one obvious action. Books are kept. |
@@ -58,7 +58,7 @@ No row is Device verified.
 | UX-13 | Queued | **PDF tools:** no zoom buttons, Aa instead of the gear. | Pinch, double tap and screen reader zoom still work. |
 | REL-7 | Queued | **Publish v0.9** in one push, with GitHub running the Android test. | Every CI job passes, then the owner’s phone. |
 
-### After 0.9 (proposed)
+### 0.9: reliability, scanned pages and formats
 
 | ID | State | Scope and evidence | Exit check and next action |
 | --- | --- | --- | --- |
@@ -71,8 +71,8 @@ No row is Device verified.
 | PERF-1 | Queued | **Large libraries and frame time.** [1d65b21](https://github.com/3akare/milton/commit/1d65b21) reads the catalog in one query and adds a host check comparing 60 and 5,000 books ([ScaleChecks](../motion/src/desktopMain/kotlin/milton/ScaleChecks.kt)). No CI run has completed on it. A [device procedure](../motion/README.md#device-performance-checks) exists. | On a phone: time to a usable shelf with a large library and covers, and frame traces at 60 and 120 Hz with real documents. |
 | PERF-2 | Queued | **Battery and memory.** Nothing measured on a phone. Uncommitted work on `wt-reliable`. | Record battery use over a long screen-off listen and memory with long PDFs and repeated opens. Fix what the numbers show. |
 | UX-3 | Host verified | **Swipe to turn.** The page follows the finger and settles on a spring; quick swipes all count; an edge tap no longer turns. Arrows beside the slider stay. 6 of 6 quick swipes turned a page on the CI emulator (87f094b). The flash seen on a phone is UX-5. | Record frame timing at 60 and 120 Hz on a phone. |
-| PDF-1 | Host verified | Built: positioned text now serves [narration](research-paper-listening.md#live-implementation-tracker), search, selection, copy and highlights. Pinch follows the fingers, sharp tiles load after it settles, and a double tap fits the column. Pages can match the theme. | Try rotated, cropped, encrypted and very long PDFs on a phone. Proposed for 0.9: read scanned PDFs aloud (OCR). Queued. |
-| DOC-3 | Queued | [Document coverage matrix](documents.md#format-coverage). 0.8 adds Word (.docx) and saved web pages (.html, .htm, .xhtml), links and in-place footnotes for EPUB, Word, web and Markdown, the publisher’s EPUB contents, mended EPUB chapters, right-to-left page turns, and RAR5 and solid comics. Links leave Milton only after a confirmation. Host checks cover each with synthetic files. A Word file and a saved web page opened on the CI emulator (87f094b). | Try a real corpus on a phone. Proposed for 0.9: FB2 notes, .fb2.zip, RTF and ODT, then a Markdown Rendered / Source toggle. The owner asked for RTF and ODT to be taken into account. Do not register unsupported MIME types. |
+| PDF-1 | Host verified | Built: positioned text now serves [narration](research-paper-listening.md#live-implementation-tracker), search, selection, copy and highlights. Pinch follows the fingers, sharp tiles load after it settles, and a double tap fits the column. Pages can match the theme. | Try rotated, cropped, encrypted and very long PDFs on a phone. For 0.9: read scanned PDFs aloud (OCR). Queued. |
+| DOC-3 | Queued | [Document coverage matrix](documents.md#format-coverage). 0.8 adds Word (.docx) and saved web pages (.html, .htm, .xhtml), links and in-place footnotes for EPUB, Word, web and Markdown, the publisher’s EPUB contents, mended EPUB chapters, right-to-left page turns, and RAR5 and solid comics. Links leave Milton only after a confirmation. Host checks cover each with synthetic files. A Word file and a saved web page opened on the CI emulator (87f094b). | Try a real corpus on a phone. For 0.9: FB2 notes, .fb2.zip, RTF and ODT, then a Markdown Rendered / Source toggle. The owner asked for RTF and ODT to be taken into account. Do not register unsupported MIME types. |
 
 ### 1.0 (proposed)
 

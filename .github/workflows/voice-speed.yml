@@ -1,0 +1,67 @@
+# Times forms of the voice on a real ARM processor. Runs only when this file changes, and never fails.
+name: Voice speed
+on:
+  push:
+    paths: [.github/workflows/voice-speed.yml]
+permissions:
+  contents: read
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
+      - continue-on-error: true
+        run: |
+          pip install --break-system-packages -q sherpa-onnx==2.0.4 numpy onnx onnxruntime
+          mkdir -p model/int8 model/float
+          curl -sL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-tts-int8-2026-03-06.tar.bz2 | tar xj -C model/int8 --strip-components=1
+          python3 docs/unmerged/voice_to_float.py
+          cat > h.c <<'C'
+          #define _GNU_SOURCE
+          #include <dlfcn.h>
+          #include <sys/auxv.h>
+          unsigned long getauxval(unsigned long t){static unsigned long(*f)(unsigned long);if(!f)f=dlsym(RTLD_NEXT,"getauxval");unsigned long v=f(t);
+            if(t==16)return v&0xffUL; if(t==26)return 0; return v;}
+          C
+          gcc -shared -fPIC h.c -o h.so -ldl
+          cat > part.py <<'P'
+          import onnxruntime as o,numpy as np,time,sys,json,collections
+          r=np.random.default_rng(0);T=60;L=120;th=int(sys.argv[1]);tag=sys.argv[2]
+          lat=r.standard_normal((1,144,T)).astype('f4')
+          F={'text_encoder':{'text_ids':r.integers(1,60,(1,L)),'style_ttl':r.standard_normal((1,50,256)).astype('f4')*.1,'text_mask':np.ones((1,1,L),'f4')},
+          'vector_estimator':{'noisy_latent':lat,'text_emb':r.standard_normal((1,256,L)).astype('f4')*.1,'style_ttl':r.standard_normal((1,50,256)).astype('f4')*.1,'latent_mask':np.ones((1,1,T),'f4'),'text_mask':np.ones((1,1,L),'f4'),'current_step':np.array([1],'f4'),'total_step':np.array([5],'f4')},
+          'vocoder':{'latent':lat*.5}}
+          for n,i in F.items():
+              for k,p in(('int8',f'model/int8/{n}.int8.onnx'),('float',f'model/float/{n}.onnx')):
+                  so=o.SessionOptions();so.intra_op_num_threads=th;so.log_severity_level=3;so.enable_profiling=th==1
+                  s=o.InferenceSession(p,so,['CPUExecutionProvider']);s.run(None,i);t=[]
+                  for _ in range(8):
+                      a=time.perf_counter();s.run(None,i);t.append(time.perf_counter()-a)
+                  print(f'PART {tag} {th}t {n} {k} {min(t)*1000:.1f} ms',flush=True)
+                  if th==1:
+                      c=collections.Counter()
+                      for e in json.load(open(s.end_profiling())):
+                          if e.get('cat')=='Node' and 'op_name' in e.get('args',{}):c[e['args']['op_name']]+=e['dur']/9000
+                      print('   OPS',[(a,round(b,1)) for a,b in c.most_common(7)],flush=True)
+          P
+          cat > whole.py <<'P'
+          import sherpa_onnx as s,time,sys
+          x="Members agreed that the first proposal gave clear benefits to small businesses, although several questions about cost remained open. They will meet again in March, when the full report is due."
+          tag=sys.argv[1];C=[]
+          i=lambda n:f'model/int8/{n}.int8.onnx'
+          f=lambda n:f'model/float/{n}.onnx'
+          for name,ve,vo in(('int8',i,i),('float',f,f),('voc-float',i,f),('est-float',f,i)):
+              for th in(1,2,4):
+                  e=s.OfflineTts(s.OfflineTtsConfig(model=s.OfflineTtsModelConfig(num_threads=th,supertonic=s.OfflineTtsSupertonicModelConfig(duration_predictor=i('duration_predictor'),text_encoder=i('text_encoder'),vector_estimator=ve('vector_estimator'),vocoder=vo('vocoder'),tts_json='model/int8/tts.json',unicode_indexer='model/int8/unicode_indexer.bin',voice_style='model/int8/voice.bin'))))
+                  for st in(5,3,2):
+                      c=s.GenerationConfig();c.sid=6;c.num_steps=st;c.speed=1.0;c.extra["lang"]="en";e.generate("Hello there.",c);b=9
+                      for _ in range(3):
+                          t=time.perf_counter();a=e.generate(x,c);b=min(b,(time.perf_counter()-t)/(len(a.samples)/a.sample_rate))
+                      print(f'WHOLE {tag} {name} {th}t {st} steps {b:.3f}',flush=True)
+          P
+          lscpu | grep -i model
+          for t in 1 4; do python3 part.py $t new; LD_PRELOAD=$PWD/h.so python3 part.py $t old; done
+          python3 whole.py new; LD_PRELOAD=$PWD/h.so python3 whole.py old
+          exit 0
