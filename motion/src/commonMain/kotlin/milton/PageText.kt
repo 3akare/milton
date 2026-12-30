@@ -344,37 +344,3 @@ private fun joined(text:CharSequence,rows:List<Row>):List<Row> {
         result
     }
 }
-
-private val units=mapOf("ms" to "milliseconds","s" to "seconds","kg" to "kilograms","mg" to "milligrams","g" to "grams",
-    "km" to "kilometers","cm" to "centimeters","mm" to "millimeters","nm" to "nanometers","m" to "meters","Hz" to "hertz",
-    "kHz" to "kilohertz","MHz" to "megahertz","GHz" to "gigahertz","KB" to "kilobytes","MB" to "megabytes","GB" to "gigabytes",
-    "dB" to "decibels","°C" to "degrees Celsius","°F" to "degrees Fahrenheit")
-private val unitPattern=units.keys.sortedByDescending{it.length}.joinToString("|"){Regex.escape(it)}
-private const val number="[−–-]?[0-9]+(?:[.,][0-9]+)*"
-private val interval=Regex("[\\[(]($number)\\s*,\\s*($number)[\\])](?=\\s*(?:%|(?:$unitPattern)\\b))")
-private val intervalWord=Regex("\\b(interval|range|CI|between|from|within|in)((?:\\s+\\w+)?\\s*)[\\[(]($number)\\s*,\\s*($number)[\\])]")
-private val citation=Regex("\\s*\\[[0-9]+(?:\\s*[,;–-]\\s*[0-9]+)*]")
-private val authorYear=Regex("\\s*\\((?:(?:see|e\\.g\\.,|cf\\.)\\s*)?\\p{Lu}[^()]{1,120}?,?\\s(?:19|20)[0-9]{2}[a-z]?(?:;[^()]{1,160})?\\)")
-private val measured=Regex("($number)\\s*($unitPattern)(?![\\p{L}0-9])")
-private val address=Regex("(?:https?://|www\\.|doi:\\s*)\\S+")
-
-/** Wording for the voice. The transcript keeps the author's text. Only change
- * notation that has a single reading, and leave everything else alone. */
-internal fun speech(words:String):String {
-    var t=words
-    t=intervalWord.replace(t){m->m.groupValues.let{"${it[1]}${it[2]}${it[3]} to ${it[4]}"}}
-    t=interval.replace(t){m->"${m.groupValues[1]} to ${m.groupValues[2]}"}
-    t=citation.replace(t,"")
-    t=authorYear.replace(t,"")
-    t=address.replace(t,"")
-    t=measured.replace(t){m->"${m.groupValues[1]} ${units[m.groupValues[2]]}"}
-    t=t.replace(Regex("(?<=[0-9])\\s*%")," percent").replace(Regex("[−–](?=[0-9])")){m->
-            if(m.range.first>0&&t[m.range.first-1].isDigit())" to " else "minus "}
-        .replace(Regex("(?<=[\\w)])\\s*<\\s*(?=[−.0-9])")," is less than ")
-        .replace(Regex("(?<=[\\w)])\\s*>\\s*(?=[−.0-9])")," is greater than ")
-        .replace(Regex("\\s*≤\\s*")," is at most ").replace(Regex("\\s*≥\\s*")," is at least ")
-        .replace(Regex("\\s*±\\s*")," plus or minus ").replace(Regex("\\s*≈\\s*")," is about ")
-        .replace(Regex("(?<=[\\w)])\\s+=\\s+(?=[−.\\w])")," equals ")
-        .replace(Regex("\\bet al\\.")," and others").replace(Regex("\\be\\.g\\.,?"),"for example,").replace(Regex("\\bi\\.e\\.,?"),"that is,")
-    return t.replace(Regex("\\s+")," ").replace(Regex("\\s+([.,;:!?])"),"$1").trim()
-}

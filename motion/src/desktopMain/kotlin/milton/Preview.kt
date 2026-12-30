@@ -144,6 +144,7 @@ fun main(){
     checkPool()
     checkAnchors()
     checkPages()
+    checkSpoken()
     checkFormats()
     checkBackup()
     checkDocuments()
@@ -318,7 +319,7 @@ fun main(){
             s.panel=null
             hold("secondVoice")
             check(audio.speaker==QuickVoice+1&&!audio.playing)
-            tap(84,268,quick=true)
+            tap(84,193,quick=true)
             hold("seek")
             check(s.position>0&&audio.playing)
             tap(148,798)

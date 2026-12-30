@@ -37,48 +37,6 @@ internal interface Narrator {
 /** Where the natural voices are published. Milton itself never connects. The browser does. */
 internal const val VoiceFile="https://github.com/3akare/milton/releases/download/voices-1/Milton-voices-1.zip"
 
-private val shortForms=setOf("Mr.","Mrs.","Ms.","Dr.","Prof.","St.","Fig.","Figs.","Eq.","Eqs.","Sec.","Ref.","Refs.","No.","Vol.",
-    "pp.","vs.","cf.","e.g.","i.e.","al.","approx.","ca.")
-private val captions=setOf("Figure","Fig.","Table","Algorithm","Listing","Section","Chapter")
-// Keep the original offsets. Bound the network's input even for unpunctuated OCR.
-internal fun cues(text:String):List<Cue> = buildList {
-    var i=0
-    while(i<text.length){
-        while(i<text.length && text[i].isWhitespace())i++
-        if(i>=text.length)break
-        val start=i
-        var space=-1
-        var comma=-1
-        while(i<text.length){
-            val c=text[i++]
-            if(c.isWhitespace()){
-                if(i-2>start && text[i-2] in ",;:—")comma=i
-                space=i
-            }
-            if(c in ".!?…"){
-                while(i<text.length && i-start<128 && text[i] in "”’\"')")i++
-                if(i==text.length||text[i].isWhitespace()){
-                    val last=text.substring(maxOf(start,space),i).trimStart('(','[')
-                    // "Figure 1." labels a caption. It does not end a sentence.
-                    val label=last.length<6 && last.dropLast(1).all{it.isDigit()} &&
-                        text.substring(start,maxOf(start,space)).trim() in captions
-                    if(!label && last !in shortForms && !(last.length==2 && last.first().isLetter()))break
-                }
-            }
-            if(c=='\n' && (i==text.length||text[i]=='\n'))break
-            if(i-start>=128){
-                // A clause boundary sounds more natural than the last word that fits.
-                if(comma-start>56)i=comma
-                else if(space>start)i=space
-                else if(c.isHighSurrogate())i--
-                break
-            }
-        }
-        val words=text.substring(start,i).trimEnd()
-        if(words.any{it.isLetterOrDigit()})add(Cue(start,words))
-    }
-}
-
 /** Split a long sentence at an early clause, so sound can start before all of it exists. */
 internal fun opening(text:String):List<String> {
     if(text.length<72)return listOf(text)
@@ -94,12 +52,12 @@ private suspend fun transcript(b:Book,page:Int,from:Int):Pair<List<Cue>,Boolean>
     val layer=b.pdf?.layer(page)
     if(layer!=null){
         val flow=layer.spoken
-        return@withContext cues(flow.text).map{Cue(PageAnchor+flow.map[it.at],it.words,speech(it.words))}
+        return@withContext cues(flow.text).map{Cue(PageAnchor+flow.map[it.at],it.words,spoken(it.words))}
             .filter{cue->cue.say.any{it.isLetterOrDigit()}} to true
     }
     val source=b.pdf?.extract(page)?:b.text
     val quiet=b.source?.quiet.orEmpty()
-    val parts=cues(source).filter{cue->quiet.none{cue.at in it.at until it.end}}
+    val parts=cues(source).filter{cue->quiet.none{cue.at in it.at until it.end}}.map{Cue(it.at,it.words,spoken(it.words))}.filter{it.say.isNotEmpty()}
     // A selection or saved line may start inside a longer sentence.
     val hit=parts.indexOfLast{it.at<=from}
     val cue=parts.getOrNull(hit)
@@ -107,8 +65,8 @@ private suspend fun transcript(b:Book,page:Int,from:Int):Pair<List<Cue>,Boolean>
         source[from].isLetterOrDigit() && !source[from-1].isLetterOrDigit()){
         val split=from-cue.at
         parts.toMutableList().apply{
-            set(hit,Cue(cue.at,cue.words.take(split).trimEnd()))
-            add(hit+1,Cue(from,cue.words.drop(split)))
+            set(hit,cue.words.take(split).trimEnd().let{Cue(cue.at,it,spoken(it))})
+            add(hit+1,cue.words.drop(split).let{Cue(from,it,spoken(it))})
         } to false
     }else parts to false
 }
