@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 package milton
 
+import androidx.compose.runtime.*
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
 import java.io.File
@@ -31,7 +32,11 @@ internal fun reviewLayouts(){
             s.panel=Panel.Appearance
             save("appearance")
             s.panel=null
+            var rich by mutableStateOf(false)
+            s.browse={}
             s.narrator=object:Narrator{
+                override val natural get()=rich
+                override val addNatural={}
                 override fun prepare(text:String,upcoming:List<String>,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){ready()}
                 override fun transport(playing:Boolean,speed:Float){}
                 override fun stop(){}
@@ -40,6 +45,11 @@ internal fun reviewLayouts(){
             save("listen")
             repeat(4){s.talk!!.sleepLater()}
             save("listen")
+            s.panel=Panel.Voices
+            save("voices")
+            rich=true
+            save("voices-all")
+            s.panel=null
         }finally{scene.close()}
     }
 }

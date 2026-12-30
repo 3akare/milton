@@ -54,18 +54,19 @@ def main():
         for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"):
             for lib in ("libonnxruntime.so", "libsherpa-onnx-jni.so"):
                 check(f"lib/{abi}/{lib}" in files, f"Missing {lib} for {abi}")
-        for item in ("assets/dexopt/baseline.prof", "assets/notices/Reading.txt", "assets/kokoro.zip"):
+        for item in ("assets/dexopt/baseline.prof", "assets/notices/Reading.txt", "assets/quick.zip"):
             check(item in files, f"Missing {item}")
         dex = b"".join(apk.read(name) for name in files if name.endswith(".dex"))
-        for klass in ("OfflineTts", "OfflineTtsKokoroModelConfig", "GeneratedAudio"):
+        for klass in ("OfflineTts", "OfflineTtsKokoroModelConfig", "OfflineTtsVitsModelConfig", "GeneratedAudio"):
             check(("Lcom/k2fsa/sherpa/onnx/" + klass + ";").encode() in dex,
                   f"Speech JNI class missing after shrinking: {klass}")
-        with zipfile.ZipFile(io.BytesIO(apk.read("assets/kokoro.zip"))) as data:
-            check(data.testzip() is None, "Model archive CRC failure")
-            for name in ("model.int8.onnx", "voices.bin", "tokens.txt", "espeak-ng-data/en_dict"):
+        check("assets/kokoro.zip" not in files, "The natural voices belong in their own file")
+        with zipfile.ZipFile(io.BytesIO(apk.read("assets/quick.zip"))) as data:
+            check(data.testzip() is None, "Voice archive CRC failure")
+            for name in ("clara.onnx", "miles.onnx", "tokens.txt", "espeak-ng-data/en_dict", "espeak-ng-data/phontab"):
                 check(data.getinfo(name).file_size > 0, f"Missing voice data: {name}")
-            check(data.getinfo("voices.bin").file_size == 54 * 510 * 256 * 4, "Wrong voice table")
             print("Voice data expands to", sum(item.file_size for item in data.infolist()), "bytes")
+    check(args.apk.stat().st_size < 90_000_000, "The APK is larger than expected")
     with args.apk.open("rb") as stream:
         sha = hashlib.sha256()
         for block in iter(lambda: stream.read(1048576), b""):

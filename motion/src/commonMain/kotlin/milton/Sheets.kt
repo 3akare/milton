@@ -175,6 +175,7 @@ import milton.assets.*
                         Panel.Contents->if(b?.pdf!=null)"Pages" else "Contents"
                         Panel.Edit->"Page note"
                         Panel.Notes->"Bookmarks & notes"
+                        Panel.Voices->"Voice"
                         Panel.Link->if(s.link?.web.isNullOrEmpty())"Note" else "Open this link?"
                     }
                     Box(Modifier.padding(top=31.dp,bottom=8.dp)){H(title,24,1)}
@@ -193,7 +194,7 @@ import milton.assets.*
                                 Line("Back up library",Res.drawable.iccopy){save()}
                                 Line("Restore from a backup",Res.drawable.icbookopen){s.restore()}
                             }
-                            Detail("One file with your books, notes, highlights and places. Restoring adds to this library and never removes anything.")
+                            Hint("One file with your books, notes, highlights and places. Restoring adds to this library and never removes anything.")
                         }
                     }
                     Panel.Sort->{
@@ -215,7 +216,7 @@ import milton.assets.*
                         if(s.scanInfo.isNotEmpty())Detail(s.scanInfo)
                         if(s.folders.isNotEmpty()&&!s.scanning)Line("Check for new books",Res.drawable.icsearch){s.scanFolder()}
                         Line(if(s.folders.isEmpty())"Link a folder" else "Link another folder",Res.drawable.icfolder){s.addFolder?.invoke()}
-                        if(s.folders.isEmpty())Detail("Milton checks linked folders and their subfolders when you return to the app.")
+                        if(s.folders.isEmpty())Hint("Milton checks linked folders and their subfolders when you return to the app.")
                         if(s.audioBytes>1048576)Line("Clear saved audio  ·  ${s.audioBytes/1048576} MB",Res.drawable.ictrash2){s.clearAudio()}
                         if(s.lost.isNotEmpty()){
                             HorizontalDivider()
@@ -339,11 +340,34 @@ import milton.assets.*
                             }
                         }
                     }
+                    Panel.Voices->{
+                        val engine=s.narrator
+                        fun pick(n:Int){s.talk?.speak(n);s.panel=null}
+                        val now=s.talk?.voice
+                        listOf(QuickVoice,QuickVoice+1).forEach{n->Line(voices[n],checked=now==n){pick(n)}}
+                        if(engine?.natural==true)listOf(0,1).forEach{n->Line(voices[n],checked=now==n){pick(n)}}
+                        Line(voices[PhoneVoice],checked=now==PhoneVoice){pick(PhoneVoice)}
+                        Hint(if(engine?.natural==true)"Clara and Miles start sooner. Heart and George sound more natural." else "Every voice works offline.")
+                        engine?.addNatural?.let{add->
+                            Spacer(Modifier.height(12.dp))
+                            HorizontalDivider()
+                            if(engine.adding.isNotEmpty())Text(engine.adding,Modifier.padding(vertical=14.dp))
+                            if(engine.natural)Line("Remove Heart and George",Res.drawable.ictrash2){
+                                if((now?:PhoneVoice)<PhoneVoice)s.talk?.speak(QuickVoice)
+                                engine.removeNatural()
+                            }else if(!engine.adding.endsWith("%")){
+                                Text("Heart and George",Modifier.padding(top=14.dp))
+                                Hint("More natural, but slower to start. Download the file in your browser, then add it here.")
+                                s.browse?.let{go->Line("Download, 124 MB",Res.drawable.icarrowright){go(VoiceFile)}}
+                                Line("Add the file",Res.drawable.icfolder){add()}
+                            }
+                        }
+                    }
                     Panel.Link->s.link?.let{l->
                         val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
                         if(l.web.isNotEmpty()){
                             Text(l.web,maxLines=6,overflow=TextOverflow.Ellipsis)
-                            Detail("This leaves Milton and may use the internet.")
+                            Hint("This leaves Milton and may use the internet.")
                             s.browse?.let{go->Line("Open outside Milton",Res.drawable.icbookopen){s.panel=null;go(l.web)}}
                             Line("Copy link",Res.drawable.iccopy){clipboard.setText(androidx.compose.ui.text.AnnotatedString(l.web));s.message="Copied";s.panel=null}
                         }else if(b!=null){
@@ -363,3 +387,6 @@ import milton.assets.*
     }
     }
 }
+
+/** An explanation, always shown in full. */
+@Composable private fun Hint(text:String)=Text(text,Modifier.padding(vertical=4.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)

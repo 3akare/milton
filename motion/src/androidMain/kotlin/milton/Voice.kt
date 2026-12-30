@@ -8,13 +8,13 @@ import android.speech.tts.UtteranceProgressListener
 import androidx.compose.runtime.*
 import com.k2fsa.sherpa.onnx.*
 import java.io.File
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.concurrent.*
 import java.util.zip.ZipInputStream
-import milton.Narrator
-import milton.opening
+import milton.*
 
 /** Speech is made one sentence at a time and kept on disk, so nothing is made twice.
  * Only the worker owns the ONNX session. Audio, state and callbacks belong to Main. */
@@ -82,44 +82,97 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     private fun letSleep(){if(awake.isHeld)awake.release()}
     private fun say(id:Int,text:String)=ui.post{if(id==generation)status=text}
 
-    private fun unpack(id:Int):File {
-        val folder=File(app.noBackupFilesDir,"kokoro-986f8279")
-        val ready=File(folder,"complete")
-        if(ready.exists())return folder
-        var done=0L
-        var shown=-1L
-        ZipInputStream(app.assets.open("kokoro.zip").buffered(65536)).use{zip->
-            val block=ByteArray(65536)
-            while(true){
-                val entry=zip.nextEntry?:break
-                val out=File(folder,entry.name)
-                require(out.canonicalPath.startsWith(folder.canonicalPath+File.separator))
-                out.parentFile?.mkdirs()
-                out.outputStream().use{to->
-                    while(true){
-                        val n=zip.read(block)
-                        if(n<0)break
-                        to.write(block,0,n)
-                        done+=n
-                        val percent=(done*100/VoiceBytes).coerceAtMost(99)
-                        if(percent!=shown){shown=percent;say(id,"First-time voice setup · $percent%")}
+    /** Extract to a side folder, then move it into place, so a stop halfway leaves nothing half-made. */
+    private fun extract(from:InputStream,folder:File,size:Long,contents:String?,shown:(Long)->Unit){
+        val part=File(folder.path+".part")
+        part.deleteRecursively()
+        try{
+            var done=0L
+            var last=-1L
+            val lines=mutableListOf<String>()
+            ZipInputStream(from.buffered(65536)).use{zip->
+                val block=ByteArray(65536)
+                while(true){
+                    val entry=zip.nextEntry?:break
+                    if(entry.isDirectory)continue
+                    val out=File(part,entry.name)
+                    require(out.canonicalPath.startsWith(part.canonicalPath+File.separator)&&lines.size<2000)
+                    out.parentFile?.mkdirs()
+                    val hash=MessageDigest.getInstance("SHA-256")
+                    out.outputStream().use{to->
+                        while(true){
+                            val n=zip.read(block)
+                            if(n<0)break
+                            to.write(block,0,n)
+                            if(contents!=null)hash.update(block,0,n)
+                            done+=n
+                            require(done<=size+4_000_000)
+                            val percent=(done*100/size).coerceAtMost(99)
+                            if(percent!=last){last=percent;shown(percent)}
+                        }
                     }
+                    if(contents!=null)lines.add("${entry.name} ${hash.digest().hex()}\n")
                 }
             }
-        }
-        check(ready.createNewFile())
-        return folder
+            if(contents!=null)check(MessageDigest.getInstance("SHA-256").digest(lines.sorted().joinToString("").toByteArray()).hex()==contents){"Different voices"}
+            check(File(part,"complete").createNewFile())
+            folder.deleteRecursively()
+            check(part.renameTo(folder))
+        }finally{part.deleteRecursively()}
     }
-    private fun open(id:Int):OfflineTts {
-        engine?.let{return it}
-        val folder=unpack(id)
+    private fun ByteArray.hex()=joinToString(""){"%02x".format(it)}
+    /** Versions up to 0.8 unpacked the natural voices to this same folder. */
+    private val rich=File(app.noBackupFilesDir,"kokoro-986f8279")
+    override var natural by mutableStateOf(File(rich,"complete").exists())
+        private set
+    override var adding by mutableStateOf("")
+        private set
+    /** Opens Android's file picker. The Activity sets it. */
+    override var addNatural:(()->Unit)?=null
+    fun add(uri:android.net.Uri){
+        if(adding.endsWith("%"))return
+        adding="Adding voices · 0%"
+        Thread{
+            val said=try{
+                if(app.noBackupFilesDir.usableSpace<RichBytes+60_000_000)"There isn’t enough free space. The voices need 220 MB."
+                else{
+                    app.contentResolver.openInputStream(uri)!!.use{from->extract(from,rich,RichBytes,RichContents){n->ui.post{adding="Adding voices · $n%"}}}
+                    ""
+                }
+            }catch(e:Throwable){
+                android.util.Log.w("Milton","Voice file refused",e)
+                "That isn’t the Milton voice file, or its download is incomplete."
+            }
+            ui.post{adding=said;natural=File(rich,"complete").exists()}
+        }.start()
+    }
+    override fun removeNatural(){
+        natural=false
+        worker.execute{
+            if(loaded==0){engine?.release();engine=null}
+            // Without its marker the folder is unused, even if a file cannot be deleted.
+            File(rich,"complete").delete()
+            rich.deleteRecursively()
+        }
+    }
+    /** The model in memory: 0 for the natural voices, otherwise the quick voice's number. */
+    private var loaded=-1
+    private fun open(id:Int,voice:Int):OfflineTts {
+        val want=if(voice<PhoneVoice)0 else voice
+        engine?.let{if(loaded==want)return it;it.release();engine=null}
+        val folder=if(want==0)rich else File(app.noBackupFilesDir,"quick-1")
+        if(!File(folder,"complete").exists()){
+            check(want!=0){"No natural voices"}
+            extract(app.assets.open("quick.zip"),folder,QuickBytes,null){say(id,"First-time voice setup · $it%")}
+        }
         say(id,"Loading the voice…")
         fun asset(name:String)=File(folder,name).absolutePath
-        val model=OfflineTtsKokoroModelConfig(model=asset("model.int8.onnx"),voices=asset("voices.bin"),
-            tokens=asset("tokens.txt"),dataDir=asset("espeak-ng-data"),lang="en")
         val threads=(Runtime.getRuntime().availableProcessors()/2).coerceIn(2,4)
-        val config=OfflineTtsConfig(model=OfflineTtsModelConfig(kokoro=model,numThreads=threads))
-        return OfflineTts(null,config).also{check(it.numSpeakers()>26);engine=it}
+        val model=if(want==0)OfflineTtsModelConfig(kokoro=OfflineTtsKokoroModelConfig(model=asset("model.int8.onnx"),voices=asset("voices.bin"),
+            tokens=asset("tokens.txt"),dataDir=asset("espeak-ng-data"),lang="en"),numThreads=threads)
+        else OfflineTtsModelConfig(vits=OfflineTtsVitsModelConfig(model=asset(if(want==QuickVoice)"clara.onnx" else "miles.onnx"),
+            tokens=asset("tokens.txt"),dataDir=asset("espeak-ng-data")),numThreads=threads)
+        return OfflineTts(null,OfflineTtsConfig(model=model)).also{check(it.numSpeakers()>if(want==0)26 else 0);engine=it;loaded=want}
     }
     private fun system():TextToSpeech {
         phone?.let{return it}
@@ -145,7 +198,7 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
         making=f
         val part=File(clips,"part")
         part.delete()
-        if(voice==2){
+        if(voice==PhoneVoice){
             val tts=system()
             say(id,"Preparing speech…")
             val latch=CountDownLatch(1)
@@ -158,10 +211,10 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
             check(tts.synthesizeToFile(text,Bundle(),part,"clip")==TextToSpeech.SUCCESS)
             check(latch.await(30,TimeUnit.SECONDS)&&ok&&part.length()>44)
         }else {
-            val tts=open(id)
+            val tts=open(id,voice)
             say(id,"Preparing speech…")
             val start=SystemClock.elapsedRealtime()
-            val audio=tts.generate(text,if(voice==0)3 else 26,1f)
+            val audio=tts.generate(text,when(voice){0->3;1->26;else->0},1f)
             check(audio.samples.isNotEmpty())
             val took=(SystemClock.elapsedRealtime()-start)/1000f
             val lasts=audio.samples.size.toFloat()/audio.sampleRate
@@ -337,7 +390,10 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
         worker.shutdown()
     }
     private companion object{
-        const val VoiceBytes=160_453_833L
+        const val RichBytes=160_453_833L
+        /** Hash of the sorted names and hashes inside the natural voice file. prepare-voices.py checks it. */
+        const val RichContents="34cb725c7172aeecae0f40400eae1ed5b84926483d90179621d54c4d0712d5f2"
+        const val QuickBytes=39_580_622L
         const val ClipLimit=400L*1024*1024
     }
 }

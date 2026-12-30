@@ -6,7 +6,7 @@
 | --- | --- |
 | Choose the next task and record progress | [Delivery tracker and UX review](docs/implementation-plan.md#delivery-tracker) |
 | Handle Markdown, TXT and Android defaults | [Format coverage and opening behavior](docs/documents.md) |
-| Avoid downloading the whole speech model with every APK | [Optional voice packs and upgrade tests](docs/voice-packs.md) |
+| The optional natural voice file and voice measurements | [Optional voice packs and upgrade tests](docs/voice-packs.md) |
 | Download a CI build or publish a release | [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) |
 | Build or test on a fresh cloud machine | [Cloud build and verification](docs/cloud-build.md) |
 | Trace an import, page turn, annotation or narration callback | [Architecture and persisted data](docs/architecture.md) |
@@ -31,7 +31,7 @@ Milton should feel like a quiet personal library. Take the quick access and clar
 | Folder management | Persistent read grant, recursive checks on foreground entry, manual refresh, duplicate detection, unlink and confirmed removal, for any number of folders | No continuous background watcher. Changes can create a new edition. No missing-file repair or full cache manager. |
 | Reading | PDF with pinch zoom, sharp tiles, column fit, search, selection, highlights and outline. Continuous or swiped pages. Reflowable EPUB, Markdown, TXT and FB2, image-based CBZ and limited CBR | EPUB styling is partial. Scans have no OCR. No editing or form filling. |
 | Annotations | Page bookmarks, notes, highlights in text and PDF, saved passages in the transcript. Backup and restore of the whole library, and notes shared as text | Stored locally outside the source document. Backups are made by hand. Uninstalling without one loses everything. No cloud sync. |
-| Listening | Two bundled Kokoro voices and the phone’s own voice. Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning, sleep timer | Kokoro may be slower than playback on some phones. No word timestamps. |
+| Listening | Clara and Miles in the app, Heart and George as an optional file, and the phone’s own voice. Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning, sleep timer | Kokoro may be slower than playback on some phones. No word timestamps. |
 | Appearance | Follows Android light or dark. Light, sepia, dark and OLED themes, optional PDF tint, text size, spacing, margins, sans serif, motion and haptic preferences | The widget has not been seen on a real launcher. |
 
 ## What the owner asked for
@@ -66,7 +66,7 @@ Use the [live task table](docs/research-paper-listening.md#live-implementation-t
 
 Use the [delivery tracker](docs/implementation-plan.md#delivery-tracker) as the current work queue. In order:
 
-1. **VOICE-2.** Ask the owner how listening behaves on their phone. If Kokoro is slow there, measure a lighter voice. Check the 0.8 sleep timer with the screen off.
+1. **VOICE-2.** Ask the owner how listening behaves on their phone. Ask which voice they prefer as the default. Check the 0.8 sleep timer with the screen off.
 2. **UX-3 and PERF-1.** Measure frame timing on a phone.
 3. **DOC-3.** EPUB and comics fidelity, then further formats.
 4. **LIB-1.** Repair of missing files and scoped cache clearing.

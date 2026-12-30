@@ -111,7 +111,7 @@ At normal zoom, after a 90 ms delay the reader requests the next page in the cur
 
 `Voice` makes one sentence at a time on a serial worker. Each clip is named by a hash of voice and text and written under that name only when complete, so repeats and rereading cost nothing. Neural speech is stored as 56 kbps AAC in `cacheDir/speech`, up to 400 MB. Android may clear it. When a sentence is not saved, `opening` splits it at an early clause so sound can start sooner. A running native synthesis cannot be cancelled, and its clip is still kept.
 
-Voices 0 and 1 are Kokoro speakers 3 and 26. Voice 2 is Android's own engine, restricted to voices that work offline. `slow` compares recent synthesis time with playback time, and the listener then offers voice 2.
+Voices 0 and 1 are Kokoro speakers 3 and 26 and need the natural voice file. Voice 2 is Android's own engine, restricted to voices that work offline. Voices 3 and 4 are the Piper voices in `assets/quick.zip`. Only one model is in memory. A saved choice of 0 or 1 without its file falls back to 3 and is kept. `slow` compares recent synthesis time with playback time, and the listener then offers a faster voice.
 
 The main thread owns `MediaPlayer` and audio focus. Moving to the next sentence keeps focus. Pause retains the current player. A transient focus loss, such as a call, pauses and then resumes. A permanent loss or unplugged headphones stop playback. A wake lock is held only while playing, with a ten-minute limit renewed for each sentence.
 

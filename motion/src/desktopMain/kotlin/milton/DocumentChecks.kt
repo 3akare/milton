@@ -112,3 +112,27 @@ internal fun checkComics(){
         println("RAR5, solid, locked and damaged comics passed")
     }finally{root.deleteRecursively()}
 }
+
+/** Heart and George need their file. A saved choice waits for it, and quick voices stand in. */
+internal fun checkVoices(){
+    fun starts(saved:String,rich:Boolean):Int {
+        val s=State()
+        if(saved.isNotEmpty())s.put("voice",saved)
+        val b=Book("v.txt","V","",0,"",splitPages("One. Two."),source=TextSource("One. Two."))
+        val engine=object:Narrator{
+            override val natural=rich
+            override fun prepare(text:String,upcoming:List<String>,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){}
+            override fun transport(playing:Boolean,speed:Float){}
+            override fun stop(){}
+        }
+        val scope=kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Job())
+        return Talk(s,b,engine,scope).voice.also{
+            scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+            check(s.item("voice")==saved)
+        }
+    }
+    check(starts("",false)==QuickVoice&&starts("",true)==0)
+    check(starts("1",false)==QuickVoice&&starts("1",true)==1)
+    check(starts("2",false)==PhoneVoice&&starts("4",true)==4&&starts("99",false)==voices.lastIndex)
+    println("Voice choices passed")
+}

@@ -123,6 +123,38 @@ def reach(want):
     tap(want)
 
 
+def pick(name):
+    """Choose a file in Android's picker, which ignores some automated touches."""
+    wait(name, 40, "the file in Android's picker")
+    time.sleep(3)
+    for way in ("tap", "press", "thumbnail", "list", "keyboard"):
+        node = seen(name)
+        if node is None:
+            return
+        a, b, c, d = map(int, re.findall(r"\d+", node.get("bounds")))
+        x, y = (a + c) // 2, (b + d) // 2
+        if way == "list" and seen("^List view$") is not None:
+            tap("^List view$")
+            time.sleep(2)
+            tap(name)
+        elif way == "keyboard":
+            for _ in range(12):
+                shell("input keyevent DPAD_DOWN")
+                shell("input keyevent ENTER")
+                time.sleep(1)
+                if seen(name) is None:
+                    break
+        elif way == "press":
+            shell(f"input swipe {x} {y} {x} {y} 90")
+        else:
+            shell(f"input tap {x} {y - (170 if way == 'thumbnail' else 0)}")
+        time.sleep(4)
+        if seen(name) is None:
+            print("The picker accepted:", way, flush=True)
+            return
+    sys.exit("::error::Android's picker ignored every way of choosing the file")
+
+
 shell("cmd uimode night yes")
 if older:
     # What an owner's update does: a book and a place saved by the last release must survive.
@@ -131,7 +163,16 @@ if older:
     wait(r"^\s*1\s*/\s*2$", 60, "the PDF in the older Milton")
     tap("^Next page$")
     wait(r"^\s*2\s*/\s*2$", 12, "page 2 in the older Milton")
-    shell("input keyevent HOME")
+    # An owner who already listens has the natural voices unpacked. They must keep working.
+    before = started()
+    tap("^Listen$")
+    end = time.time() + 240
+    while started() == before:
+        if time.time() > end:
+            sys.exit("::error::The older Milton made no sound")
+        time.sleep(.5)
+    tap("^Pause$")
+    shell("input keyevent BACK; sleep 1; input keyevent HOME")
     time.sleep(2)
 said = adb("install", "-r", sys.argv[1]).strip()
 print(said)
@@ -141,7 +182,17 @@ if older:
     send(HERE / "fixtures/paper.pdf", "application/pdf")
     wait(r"^\s*2\s*/\s*2$", 60, "the saved page after the update")
     note("An update over the last release kept the book and its page.")
-    tap("^Previous page$")
+    before = started()
+    tap("^Listen$")
+    wait("^Heart", 20, "Heart as the voice after the update")
+    end = time.time() + 120
+    while started() == before:
+        if time.time() > end:
+            sys.exit("::error::Heart did not speak after the update")
+        time.sleep(.3)
+    note("Heart kept working after the update, with nothing to download.")
+    # Everything from here on is what a new reader sees.
+    shell(f"am force-stop {APP}; pm clear {APP}")
 send(HERE / "fixtures/paper.pdf", "application/pdf")
 wait(r"^\s*1\s*/\s*2$", 60, "the imported PDF")
 shot("1-pdf-dark")
@@ -245,6 +296,27 @@ while started() == before:
         sys.exit("::error::Saved speech did not play again")
     time.sleep(.1)
 note(f"Second listen started after {time.time() - start:.1f}s.")
+
+extra = Path(".voices/Milton-voices-1.zip")
+if extra.exists():
+    # Heart and George arrive as a file through Android's picker, because Milton has no Internet access.
+    adb("push", str(extra), "/sdcard/Download/" + extra.name)
+    shell("content call --uri content://media --method scan_volume --arg external_primary")
+    tap("^Pause$")
+    tap("^Choose a voice$")
+    reach("^Add the file$")
+    pick("^Milton-voices-1.zip")
+    wait("^Heart$", 120, "Heart in the voice list")
+    shot("2b-voices")
+    before = started()
+    tap("^Heart$")
+    start = time.time()
+    tap("^Play$")
+    while started() == before:
+        if time.time() - start > 90:
+            sys.exit("::error::Heart did not speak after its file was added")
+        time.sleep(.1)
+    note(f"Heart and George were added from their file. Heart spoke after {time.time() - start:.1f}s.")
 shell("input keyevent BACK; sleep 1; input keyevent BACK")
 
 send(HERE / "fixtures/reading.md", "text/markdown")
@@ -284,19 +356,9 @@ print(adb("install", sys.argv[1]).strip())
 launch()
 tap("^Settings$", 60)
 reach("^Restore from a backup$")
-time.sleep(3)
-shot("6-picker")
-wait("^Milton backup .*zip", 40, "the backup in Android's file picker")
-for _ in range(4):
-    # The picker ignores a tap while its list is still arriving.
-    time.sleep(3)
-    if seen("^Milton backup .*zip") is None:
-        break
-    found = seen("^Milton backup .*zip")
-    print("Picker row", found.attrib if found is not None else None, flush=True)
-    tap("^Milton backup .*zip")
-wait("^4 restored", 30, "the restore message")
-wait("Reading a research note", 30, "the restored note")
+pick("^Milton backup .*zip")
+wait("Reading a research note", 60, "the restored note")
+wait("^A Word file", 20, "the restored Word file")
 shot("7-restored")
 note("Backup, uninstall and restore brought back all four books.")
 

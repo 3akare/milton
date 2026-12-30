@@ -2,7 +2,17 @@
 
 [Delivery tracker](implementation-plan.md#delivery-tracker) · [Current listening path](architecture.md#listening-pipeline) · [Reading order](research-paper-listening.md)
 
-**Decision for the next Android builds.** Keep the reader small. Install speech data only when the reader chooses a voice. Reuse a compatible installed model through normal app upgrades, including test builds. This is a design and host experiment. The 0.5 test APK still bundles the data.
+**Shipped in 0.8.** The APK holds two quick voices, Clara and Miles (Piper medium int8, trained on public-domain recordings). It went from 168 MB to 69 MB. Heart and George are `Milton-voices-1.zip`, published once under the `voices-1` release. The reader downloads it in a browser and adds it through Android's picker, so Milton still has no Internet permission. `Voice.add` checks a hash of the contents, unpacks to a side folder and then moves it into `kokoro-986f8279`. That is the folder 0.5 to 0.7 used, so those installs keep both voices with nothing to download.
+
+| Voice, 2 threads, 4-core server | Work per second of speech | First sentence |
+| --- | ---: | ---: |
+| Heart (Kokoro int8) | 0.73 s | 1.5 s |
+| Clara | 0.16 s | 0.4 s |
+| Miles | 0.17 s | 0.3 s |
+
+Whisper tiny.en transcribed three test sentences from each voice with small slips on numbers. Leaving out the pronunciation data for other languages gives identical samples and saves 17 MB. Nobody has judged the sound on a phone yet. The notes below are the earlier design.
+
+**Earlier decision for the Android builds.** Keep the reader small. Install speech data only when the reader chooses a voice. Reuse a compatible installed model through normal app upgrades, including test builds. This is a design and host experiment. The 0.5 test APK still bundles the data.
 
 ## What the measurements say
 

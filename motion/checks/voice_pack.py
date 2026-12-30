@@ -67,7 +67,7 @@ def main():
     tool = args.tool.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix="speech-test-", dir=".voices") as work:
         root = Path(work).resolve()
-        with zipfile.ZipFile(".voices/assets/kokoro.zip") as pack:
+        with zipfile.ZipFile(".voices/Milton-voices-1.zip") as pack:
             if pack.getinfo("voices.bin").file_size != TABLE_BYTES:
                 raise ValueError("Unexpected voice layout. Check the pinned model version.")
             pack.extractall(root)

@@ -1,4 +1,4 @@
-Milton 0.5 Android test build
+Milton for Android
 
 PDFBox-Android 2.0.27.0, Tom Roush and Apache PDFBox contributors
 https://github.com/TomRoush/PdfBox-Android
@@ -13,7 +13,12 @@ Kokoro-82M v1.0, hexgrad
 https://huggingface.co/hexgrad/Kokoro-82M
 Apache License 2.0. Int8 multilingual export and speaker embeddings from
 https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
-The app selects af_heart and bm_george. Model data is bundled for local inference.
+The app selects af_heart and bm_george. Their data is an optional file that the reader adds.
+
+Clara and Miles, Piper voices en_US-ljspeech-medium and en_US-norman-medium
+https://huggingface.co/rhasspy/piper-voices
+Trained on public-domain recordings from the LJ Speech Dataset and LibriVox.
+Int8 exports from https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
 
 eSpeak NG phoneme data and speech processing
 https://github.com/espeak-ng/espeak-ng
