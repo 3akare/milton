@@ -16,7 +16,7 @@ The notebook in the reading bar opens **Highlights & notes**. It lists the words
 
 ## What changed in 0.8
 
-0.8 is not published yet. The [handoff](../HANDOFF.md#where-things-stand) says which build is which.
+Published as [v0.8](https://github.com/3akare/milton/releases/tag/v0.8).
 
 - **One voice.** It comes with the app and works offline. The voice list, the phone voice and the extra download are gone.
 - **Highlights and notes** belong to the exact words you choose. Page notes from earlier builds stay readable.

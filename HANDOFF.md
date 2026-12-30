@@ -2,6 +2,9 @@
 
 Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-tracker), which lists done, doing and to do for every version. State as of 30 December 2026.
 
+
+**Latest: [v0.8](https://github.com/3akare/milton/releases/tag/v0.8) is published** from dc04c96, with every CI job green. Older notes below that call 0.8 unpublished are out of date. The owner has not tried it on a phone yet.
+
 ## Where things stand
 
 - **Latest numbered release:** [v0.7](https://github.com/3akare/milton/releases/tag/v0.7), commit [d20afa5](https://github.com/3akare/milton/commit/d20afa5). The owner tried 0.7 on their phone, and their feedback sets the work for 0.8.
