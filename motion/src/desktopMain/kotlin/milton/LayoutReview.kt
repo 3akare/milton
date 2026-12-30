@@ -38,6 +38,8 @@ internal fun reviewLayouts(){
             }
             s.listen(autoplay=false)
             save("listen")
+            repeat(4){s.talk!!.sleepLater()}
+            save("listen")
         }finally{scene.close()}
     }
 }

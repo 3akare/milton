@@ -111,13 +111,19 @@ internal class State(
 ) {
     private fun number(key:String,d:Int)=load(key)?.toIntOrNull()?:d
     val books=mutableStateListOf<Book>().apply { addAll(samples()) }
-    var folderName by mutableStateOf("")
+    /** Linked folders, as address to name. */
+    val folders=mutableStateMapOf<String,String>()
+    var backUp:(()->Unit)?=null
+    var restore:()->Unit={}
+    /** A backup or restore in progress. */
+    var busy by mutableStateOf("")
+    var share:((String,String)->Unit)?=null
     var bytes by mutableLongStateOf(0L)
     var scanning by mutableStateOf(false)
     var scanInfo by mutableStateOf("")
     var addFolder:(()->Unit)?=null
     var scanFolder:()->Unit={}
-    var unlink:()->Unit={}
+    var unlink:(String)->Unit={}
     var removeBook:(Book)->Unit={}
     var hydrate:(Book,Boolean)->Unit={_,_->}
     var narrator:Narrator?=null
@@ -342,6 +348,22 @@ internal class State(
         val legacy=(0 until b.count).asSequence().filter{n->annotated("${b.id}:$n")}.map{b.offset(it)}
         return (legacy+passages(b).map{it.at}+item("anchors:"+b.id).split(',').asSequence().mapNotNull{it.toIntOrNull()}
             .filter{it in 0 until b.length && annotated(b.key(it))}).distinct().sorted().toList()
+    }
+    /** Every note and highlight in one book, as Markdown. */
+    fun written(b:Book)=buildString{
+        append("# ${b.title}\n")
+        if(b.author.isNotBlank()&&b.author!="On this device")append("${b.author}\n")
+        fun quote(at:Int,words:String,note:String=""){
+            append("\n**${b.label(at)}**\n")
+            if(words.isNotBlank())append("\n> ${words.trim().replace(Regex("\\s+")," ")}\n")
+            if(note.isNotBlank())append("\n${note.trim()}\n")
+        }
+        val marks=passages(b).map{Triple(it.at,if(b.stub||b.pdf!=null)"" else b.text.substring(it.at,it.end),"")}+
+            quads(b).map{Triple(it.page,it.label,"")}+pins(b).map{Triple(it.at,it.label,"")}+
+            saved(b).mapNotNull{at->item("note"+b.key(at)).takeIf{it.isNotBlank()}?.let{Triple(at,"",it)}}
+        marks.sortedBy{it.first}.forEach{quote(it.first,it.second,it.third)}
+        val pages=saved(b).filter{item("bookmark"+b.key(it))=="1"}
+        if(pages.isNotEmpty())append("\nBookmarks: "+pages.joinToString(", "){b.label(it)}+"\n")
     }
     fun recordAnchor(){
         val b=reader?:return

@@ -41,7 +41,7 @@ android {
         excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
         useLegacyPackaging = true
     }
-    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=7; versionName="0.7" }
+    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=8; versionName="0.8" }
     buildTypes {
         getByName("release") {
             isMinifyEnabled=true

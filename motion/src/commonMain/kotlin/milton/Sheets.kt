@@ -184,6 +184,15 @@ import milton.assets.*
                     Panel.LibrarySettings->{
                         Appearance(s)
                         if(s.addFolder!=null)Line("Files & storage",Res.drawable.icfolder){s.panel=Panel.Storage}
+                        s.backUp?.let{save->
+                            HorizontalDivider()
+                            if(s.busy.isNotEmpty())Text(s.busy,Modifier.padding(vertical=14.dp))
+                            else{
+                                Line("Back up library",Res.drawable.iccopy){save()}
+                                Line("Restore from a backup",Res.drawable.icbookopen){s.restore()}
+                            }
+                            Detail("One file with your books, notes, highlights and places. Restoring adds to this library and never removes anything.")
+                        }
                     }
                     Panel.Sort->{
                         listOf("Recent","Title","Author").forEachIndexed{i,t->Line(t,checked=s.sort==i){s.sort=i;s.panel=null}}
@@ -195,17 +204,16 @@ import milton.assets.*
                         Text("Milton keeps a private copy of each import. Originals stay where they are.")
                         Spacer(Modifier.height(14.dp))
                         HorizontalDivider()
-                        if(s.folderName.isEmpty()){
-                            Line("Link a folder",Res.drawable.icfolder){s.addFolder?.invoke()}
-                            Detail("Milton checks the folder and its subfolders when you return to the app.")
-                        }else{
-                            Text(s.folderName,Modifier.padding(vertical=14.dp))
-                            Detail(s.scanInfo)
-                            if(!s.scanning){
-                                Line("Check for new books",Res.drawable.icsearch){s.scanFolder()}
-                                Line("Stop checking this folder",Res.drawable.icx){s.unlink()}
+                        s.folders.entries.sortedBy{it.value.lowercase()}.forEach{(address,name)->
+                            Row(verticalAlignment=Alignment.CenterVertically){
+                                Text(name,Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
+                                Tap(Res.drawable.icx,"Stop checking $name"){s.unlink(address)}
                             }
                         }
+                        if(s.scanInfo.isNotEmpty())Detail(s.scanInfo)
+                        if(s.folders.isNotEmpty()&&!s.scanning)Line("Check for new books",Res.drawable.icsearch){s.scanFolder()}
+                        Line(if(s.folders.isEmpty())"Link a folder" else "Link another folder",Res.drawable.icfolder){s.addFolder?.invoke()}
+                        if(s.folders.isEmpty())Detail("Milton checks linked folders and their subfolders when you return to the app.")
                         Line("View imported books",Res.drawable.icbookopen){s.panel=null;s.tab=1;s.filter="My imports"}
                     }
                     Panel.Remove->if(b!=null){
@@ -263,6 +271,7 @@ import milton.assets.*
                         if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
                         if(panel==Panel.Notes){
                             Line("Edit note for ${b.label(s.position)}",Res.drawable.icpencil){s.editing=s.item("note"+b.key(s.position));s.panel=Panel.Edit}
+                            s.share?.let{send->if(s.hasMarks(b))Line("Share notes & highlights",Res.drawable.iccopy){send(b.title,s.written(b))}}
                             QuadList(s,b)
                             val pins=s.pins(b)
                             if(pins.isNotEmpty())Detail("Saved passages")

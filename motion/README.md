@@ -1,10 +1,17 @@
-# Milton · Android reader 0.7
+# Milton · Android reader 0.8
 
 Milton uses Kotlin Multiplatform and Compose Multiplatform. The Android app targets Android 9 (API 28) and later. It uses the centered Newsreader M and six illustrated sample books. The library is local. Define passes only the selected text to an external Android dictionary or text processor, which may have its own network policy. This prototype has no server, account, analytics, sync, or network permission.
 
 ## Opening documents from other apps
 
 If Android shows Milton in **Open with**, choose **Always** when offered to reuse that choice for matching requests. A sender that forces a chooser or uses its own viewer can behave differently. Share and the + picker are separate actions. See [the Android defaults guide](../docs/documents.md#what-a-reader-can-do-today).
+
+## What changed in 0.8
+
+- **Back up and restore** from Settings. One file holds your books, notes, highlights and places. Restoring adds to what is already here and removes nothing.
+- **Share notes and highlights** for a book as text.
+- **Sleep timer** while listening. Tap the moon for 15, 30 or 60 minutes, or the end of the page or chapter.
+- **Several linked folders**, each removable on its own.
 
 ## What changed in 0.7
 

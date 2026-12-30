@@ -134,6 +134,7 @@ fun main(){
     checkAnchors()
     checkPages()
     checkFormats()
+    checkBackup()
     val s=State()
     val cueTest="Dr. Milton walked. Then came rain! "+"unbroken".repeat(40)
     val pieces=cues(cueTest)
@@ -403,7 +404,12 @@ fun main(){
             check(s.reader?.id=="64317" && s.position==0)
             s.back()
             hold("switched")
-            s.folderName="Books"
+            s.addFolder={}
+            s.backUp={}
+            s.folders["a"]="Books"
+            s.folders["b"]="Papers/2026"
+            s.panel=Panel.LibrarySettings
+            hold("settings")
             s.scanInfo="6 checked · 2 added"
             s.panel=Panel.Storage
             hold("storage")
@@ -415,6 +421,8 @@ fun main(){
             s.savePassage()
             s.message=""
             hold("highlight")
+            s.put("note"+s.books.first().key(0),"A thought")
+            s.written(s.books.first()).let{check("> "+s.books.first().text.take(36).trim().replace(Regex("\\s+")," ") in it&&"A thought" in it){it}}
             s.continuous=true
             hold("scroll")
             s.continuous=false
@@ -450,6 +458,21 @@ fun main(){
             check(!s.playing&&s.position==2)
             s.endListening()
             hold("endSpeech")
+            s.listen(0,0)
+            hold("napStart")
+            repeat(4){s.talk!!.sleepLater()}
+            hold("nap")
+            check(s.talk!!.napLabel=="Page end")
+            audio.finish()
+            check(s.playing&&audio.passage=="Last sentence.")
+            audio.finish()
+            hold("napDone")
+            check(!s.playing&&!audio.playing&&s.position==1&&audio.passage=="Read this page."&&s.talk!!.nap==0)
+            s.talk!!.play(true)
+            hold("napWoke")
+            check(audio.playing)
+            s.endListening()
+            hold("napEnd")
             s.listen(pin.at,pin.start,false)
             hold("savedPdf")
             check(!audio.playing&&audio.passage=="Last sentence.")

@@ -1,6 +1,6 @@
 # Milton Android handoff
 
-**Current build** — 0.7 on `claude/pensive-faraday-812wfc`, a **test build** for Android 9 and newer. [Download the latest](https://github.com/3akare/milton/releases/download/test/Milton.apk). The previous baseline is [0.5, commit 811eb31](https://github.com/3akare/milton/commit/811eb31fcdf2ee4f2352fe73b5a923beda1356ec). CI has signed with the owner's permanent key since 30 December 2026 ([signing](docs/cloud-build.md#ci-builds-and-releases)), so later builds can update these. Earlier builds must be uninstalled once. Production signing, phone validation and distribution are open.
+**Current build** — 0.8 on `claude/pensive-faraday-812wfc`, a **test build** for Android 9 and newer. [Download the latest](https://github.com/3akare/milton/releases/download/test/Milton.apk). The previous baseline is [0.5, commit 811eb31](https://github.com/3akare/milton/commit/811eb31fcdf2ee4f2352fe73b5a923beda1356ec). CI has signed with the owner's permanent key since 30 December 2026 ([signing](docs/cloud-build.md#ci-builds-and-releases)), so later builds can update these. Earlier builds must be uninstalled once. Production signing, phone validation and distribution are open.
 
 | If you need to… | Start here |
 | --- | --- |
@@ -31,7 +31,7 @@ Milton should feel like a quiet personal library. Take the quick access and clar
 | Folder management | Persistent read grant, recursive checks on foreground entry, manual refresh, duplicate detection, unlink and confirmed removal | One tree. No continuous background watcher. Changes can create a new edition. No missing-file repair or full cache manager. |
 | Reading | PDF with pinch zoom, sharp tiles, column fit, search, selection, highlights and outline. Continuous or swiped pages. Reflowable EPUB, Markdown, TXT and FB2, image-based CBZ and limited CBR | EPUB styling is partial. Scans have no OCR. No editing or form filling. |
 | Annotations | Page bookmarks, notes, highlights in text and PDF, saved passages in the transcript | Stored locally outside the source document. No export, cloud sync, backup or restore. Uninstalling can lose all of it. |
-| Listening | Two bundled Kokoro voices and the phone’s own voice. Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning | Kokoro may be slower than playback on some phones. No word timestamps or sleep timer. |
+| Listening | Two bundled Kokoro voices and the phone’s own voice. Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning | Kokoro may be slower than playback on some phones. No word timestamps. |
 | Appearance | Follows Android light or dark. Light, sepia, dark and OLED themes, optional PDF tint, text size, spacing, margins, sans serif, motion and haptic preferences | No widgets or launcher shortcuts yet. |
 
 ## What the owner said about 0.5
@@ -62,10 +62,11 @@ Use the [live task table](docs/research-paper-listening.md#live-implementation-t
 
 Use the [delivery tracker](docs/implementation-plan.md#delivery-tracker) as the current work queue. In order:
 
-1. **VOICE-2.** Ask the owner how listening behaves on their phone. If Kokoro is slow there, measure a lighter voice. Then add a sleep timer.
-2. **DATA-2.** Backup and restore, before more people keep notes in Milton.
-3. **UX-3 and PERF-1.** Measure frame timing on a phone.
-4. **LIB-1.** Multiple folders and repair of missing files.
+1. **VOICE-2.** Ask the owner how listening behaves on their phone. If Kokoro is slow there, measure a lighter voice. Check the 0.8 sleep timer with the screen off.
+2. **UX-3 and PERF-1.** Measure frame timing on a phone.
+3. **UX-2.** Continue reading widget and launcher shortcuts.
+4. **DOC-3.** EPUB and comics fidelity, then further formats.
+5. **LIB-1.** Repair of missing files and scoped cache clearing.
 
 The storage work still includes multiple folder grants, repair, safe removal, indexed library performance and a round-trip backup. Do not treat a clean-install success as proof of a safe upgrade. The provider, performance and audio device checks remain open.
 

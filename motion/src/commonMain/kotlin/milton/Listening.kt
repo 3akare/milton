@@ -133,6 +133,34 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         private set
     var lines by mutableStateOf<List<Cue>?>(null)
         private set
+    /** An index into [naps], or 0 when off. */
+    var nap by mutableIntStateOf(0)
+        private set
+    var napLeft by mutableIntStateOf(0)
+        private set
+    /** Time is up. The current sentence may finish. */
+    private var drowsy=false
+    private var napping:Job?=null
+    val napLabel get()=if(nap==0)"" else if(nap==naps.lastIndex)if(b.pdf!=null)"Page end" else "Chapter end" else "$napLeft min"
+    fun sleepLater(){
+        napping?.cancel()
+        drowsy=false
+        nap=(nap+1)%naps.size
+        val minutes=naps[nap]
+        if(minutes>0)napping=scope.launch{
+            for(left in minutes downTo 1){napLeft=left;delay(60_000)}
+            // Never cut a sentence short.
+            if(s.playing)drowsy=true else nap=0
+        }
+    }
+    private fun finished(){
+        val from=current
+        val next=list.getOrNull(index+1)
+        val turned=next==null||b.pdf==null&&from!=null&&b.source?.chapters.orEmpty().any{it.start>from.at&&it.start<=next.at}
+        val rest=drowsy||nap==naps.lastIndex&&turned
+        if(rest){drowsy=false;nap=0;napping?.cancel()}
+        seek(index+1,play=!rest,following=!rest)
+    }
     /** The following page, read early so speech can run on across the turn. */
     private var after=emptyList<Cue>()
     private var loading:Job?=null
@@ -207,7 +235,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         if(engine==null){error="Audio is unavailable in this preview.";s.playing=false;return}
         engine.prepare(cue.say,upcoming(),voice,
             ready={ready=true},
-            ended={seek(index+1,following=true)},
+            ended={finished()},
             failed={error=if(voice==2)"The phone’s voice is unavailable. Check Text-to-speech in Android settings." else "Audio unavailable. Check free space and tap play to retry.";s.playing=false})
         drive()
     }
@@ -236,7 +264,11 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
     }
     fun faster(){rate=(rate+1)%speeds.size;s.put("speed",rate.toString())}
     fun close(){engine?.stop();s.announce(null)}
-    companion object{val speeds=listOf(1f,1.5f,2f)}
+    companion object{
+        val speeds=listOf(1f,1.5f,2f)
+        /** Off, minutes, then the end of the page or chapter. */
+        val naps=listOf(0,15,30,60,-1)
+    }
 }
 
 @Composable internal fun Listening(s:State,b:Book){
@@ -287,7 +319,14 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
             Modifier.press("Use the phone’s own voice"){talk.speak(2)}.padding(12.dp),color=p.accent,fontSize=14.sp,textAlign=TextAlign.Center)
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
             Text(voices[voice]+"  ⇄",Modifier.press("Switch voice"){talk.speak((voice+1)%voices.size)}.padding(vertical=14.dp))
-            Detail(if(!ready&&error.isEmpty())engine?.status?.ifEmpty{null}?:"Preparing speech…" else b.label(at))
+            Spacer(Modifier.weight(1f))
+            // One place for progress, the timer or the page, so large text never crowds it.
+            val waiting=if(!ready&&error.isEmpty())engine?.status?.ifEmpty{null}?:"Preparing speech…" else null
+            Row(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Sleep timer"){talk.sleepLater()},verticalAlignment=Alignment.CenterVertically){
+                CompositionLocalProvider(colors provides if(talk.nap>0)p.copy(ink=p.accent) else p){Glyph(Res.drawable.icmoon,18)}
+                Spacer(Modifier.width(8.dp))
+                Detail(waiting?:talk.napLabel.ifEmpty{b.label(at)})
+            }
         }
         Row(Modifier.padding(bottom=14.dp).frost().padding(8.dp,6.dp),verticalAlignment=Alignment.CenterVertically){
             Box(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Change speed"){talk.faster()},contentAlignment=Alignment.Center){

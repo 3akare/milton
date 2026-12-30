@@ -84,6 +84,7 @@ class MainActivity:ComponentActivity(){
     }
     override fun onDestroy(){
         Playback.show(applicationContext,null,null)
+        if(live===this)live=null
         voice.dispose()
         handler.removeCallbacks(flush)
         flush.run()
@@ -94,7 +95,12 @@ class MainActivity:ComponentActivity(){
     private val prefs by lazy{getSharedPreferences("milton",MODE_PRIVATE)}
     private val shelf by lazy{File(filesDir,"books").apply{mkdirs()}}
     // The same files can outlive this Activity during a configuration change.
-    private companion object { val imports=Mutex() }
+    private companion object {
+        val imports=Mutex()
+        /** The Activity on screen, which can change during a long restore. */
+        var live:MainActivity?=null
+        var notice=""
+    }
     private fun digest(f:File):String{
         val md=MessageDigest.getInstance("SHA-256")
         FileInputStream(f).use{input->
@@ -228,17 +234,79 @@ class MainActivity:ComponentActivity(){
             }else b
         }catch(e:Exception){if(!prefs.contains("title:"+f.name))f.delete();throw e}
     }}
-    private fun tree()=prefs.getString("tree",null)?.let{android.net.Uri.parse(it)}
+    /** 0.7 and earlier linked one folder under "tree". */
+    private fun trees()=(prefs.getString("trees",null)?:prefs.getString("tree",null)).orEmpty().lines().filter{it.isNotBlank()}.map{android.net.Uri.parse(it)}
+    private fun link(all:List<android.net.Uri>){
+        prefs.edit().putString("trees",all.distinct().joinToString("\n")).remove("tree").apply()
+        state?.let(::showFolders)
+    }
+    private fun folderName(uri:android.net.Uri)=android.provider.DocumentsContract.getTreeDocumentId(uri).substringAfter(':').ifBlank{"Storage"}
+    private fun showFolders(s:State){
+        val all=trees().associate{it.toString() to folderName(it)}
+        s.folders.keys.retainAll(all.keys)
+        s.folders.putAll(all)
+    }
+    /** Runs outside the screen's lifetime, so turning the phone does not cut it short. */
+    private fun library(s:State,label:String,work:suspend ()->String){
+        if(s.busy.isNotEmpty())return
+        s.busy=label
+        handler.removeCallbacks(flush)
+        flush.run()
+        cleanup.launch{
+            val said=try{imports.withLock{work()}}catch(e:CancellationException){throw e}
+                catch(e:BadBackup){e.message.orEmpty()}
+                catch(e:Exception){android.util.Log.w("Milton","Backup",e);"That didn’t work. Check free space and try again."}
+            handler.post{s.busy="";(live?.state?:s).message=said}
+        }
+    }
+    private fun texts()=prefs.all.mapNotNull{(k,v)->(v as? String)?.let{k to it}}.toMap()
+    private fun backUp(s:State,uri:android.net.Uri)=library(s,"Backing up…"){
+        val data=texts()
+        val files=shelf.listFiles().orEmpty().filter{"title:"+it.name in data}
+        try{
+            contentResolver.openOutputStream(uri,"w")!!.use{out->
+                writeBackup(out,files,data){n->handler.post{s.busy="Backing up ${n+1} of ${files.size}…"}}
+            }
+        }catch(e:Exception){
+            runCatching{android.provider.DocumentsContract.deleteDocument(contentResolver,uri)}
+            throw e
+        }
+        "Backed up ${files.size} ${if(files.size==1)"book" else "books"} and your notes"
+    }
+    private fun restore(s:State,uri:android.net.Uri)=library(s,"Restoring…"){
+        val result=contentResolver.openInputStream(uri)!!.use{input->
+            readBackup(input,File(filesDir,"restore"),shelf,::texts){n->handler.post{s.busy="Checking book ${n+1}…"}}
+        }
+        val edit=prefs.edit()
+        result.changes.forEach{(k,v)->edit.putString(k,v)}
+        check(edit.commit())
+        var bad=0
+        result.books.forEachIndexed{i,f->
+            handler.post{s.busy="Adding ${i+1} of ${result.books.size}…"}
+            try{index(f,prefs.getString("title:"+f.name,null)?:"Restored book")}
+            catch(e:CancellationException){throw e}catch(_:Exception){bad++}
+        }
+        val said="${result.books.size-bad} restored · ${result.already} already here"+if(bad>0)" · $bad unreadable" else ""
+        // Start again from what is saved, so nothing on screen is out of date.
+        notice=said
+        handler.post{live?.recreate()}
+        said
+    }
     private suspend fun storage(s:State){
         s.bytes=withContext(Dispatchers.IO){shelf.listFiles().orEmpty().sumOf{it.length()}}
     }
     private suspend fun scan(s:State){
-        val uri=tree()?:return
-        if(s.scanning)return
+        val linked=trees()
+        if(linked.isEmpty()||s.scanning)return
         s.scanning=true
-        s.scanInfo="Checking folder…"
+        s.scanInfo="Checking…"
         try{
-            val files=withContext(Dispatchers.IO){contentResolver.findBooks(uri)}
+            val lost=mutableListOf<String>()
+            val files=withContext(Dispatchers.IO){linked.flatMap{uri->
+                try{contentResolver.findBooks(uri)}
+                catch(e:CancellationException){throw e}
+                catch(_:Exception){lost.add(folderName(uri));emptyList()}
+            }}
             var added=0
             var failed=0
             for(entry in files){
@@ -252,10 +320,11 @@ class MainActivity:ComponentActivity(){
                 }catch(e:CancellationException){throw e}catch(_:Exception){failed++}
             }
             storage(s)
-            s.scanInfo="${files.size} checked · $added added"+if(failed>0)" · $failed skipped" else ""
+            s.scanInfo="${files.size} checked · $added added"+(if(failed>0)" · $failed skipped" else "")+
+                if(lost.isEmpty())"" else "\nCan’t open ${lost.joinToString()}. Remove it here and link it again."
             if(added>0)s.message="$added added to your library"
         }catch(e:CancellationException){throw e}
-        catch(_:Exception){s.scanInfo="Can’t access the folder. Unlink and choose it again."}
+        catch(_:Exception){s.scanInfo="Couldn’t check for new books"}
         finally{s.scanning=false}
     }
     private var openJob:Job?=null
@@ -309,6 +378,7 @@ class MainActivity:ComponentActivity(){
             }
         }
         state=s
+        live=this
         if(savedInstanceState==null)accept(intent)
         s.narrator=voice
         s.announce={now->Playback.show(applicationContext,now,s)}
@@ -327,22 +397,29 @@ class MainActivity:ComponentActivity(){
             val folder=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->
                 if(uri!=null)try{
                     contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    prefs.edit().putString("tree",uri.toString()).apply()
-                    s.folderName=android.provider.DocumentsContract.getTreeDocumentId(uri)
+                    link(trees()+uri)
                     refreshed.trySend(Unit)
                 }catch(_:Exception){s.message="This provider didn’t grant folder access"}
             }
+            val saver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->if(uri!=null)backUp(s,uri)}
+            val opener=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)restore(s,uri)}
             LaunchedEffect(Unit){
+                s.backUp={saver.launch("Milton backup ${java.time.LocalDate.now()}.zip")}
+                s.restore={opener.launch(arrayOf("application/zip","application/octet-stream","application/x-zip-compressed"))}
+                s.share={title,text->
+                    if(text.length>200_000)s.message="There are too many notes to share at once"
+                    else startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT,title).putExtra(Intent.EXTRA_TEXT,text),null))
+                }
                 s.loadCover=::cover
                 s.addFolder={folder.launch(null)}
                 s.scanFolder={refreshed.trySend(Unit)}
-                s.unlink={
-                    tree()?.let{uri->runCatching{contentResolver.releasePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)}}
-                    prefs.edit().remove("tree").apply()
-                    s.folderName=""
+                s.unlink={address->
+                    runCatching{contentResolver.releasePersistableUriPermission(android.net.Uri.parse(address),Intent.FLAG_GRANT_READ_URI_PERMISSION)}
+                    link(trees().filter{it.toString()!=address})
                     s.scanInfo=""
                 }
-                s.folderName=tree()?.let{android.provider.DocumentsContract.getTreeDocumentId(it)}.orEmpty()
+                showFolders(s)
                 s.removeBook={b->scope.launch{remove(s,b)}}
                 s.hydrate={b,notes->
                     openJob?.cancel()
@@ -377,6 +454,7 @@ class MainActivity:ComponentActivity(){
                 }}
                 s.books.addAll(0,stored.filter{book->s.books.none{it.id==book.id}})
                 shelved=true
+                if(notice.isNotEmpty()){s.message=notice;notice=""}
                 if(restore!=null)s.books.find{it.id==restore}?.let{s.open(it)}
                 storage(s)
                 launch{for(event in refreshed)scan(s)}

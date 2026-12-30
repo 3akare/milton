@@ -1,7 +1,9 @@
-"""Drive a release APK on a connected emulator: import, swipe, theme, search and speech.
+"""Drive a release APK on a connected emulator: import, swipe, theme, speech, update and backup.
 
-Usage: python3 checks/device.py Milton.apk [screenshots-folder]
-The emulator needs adb root. It clears nothing outside Milton and its two test files.
+Usage: python3 checks/device.py Milton.apk [screenshots-folder] [older.apk]
+An older APK signed with the same key is installed first and updated.
+The emulator needs adb root. It uninstalls Milton
+to test a restore, and otherwise touches only its test files. Never run it on a phone in use.
 """
 import re
 import subprocess
@@ -13,6 +15,7 @@ from pathlib import Path
 APP = "app.readmilton.study"
 HERE = Path(__file__).parent
 shots = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+older = sys.argv[3] if len(sys.argv) > 3 else None
 
 
 def adb(*args, raw=False):
@@ -103,9 +106,41 @@ time.sleep(3)
 adb("wait-for-device")
 width, height = map(int, re.search(r"(\d+)x(\d+)", shell("wm size")).groups())
 mid = height // 2
-print(adb("install", "-r", sys.argv[1]).strip())
+
+
+def launch():
+    shell(f"am start -W -n {APP}/.MainActivity")
+
+
+def reach(want):
+    """Tap a row in the settings sheet, scrolling to it first."""
+    for _ in range(5):
+        if seen(want) is not None:
+            break
+        shell(f"input swipe {width // 2} {int(height * .82)} {width // 2} {int(height * .5)} 300")
+        time.sleep(1)
+    tap(want)
+
 
 shell("cmd uimode night yes")
+if older:
+    # What an owner's update does: a book and a place saved by the last release must survive.
+    print(adb("install", older).strip())
+    send(HERE / "fixtures/paper.pdf", "application/pdf")
+    wait(r"^\s*1\s*/\s*2$", 60, "the PDF in the older Milton")
+    tap("^Next page$")
+    wait(r"^\s*2\s*/\s*2$", 12, "page 2 in the older Milton")
+    shell("input keyevent HOME")
+    time.sleep(2)
+said = adb("install", "-r", sys.argv[1]).strip()
+print(said)
+if older:
+    if "Success" not in said:
+        sys.exit("::error::This build cannot update the older one")
+    send(HERE / "fixtures/paper.pdf", "application/pdf")
+    wait(r"^\s*2\s*/\s*2$", 60, "the saved page after the update")
+    note("An update over the last release kept the book and its page.")
+    tap("^Previous page$")
 send(HERE / "fixtures/paper.pdf", "application/pdf")
 wait(r"^\s*1\s*/\s*2$", 60, "the imported PDF")
 shot("1-pdf-dark")
@@ -219,3 +254,21 @@ shell("input keyevent BACK")
 wait("^Settings$", 20)
 shot("5-library-light")
 note("Markdown opened, and the theme followed Android without a restart.")
+
+# Back up, lose everything, and restore.
+tap("^Settings$")
+reach("^Back up library$")
+tap("(?i)^save$", 40)
+wait("^Backed up 2 books", 40, "the backup message")
+adb("uninstall", APP)
+print(adb("install", sys.argv[1]).strip())
+launch()
+tap("^Settings$", 60)
+reach("^Restore from a backup$")
+time.sleep(3)
+shot("6-picker")
+tap("^Milton backup .*zip", 40)
+wait("^2 restored", 60, "the restore message")
+wait("Reading a research note", 30, "the restored note")
+shot("7-restored")
+note("Backup, uninstall and restore brought back both books.")

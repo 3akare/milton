@@ -126,7 +126,15 @@ jobs:
           adb shell wm dismiss-keyguard
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Open, swipe, listen
-        run: python3 checks/device.py "$(ls ../dist/*.apk motion/dist/*.apk dist/*.apk 2>/dev/null | head -1)" device || { echo "Emulator log"; tail -30 emulator.log; free -m; exit 1; }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          apk=$(ls ../dist/*.apk motion/dist/*.apk dist/*.apk 2>/dev/null | head -1)
+          # 0.7 was the first release with the permanent key. Forks have no key and skip the update.
+          older=
+          case "$apk" in *temporary-key*) ;; *) gh release download v0.7 -p '*.apk' -O older.apk && older=older.apk;; esac
+          python3 checks/device.py "$apk" device $older || { echo "Emulator log"; tail -30 emulator.log; free -m; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

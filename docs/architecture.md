@@ -1,4 +1,4 @@
-# Milton 0.7 code and data map
+# Milton 0.8 code and data map
 
 [Project handoff](../HANDOFF.md) · [Build and test](cloud-build.md) · [Controls and supported files](../motion/README.md)
 
@@ -52,13 +52,19 @@ Paths below are relative to the Android app sandbox. Use Android's directory API
 
 Android backup is disabled in the manifest. The storage figure in the UI sums files under the books directory. It excludes the APK, unpacked speech model, caches and database.
 
+### Backup format
+
+[Backup.kt](../motion/src/jvmShared/kotlin/milton/Backup.kt) writes a zip with `books/<id>` for each import, then `milton.properties`. That file holds `format=1`, a `sum.<id>` digest per book and `data.<key>` for each preference that can travel. It comes last, so a file that was cut short is recognized. Folder links are left out, because Android's permission cannot be copied. A new kind of preference must be added to `prefixes` or `whole` there, or it will be missing from backups.
+
+Restoring unpacks to `filesDir/restore/`, checks every digest, then moves books to the shelf and commits preferences together. A book that is already present keeps its ID, and keys from the backup are renamed to it. Lists are joined, differing notes are kept one after the other, and the current phone wins for places and settings. The catalog and covers are rebuilt from the files. Raise `BackupFormat` only for a change an older Milton could not read safely.
+
 ### Preference keys and location units
 
 All keys below are literal templates. Replace `<id>` with the stable book ID. `State.put` updates a Compose cache and delegates persistence. Android batches ordinary string writes for about 180 ms and flushes pending writes on pause. Direct preference writes, SQL updates and filesystem changes are separate operations.
 
 | Keys | Meaning |
 | --- | --- |
-| `title:<id>`, `sha:<id>`, `tree` | Import registration, digest and one active tree URI. |
+| `title:<id>`, `sha:<id>`, `trees` | Import registration, digest and newline-separated tree URIs. `tree` is the single link from 0.7 and earlier. It is read when `trees` is absent and removed at the next change. |
 | `pos:<id>`, `p<id>`, `done:<id>` | Current position, legacy section or page, and completion. The legacy key has no colon after the p. |
 | `recent`, `history`, `seconds:<id>` | Resume ID, comma-separated history of up to 500 IDs and foreground reading seconds. |
 | `favorite<id>`, `shelves`, `shelf:<label>:<id>` | Favorite flag, newline-separated collection names and membership. |
