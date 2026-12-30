@@ -1,4 +1,4 @@
-# Milton 0.8 code and data map
+# Milton 0.9 code and data map
 
 [Project handoff](../HANDOFF.md) · [Build and test](cloud-build.md) · [Controls and supported files](../motion/README.md)
 
@@ -11,7 +11,7 @@ The Gradle project is [motion](../motion/build.gradle.kts). Android supplies the
 | Android lifecycle | [Manifest](../motion/src/androidMain/AndroidManifest.xml) and [MainActivity.kt](../motion/src/androidMain/kotlin/milton/MainActivity.kt) register the launcher and intents, attach platform callbacks to `State`, handle power and memory changes, and coordinate imports, lazy loading, removal, PDF drawing and extraction. |
 | Library storage | [Catalog.kt](../motion/src/androidMain/kotlin/milton/Catalog.kt) contains the SQLite schema and queries, document-tree traversal and provider change detection. |
 | Shared state | [Model.kt](../motion/src/commonMain/kotlin/milton/Model.kt) defines `Book`, `TextSource`, `Pdf`, `State`, stable locations, panels and preferences. [Samples.kt](../motion/src/commonMain/kotlin/milton/Samples.kt) supplies six built-in excerpts. |
-| Shell and navigation | [Milton.kt](../motion/src/commonMain/kotlin/milton/Milton.kt) provides the palette, fonts, reusable press feedback, cover transitions, reader dismissal, warm-up and reading timer. [Library.kt](../motion/src/commonMain/kotlin/milton/Library.kt) owns tabs, lists, filters, search, sorting and the dock. [Sheets.kt](../motion/src/commonMain/kotlin/milton/Sheets.kt) owns panel gestures and content. |
+| Shell and navigation | [Milton.kt](../motion/src/commonMain/kotlin/milton/Milton.kt) provides the palette, fonts, reusable press feedback, cover transitions, reader dismissal, warm-up and reading timer. [Settings.kt](../motion/src/commonMain/kotlin/milton/Settings.kt) is the settings page over the library. [Library.kt](../motion/src/commonMain/kotlin/milton/Library.kt) owns tabs, lists, filters, search, sorting and the dock. [Sheets.kt](../motion/src/commonMain/kotlin/milton/Sheets.kt) owns panel gestures and content. |
 | Text layout | [Flow.kt](../motion/src/commonMain/kotlin/milton/Flow.kt) measures a leaf, maps its displayed text back to source offsets and retains recently measured leaves. [ReadingSurface.kt](../motion/src/commonMain/kotlin/milton/ReadingSurface.kt) handles text selection, illustrations, continuous reading, zoom and tap behavior. |
 | Reader | [Reader.kt](../motion/src/commonMain/kotlin/milton/Reader.kt) builds the layout, renders PDF bitmaps and text, drives page turns, scrubbing, toolbars and adjacent-page preparation. |
 | EPUB, FB2 and comics | [EpubText.kt](../motion/src/jvmShared/kotlin/milton/EpubText.kt) parses EPUB metadata, spine order, XHTML, headings and supported styling. [Formats.kt](../motion/src/jvmShared/kotlin/milton/Formats.kt) handles FB2, bounded archive reads and comic ordering. [Comics.kt](../motion/src/androidMain/kotlin/milton/Comics.kt) decodes Android images and reads CBZ and CBR. |

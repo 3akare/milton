@@ -59,7 +59,6 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **Page turns must not flash.** In 0.7 the owner saw the page go dark, then bright, on every swipe, and wants a better transition.
 - **Use the best voice, and credit it.** Milton is open source and not for sale, so give full credit and include the licence wherever it is due. A voice marked “all rights reserved” (Piper’s Alan) still cannot ship, because credit alone does not grant permission. The owner wants it shipped and said “give me the best”.
 - **Working method:** run about three agents in parallel, each on Opus 5.6 at high effort, with one coordinator merging their work. Write down every preference the owner states here, on the day they state it. Do not waste time.
-- **0.9 and 1.0 ran alongside 0.8:** three more agents, two that work and cross-check each other and one (the owner suggested Sonnet) that documents. Paused later the same day until 0.8 is out (below).
 - Give builds as GitHub release links, never as files in the chat. Keep updates short and plain.
 - **2026-12-30:** “Pipelines must not keep failing: the owner gets an email for each failed or cancelled run.”
 - **2026-12-30:** “Narration must read like a person, as Google’s does. It read a full stop aloud as ‘dot’. Do not add an LLM unless it is the best approach.”
@@ -68,16 +67,17 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **2026-12-30:** **Books in the cloud,** the way Apple Books does it. “Save the book on the cloud, and then when I open the app I should be able to download it.” A book is imported and stays local; the reader can choose to upload it, and any other signed-in device sees it and can download it. **Books only:** no syncing of reading place, notes, highlights, bookmarks or collections; the reader will remember the page. The local database stays. Call the action “Upload to Cloud” or something as calm, not “Upload to Drive”. It goes to a folder for Milton in the reader's own Google Drive, with no server for the owner to run, and Milton goes online only to sign in, upload, list and download. Don't over-engineer it. ([Design](docs/cloud-sync.md).)
 - **2026-12-30:** Sync and the computer app are for later, within about four days. Until then, focus only on getting the Android app running perfectly.
 - **2026-12-30:** The owner heard a sample of the new voice (Supertonic 2, speaker 6) and approved it: “It sounds really good.” They have not heard it in the app.
-- **2026-12-30:** **Any phone must play speech well.** Do not answer with “if your phone can’t keep up”; solve it. Prepare speech before Play is pressed and keep it saved, so coming back plays at once without making it again. *(Being built, VOICE-1.)*
-- **2026-12-30:** **No status words on the listening screen.** “Preparing speech…” at the bottom left felt lame. The pause button curls into a circle, joins, spins while loading, then parts back into pause when sound starts. *(Being built, UX-9.)*
+- **2026-12-30:** **Any phone must play speech well.** Do not answer with “if your phone can’t keep up”; solve it. Prepare speech before Play is pressed and keep it saved, so coming back plays at once without making it again. 
+- **2026-12-30:** **No status words on the listening screen.** “Preparing speech…” at the bottom left felt lame. The pause button curls into a circle, joins, spins while loading, then parts back into pause when sound starts. 
 - **2026-12-30:** Declutter the whole app: very minimalist, with features that feel fluid.
-- **2026-12-30:** Finish 0.8 now. Work for later versions is paused until it is out.
 - **2026-12-30:** Talk in plain, simple English, like a person. Be explicit and give the details; do not summarize them away or use jargon.
 - **2026-12-30:** Raise known gaps with the owner; do not leave them in a document. Do not narrow the owner's scope in the name of minimalism. Plans already discussed stay in the plan unless the owner drops them.
 - **2026-12-30:** Write up all findings and plans, and push them to GitHub where they belong.
 - **2026-12-31:** **Write the plan and push it before building.** Do not build or fix anything until the owner says so.
 - **2026-12-31:** The voice must carry meaning from one sentence into the next. Speech must start at once and never stop between sentences.
 - **2026-12-31:** Search belongs in the library, in place, not on its own page. No repeated lists, no button without a clear use, and an arrow only where a page opens.
+- **2026-12-30:** The owner heard the paragraph reading beside v0.8’s and prefers it.
+- **2026-12-30:** The notification must show the Newsreader M, not another letter shape.
 - **2026-12-31:** Decide design questions from Apple’s design sense and what the owner has already said. Do not hand small choices back as questions.
 
 ## Mistakes not to repeat
@@ -100,23 +100,25 @@ Earlier agents did each of these. Plans were not written down, so check this lis
 
 ## What works and where it stops
 
-This describes the app code on the integration branch at 7b3f2e3. It changes as the 0.8 work is merged.
+This describes v0.9.
 
 | Area | Current implementation | Boundaries |
 | --- | --- | --- |
-| Library | Continue reading, cover grid, collections, favorites, history, elapsed time, sort and title/author/format search | Search filters the in-memory book list. History time includes foreground idle time. Large libraries are not measured on a phone. |
-| Android entry points | System picker, Open with, Share, multiple attachments, linked folders, a Continue reading widget and a launcher shortcut | All routes import private copies. There is no temporary open-in-place mode or whole-device scan. Providers must supply readable URIs. |
-| Folder management | Persistent read grant, recursive checks on foreground entry, manual refresh, duplicate detection, unlink and confirmed removal, for any number of folders | No continuous background watcher. Changes can create a new edition. A book whose private copy is gone is listed, not repaired. No full cache manager. |
-| Reading | PDF with pinch zoom, sharp tiles, column fit, search, selection, highlights and outline. Continuous or swiped pages. Reflowable EPUB, Markdown, TXT, FB2, Word and web pages, image-based CBZ and limited CBR | The owner saw page turns flash in 0.7. “Minutes left” still shows in text books. EPUB styling is partial. Scans have no OCR. No editing or form filling. |
-| Annotations | Page bookmarks, notes, highlights in text and PDF, saved passages in the transcript. Backup and restore of the whole library, and notes shared as text | The owner reports highlights covering a paragraph and page notes that cannot be seen. Restore has not passed an emulator check. Backups are made by hand. Uninstalling without one loses everything. No cloud sync. |
-| Listening | Stopgap voice list (see above). Column-aware PDF order, about three minutes prepared ahead, finished speech saved, screen-off playback with lock-screen controls, follow mode, seek, 1×, 1.5× and 2×, passage pinning, sleep timer | The PDF transcript shows one page at a time. Speed on a slow phone is the main failure reported. The owner heard a full stop read as “dot”. No word timestamps. |
-| Appearance | Follows Android light or dark. Light, sepia, dark and OLED themes, optional PDF tint, text size, spacing, margins, sans serif, motion and haptic preferences | The widget has not been seen on a real launcher. |
+| Library | Continue reading, cover grid, search in place, sort, favorites, collections that can be renamed, emptied and deleted | Not measured on a phone. The emulator opened 5,000 books in about 5 seconds. |
+| Settings | A page of its own: linked folders, appearance, reading, backup, storage and licences | The cloud drive will join the folders there. |
+| Android entry points | System picker, Open with, Share, several attachments, linked folders, a widget and a launcher shortcut | Every route imports a private copy. No whole-device scan. |
+| Folders | Any number, with subfolders. Checked when Milton returns to the front. Changed files are read again | No background watcher. Untested with real cloud providers. |
+| Reading | PDF with pinch zoom, search, selection, highlights and outline. EPUB, Word, RTF, OpenDocument, FB2, Markdown with its source, TXT, web pages, CBZ and CBR | EPUB styling is partial. No editing or form filling. |
+| Scanned pages | Read on the phone, then listened to, searched and highlighted like any page | Latin alphabet. Not sideways pages or handwriting. |
+| Annotations | Highlights and notes on exact words, bookmarks, saved passages, backup and restore, notes shared as text | Backups are made by hand. Uninstalling without one loses everything. |
+| Listening | One voice, whole paragraphs, the whole document, speech made ahead and saved, screen-off playback, sleep timer, 1×, 1.5× and 2× | Not timed on the owner’s phone. English only. No word timestamps. |
+| Appearance | Follows Android’s theme, or light, sepia, dark and OLED. PDF tint, text size, spacing, margins, sans serif, motion and haptics | The widget has not been seen on a real launcher. |
 
 ## What changed after the 0.4 test
 
 The owner reported uneven title transitions, a sheet handle that did nothing, and stutter when navigating between books and pages. Preserve these specific behaviors in regression tests.
 
-1. Library, Collections and Search share the same fixed title alignment and transition. Each list retains its own scroll position. Tapping the active tab returns to the top or exits a nested collection first.
+1. Library and Collections share the same fixed title alignment and transition. Each list keeps its own scroll position. Tapping the active tab returns to the top.
 2. A sheet tracks a downward pull from its header in stationary coordinates. Short pulls spring back. A longer pull or fling dismisses it. The handle also accepts a tap. The scrim and Android Back still work. The redundant sheet X is gone. The reader retains its own close control.
 3. Paginated reading moves the visible leaf and neighbor together. Direction reversal, zoom, selection, continuous scrolling and reduced motion need to coexist. Opening and closing should preserve the shelf location and the last reading position.
 4. Listening replaces the normal dock. The reader should be able to pause inside a sentence, tap another passage to resume there and return to a saved passage paused.
@@ -129,8 +131,8 @@ The owner wants a two-column paper read in the sequence a human would follow, wi
 
 The [delivery tracker](docs/implementation-plan.md#delivery-tracker) is the work queue, with exit checks.
 
-1. Finish and merge the 0.8 rows. Run the checks locally, including `device.py` on an emulator, then get a green CI run, device job included, on the commit to be released.
-2. Publish v0.8 ([how](docs/cloud-build.md#ci-builds-and-releases)) and ask the owner to try it on their phone. Listening comes first.
+1. The owner tries v0.9 on their phone, listening first. Ask for the line that tapping “Milton 0.9” in Settings shows.
+2. Fix what they report, as 0.9.1.
 3. Keep to the Android app. Cloud upload and the computer app wait until the owner returns to them.
 
 Do not treat a clean-install success as proof of a safe upgrade. Cloud upload and the computer app are not built. Android has no generic document-reader role. Milton registers for compatible intents and the user can choose Always when Android offers it. See [default-handler limitations](docs/documents.md#what-a-reader-can-do-today).
