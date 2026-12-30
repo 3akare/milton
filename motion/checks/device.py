@@ -105,14 +105,14 @@ print(adb("install", "-r", sys.argv[1]).strip())
 
 shell("cmd uimode night yes")
 send(HERE / "fixtures/paper.pdf", "application/pdf")
-wait(r"^1\s*/\s*2$", 60, "the imported PDF")
+wait(r"^\s*1\s*/\s*2$", 60, "the imported PDF")
 shot("1-pdf-dark")
 turns = 0
 for i in range(6):
     ahead = i % 2 == 0
     a, b = (.83, .2) if ahead else (.2, .83)
     shell(f"input swipe {int(width * a)} {mid} {int(width * b)} {mid} 120")
-    wait(r"^2\s*/\s*2$" if ahead else r"^1\s*/\s*2$", 12, f"page turn {i + 1}")
+    wait(r"^\s*2\s*/\s*2$" if ahead else r"^\s*1\s*/\s*2$", 12, f"page turn {i + 1}")
     turns += 1
 note(f"PDF opened from another app. {turns} of 6 quick swipes turned a page.")
 
