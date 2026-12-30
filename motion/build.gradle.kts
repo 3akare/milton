@@ -46,6 +46,12 @@ android {
     }
     // Four megabytes of tables for ciphers that no PDF uses.
     packaging.resources.excludes += "org/bouncycastle/pqc/**"
+    lint {
+        // Every remaining exception is explained in lint.xml.
+        warningsAsErrors = true
+        checkDependencies = false
+        lintConfig = file("lint.xml")
+    }
     defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=8; versionName="0.8" }
     buildTypes {
         getByName("release") {
