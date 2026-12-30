@@ -183,9 +183,10 @@ shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 time.sleep(3)
 note(f"With the screen off, {len(heard)} sentences started in 40s. Headset pause and next worked.")
 
-# The same controls in the notification shade. Only the notification says "Stop listening".
+# The same controls in the notification shade. Android's compact player shows the output
+# device, which Milton never does, and leaves out Stop.
 shell("cmd statusbar expand-notifications")
-wait("^Stop listening$", 25, "the playback notification")
+wait("^Phone speaker$", 25, "the playback notification")
 shot("notification")
 tap("^Pause$")
 end = time.time() + 15

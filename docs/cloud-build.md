@@ -128,7 +128,7 @@ Without the secrets, for example on a pull request from a fork, the APK name end
 | Evidence | Result and scope |
 | --- | --- |
 | Host checks | `previewMotion` passes, with the arrows, swipe and slider each turning a page. The transcript, seek, voice, speed and page-advance checks now run against `Talk`. |
-| Android 11 emulator in CI, accelerated | CI run on abe7159: 6 of 6 quick swipes and both arrows turned a page. First sound after 16.7 s including one-time setup, 2.1 s on the second listen. With the screen off, 10 sentences started in 40 s, the service stayed in the foreground, and headset pause and next worked. |
+| Android 11 emulator in CI, accelerated | CI run on abe7159: 6 of 6 quick swipes and both arrows turned a page. First sound after 16.7 s including one-time setup, 2.1 s on the second listen. With the screen off, 10 sentences started in 40 s, the service stayed in the foreground, and headset pause and next worked. A later run (f23fd6f) started 13. The player in the notification shade showed the book, page, previous, pause and next. |
 | Android 11 emulator, local | Splash recorded in dark mode: centered M, then the owner's shelf. |
 | Not verified | Calls interrupting speech, battery use, Bluetooth hardware, lock-screen appearance, Android 12 and newer, and any physical phone. |
 
