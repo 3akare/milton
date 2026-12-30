@@ -443,8 +443,7 @@ class MainActivity:ComponentActivity(){
                 }catch(_:Exception){s.message="This provider didn’t grant folder access"}
             }
             val saver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->if(uri!=null)backUp(s,uri)}
-            val voiceFile=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)voice.add(uri)}
-            voice.addNatural={voiceFile.launch(arrayOf("*/*"))}
+            LaunchedEffect(s.reader?.id){if(s.reader?.kind !in setOf(null,"CBZ","CBR"))voice.warm()}
             val opener=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)restore(s,uri)}
             LaunchedEffect(Unit){
                 s.backUp={saver.launch("Milton backup ${java.time.LocalDate.now()}.zip")}

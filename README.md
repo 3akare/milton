@@ -10,7 +10,7 @@ Read the [project handoff](HANDOFF.md) for current capabilities, product decisio
 
 The reader supports offline English narration, saved passages, Open with, sharing book files and a user-selected import folder. [See the guide](motion/README.md) for controls, storage and limitations.
 
-The [Android implementation plan](docs/implementation-plan.md) tracks the next work and actual review findings. Read the [document coverage and defaults guide](docs/documents.md), [optional voice pack design](docs/voice-packs.md) and [research-paper narration plan](docs/research-paper-listening.md). The APK includes two quick voices. The natural ones are an optional file.
+The [Android implementation plan](docs/implementation-plan.md) tracks the next work and actual review findings. Read the [document coverage and defaults guide](docs/documents.md), [voice guide](docs/voice-packs.md) and [research-paper narration plan](docs/research-paper-listening.md). The APK includes its one voice, which works offline.
 
 ## Download
 

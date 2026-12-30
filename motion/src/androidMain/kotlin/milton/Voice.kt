@@ -3,17 +3,13 @@ package app.readmilton.study
 import android.content.*
 import android.media.*
 import android.os.*
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.compose.runtime.*
 import com.k2fsa.sherpa.onnx.*
 import java.io.File
-import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.concurrent.*
-import java.util.zip.ZipInputStream
 import milton.*
 
 /** Speech is made one sentence at a time and kept on disk, so nothing is made twice.
@@ -51,7 +47,6 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     private var playing=false
     private var speed=1f
     private var engine:OfflineTts?=null
-    private var phone:TextToSpeech?=null
     /** The pieces of the current sentence that have not started yet. */
     private var waiting:List<File> =emptyList()
     private var onReady:()->Unit={}
@@ -62,15 +57,16 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     private val clips=File(app.cacheDir,"speech").apply{mkdirs()}
     override var status by mutableStateOf("")
         private set
-    override var slow by mutableStateOf(false)
-        private set
+    /** Recent seconds of speech made, and the seconds that took. */
     private var spoken=0f
     private var spent=0f
+    /** Characters to have ready before sound starts. Above zero only on a phone slower than speech. */
+    private var gather=0
 
     init{
         app.registerReceiver(unplugged,IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
-        // Version 0.5 left single-use clips here.
-        worker.execute{app.cacheDir.listFiles{f->f.name.startsWith("read-")&&f.name.endsWith(".wav")}?.forEach{it.delete()}}
+        // Once the app has drawn, clear what older versions left.
+        ui.postDelayed(::settle,3000)
     }
     private fun halt(){
         playing=false
@@ -82,156 +78,62 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     private fun letSleep(){if(awake.isHeld)awake.release()}
     private fun say(id:Int,text:String)=ui.post{if(id==generation)status=text}
 
-    /** Extract to a side folder, then move it into place, so a stop halfway leaves nothing half-made. */
-    private fun extract(from:InputStream,folder:File,size:Long,contents:String?,shown:(Long)->Unit){
-        val part=File(folder.path+".part")
-        part.deleteRecursively()
-        try{
-            var done=0L
-            var last=-1L
-            val lines=mutableListOf<String>()
-            ZipInputStream(from.buffered(65536)).use{zip->
-                val block=ByteArray(65536)
-                while(true){
-                    val entry=zip.nextEntry?:break
-                    if(entry.isDirectory)continue
-                    val out=File(part,entry.name)
-                    require(out.canonicalPath.startsWith(part.canonicalPath+File.separator)&&lines.size<2000)
-                    out.parentFile?.mkdirs()
-                    val hash=MessageDigest.getInstance("SHA-256")
-                    out.outputStream().use{to->
-                        while(true){
-                            val n=zip.read(block)
-                            if(n<0)break
-                            to.write(block,0,n)
-                            if(contents!=null)hash.update(block,0,n)
-                            done+=n
-                            require(done<=size+4_000_000)
-                            val percent=(done*100/size).coerceAtMost(99)
-                            if(percent!=last){last=percent;shown(percent)}
-                        }
-                    }
-                    if(contents!=null)lines.add("${entry.name} ${hash.digest().hex()}\n")
-                }
-            }
-            if(contents!=null)check(MessageDigest.getInstance("SHA-256").digest(lines.sorted().joinToString("").toByteArray()).hex()==contents){"Different voices"}
-            check(File(part,"complete").createNewFile())
-            folder.deleteRecursively()
-            check(part.renameTo(folder))
-        }finally{part.deleteRecursively()}
+    private fun settle()=worker.execute{
+        // Up to 0.8 the voices were unpacked here. They came with those versions and nothing uses them now.
+        for(old in listOf("kokoro-986f8279","kokoro-986f8279.part","quick-1","quick-1.part"))File(app.noBackupFilesDir,old).deleteRecursively()
+        app.cacheDir.listFiles{f->f.name.startsWith("read-")&&f.name.endsWith(".wav")}?.forEach{it.delete()}
+        clips.listFiles{f->!f.name.startsWith(ClipKey)}?.forEach{it.delete()}
     }
-    private fun ByteArray.hex()=joinToString(""){"%02x".format(it)}
-    /** Versions up to 0.8 unpacked the natural voices to this same folder. */
-    private val rich=File(app.noBackupFilesDir,"kokoro-986f8279")
-    override var natural by mutableStateOf(File(rich,"complete").exists())
-        private set
-    override var adding by mutableStateOf("")
-        private set
-    /** Opens Android's file picker. The Activity sets it. */
-    override var addNatural:(()->Unit)?=null
-    fun add(uri:android.net.Uri){
-        if(adding.endsWith("%"))return
-        adding="Adding voices · 0%"
-        Thread{
-            val said=try{
-                if(app.noBackupFilesDir.usableSpace<RichBytes+60_000_000)"There isn’t enough free space. The voices need 220 MB."
-                else{
-                    app.contentResolver.openInputStream(uri)!!.use{from->extract(from,rich,RichBytes,RichContents){n->ui.post{adding="Adding voices · $n%"}}}
-                    ""
-                }
-            }catch(e:Throwable){
-                android.util.Log.w("Milton","Voice file refused",e)
-                "That isn’t the Milton voice file, or its download is incomplete."
-            }
-            ui.post{adding=said;natural=File(rich,"complete").exists()}
-        }.start()
-    }
-    override fun removeNatural(){
-        natural=false
-        worker.execute{
-            if(loaded==0){engine?.release();engine=null}
-            // Without its marker the folder is unused, even if a file cannot be deleted.
-            File(rich,"complete").delete()
-            rich.deleteRecursively()
-        }
-    }
-    /** The model in memory: 0 for the natural voices, otherwise the quick voice's number. */
-    private var loaded=-1
-    private fun open(id:Int,voice:Int):OfflineTts {
-        val want=if(voice<PhoneVoice)0 else voice
-        engine?.let{if(loaded==want)return it;it.release();engine=null}
-        val folder=if(want==0)rich else File(app.noBackupFilesDir,"quick-1")
-        if(!File(folder,"complete").exists()){
-            check(want!=0){"No natural voices"}
-            extract(app.assets.open("quick.zip"),folder,QuickBytes,null){say(id,"First-time voice setup · $it%")}
-        }
+    private fun open(id:Int):OfflineTts {
+        engine?.let{return it}
         say(id,"Loading the voice…")
-        fun asset(name:String)=File(folder,name).absolutePath
-        val threads=(Runtime.getRuntime().availableProcessors()/2).coerceIn(2,4)
-        val model=if(want==0)OfflineTtsModelConfig(kokoro=OfflineTtsKokoroModelConfig(model=asset("model.int8.onnx"),voices=asset("voices.bin"),
-            tokens=asset("tokens.txt"),dataDir=asset("espeak-ng-data"),lang="en"),numThreads=threads)
-        else OfflineTtsModelConfig(vits=OfflineTtsVitsModelConfig(model=asset(if(want==QuickVoice)"clara.onnx" else "miles.onnx"),
-            tokens=asset("tokens.txt"),dataDir=asset("espeak-ng-data")),numThreads=threads)
-        return OfflineTts(null,OfflineTtsConfig(model=model)).also{check(it.numSpeakers()>if(want==0)26 else 0);engine=it;loaded=want}
+        fun part(name:String)="voice/$name"
+        // Read in place from the APK, so there is no first-time setup and no second copy.
+        val voice=OfflineTtsSupertonicModelConfig(part("duration_predictor.int8.onnx"),part("text_encoder.int8.onnx"),
+            part("vector_estimator.int8.onnx"),part("vocoder.int8.onnx"),part("tts.json"),part("unicode_indexer.bin"),part("voice.bin"))
+        return OfflineTts(app.assets,OfflineTtsConfig(OfflineTtsModelConfig(supertonic=voice,numThreads=quick())))
+            .also{engine=it;say(id,"")}
     }
-    private fun system():TextToSpeech {
-        phone?.let{return it}
-        val latch=CountDownLatch(1)
-        var ok=false
-        val tts=TextToSpeech(app){ok=it==TextToSpeech.SUCCESS;latch.countDown()}
-        if(!latch.await(15,TimeUnit.SECONDS)||!ok){tts.shutdown();error("No phone voice")}
-        // Book text stays on the phone.
-        if(tts.voice?.isNetworkConnectionRequired==true)
-            tts.voices?.firstOrNull{!it.isNetworkConnectionRequired&&it.locale.language==tts.voice.locale.language}?.let{tts.voice=it}
-        if(tts.voice?.isNetworkConnectionRequired!=false){tts.shutdown();error("No offline phone voice")}
-        phone=tts
-        return tts
+    /** How many of the phone's cores are its fast ones. Slow cores hold the others back. */
+    private fun quick():Int {
+        val all=Runtime.getRuntime().availableProcessors()
+        val speeds=(0 until all).mapNotNull{runCatching{File("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq").readText().trim().toInt()}.getOrNull()}
+        val fast=speeds.count{it>speeds.min()}
+        return (if(fast>0)fast else all/2).coerceIn(2,4)
     }
-    private fun clip(text:String,voice:Int):File {
-        val digest=MessageDigest.getInstance("SHA-256").digest("1|$voice|$text".toByteArray())
-        return File(clips,digest.take(16).joinToString(""){"%02x".format(it)})
+    override fun warm(){
+        // Saved speech means this reader listens. Others should not spend the memory.
+        worker.execute{if(engine==null&&clips.list().orEmpty().isNotEmpty())runCatching{open(-1)}}
+    }
+    private fun clip(text:String):File {
+        val digest=MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+        return File(clips,ClipKey+digest.take(16).joinToString(""){"%02x".format(it)})
     }
     /** Runs on the worker. The clip appears under its final name only when complete. */
-    private fun make(text:String,voice:Int,id:Int):File {
-        val f=clip(text,voice)
-        if(f.isFile)return f
+    private fun make(text:String,id:Int){
+        val f=clip(text)
+        if(f.isFile)return
         making=f
         val part=File(clips,"part")
         part.delete()
-        if(voice==PhoneVoice){
-            val tts=system()
-            say(id,"Preparing speech…")
-            val latch=CountDownLatch(1)
-            var ok=false
-            tts.setOnUtteranceProgressListener(object:UtteranceProgressListener(){
-                override fun onStart(id:String?){}
-                override fun onDone(id:String?){ok=true;latch.countDown()}
-                @Deprecated("Deprecated in Java") override fun onError(id:String?){latch.countDown()}
-            })
-            check(tts.synthesizeToFile(text,Bundle(),part,"clip")==TextToSpeech.SUCCESS)
-            check(latch.await(30,TimeUnit.SECONDS)&&ok&&part.length()>44)
-        }else {
-            val tts=open(id,voice)
-            say(id,"Preparing speech…")
-            val start=SystemClock.elapsedRealtime()
-            val audio=tts.generate(text,when(voice){0->3;1->26;else->0},1f)
-            check(audio.samples.isNotEmpty())
-            val took=(SystemClock.elapsedRealtime()-start)/1000f
-            val lasts=audio.samples.size.toFloat()/audio.sampleRate
-            ui.post{
-                // Judge recent work only, so one busy moment does not stick.
-                spoken=spoken*.7f+lasts
-                spent=spent*.7f+took
-                slow=spoken>5f&&spent*speed>spoken*.95f
-            }
-            if(runCatching{compress(audio.samples,audio.sampleRate,part)}.isFailure){
-                part.delete()
-                check(audio.save(part.path))
-            }
+        val tts=open(id)
+        val start=SystemClock.elapsedRealtime()
+        val audio=tts.generateWithConfig(text,GenerationConfig(sid=Speaker,numSteps=5,extra=mapOf("lang" to "en")))
+        check(audio.samples.isNotEmpty())
+        for(i in audio.samples.indices)audio.samples[i]=(audio.samples[i]*Gain).coerceIn(-1f,1f)
+        if(runCatching{compress(audio.samples,audio.sampleRate,part)}.isFailure){
+            part.delete()
+            check(audio.save(part.path))
         }
         check(part.renameTo(f))
+        val took=(SystemClock.elapsedRealtime()-start)/1000f
+        val lasts=audio.samples.size.toFloat()/audio.sampleRate
+        ui.post{
+            // Judge recent work only, so one busy moment does not stick.
+            spoken=spoken*.7f+lasts
+            spent=spent*.7f+took
+        }
         trim()
-        return f
     }
     /** Mono AAC. About a tenth the size of the raw samples. */
     private fun compress(samples:FloatArray,rate:Int,to:File){
@@ -240,7 +142,7 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
         try{
             val format=MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC,rate,1)
             format.setInteger(MediaFormat.KEY_AAC_PROFILE,MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-            format.setInteger(MediaFormat.KEY_BIT_RATE,56000)
+            format.setInteger(MediaFormat.KEY_BIT_RATE,64000)
             codec.configure(format,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
             val info=MediaCodec.BufferInfo()
@@ -255,7 +157,7 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
                     if(i>=0){
                         val b:ByteBuffer=codec.getInputBuffer(i)!!.order(ByteOrder.nativeOrder())
                         val n=minOf(b.remaining()/2,samples.size-at)
-                        for(k in 0 until n)b.putShort((samples[at+k].coerceIn(-1f,1f)*32767).toInt().toShort())
+                        for(k in 0 until n)b.putShort((samples[at+k]*32767).toInt().toShort())
                         val time=at*1000000L/rate
                         at+=n
                         fed=at==samples.size
@@ -292,45 +194,54 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
         generation++
         prepared=false
         waiting=emptyList()
+        gather=0
         player?.release()
         player=null
         status=""
     }
-    override fun prepare(text:String,upcoming:List<String>,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){
+    override fun prepare(text:String,upcoming:List<String>,ready:()->Unit,ended:()->Unit,failed:()->Unit){
         cancel()
         val id=generation
         onReady=ready
         onEnded=ended
         onFailed=failed
+        val whole=clip(text)
+        // A phone slower than speech would stop after every sentence. Let it get ahead first, then play for a while.
+        val lag=if(spoken>5f)spent*speed/spoken else 0f
+        val behind=lag>.95f&&!whole.isFile
+        gather=if(behind)minOf(headStart(lag),text.length+upcoming.sumOf{it.length}) else 0
         // A saved or half-made sentence plays whole. Otherwise a short first clause starts sooner.
-        val parts=if(clip(text,voice).let{it.isFile||it==making})listOf(text) else opening(text)
-        waiting=parts.map{clip(it,voice)}
+        val parts=if(behind||whole.isFile||whole==making)listOf(text) else opening(text)
+        waiting=parts.map(::clip)
         advance(id)
         worker.execute{
+            var made=0
             for((i,part) in (parts+upcoming).withIndex()){
                 if(id!=generation)return@execute
-                try{
-                    make(part,voice,id)
-                    ui.post{if(id==generation){status="";if(i<parts.size&&player==null)advance(id)}}
-                }catch(e:Throwable){
-                    android.util.Log.w("Milton","Speech failed",e)
-                    // A failure further ahead is retried when its turn comes.
-                    if(i<parts.size)ui.post{if(id==generation)fail()}
-                    return@execute
+                val done=runCatching{make(part,id)}.onFailure{android.util.Log.w("Milton","Speech failed",it)}.isSuccess
+                made+=part.length
+                val have=made
+                ui.post{
+                    if(id!=generation)return@post
+                    // A failure further ahead is retried when its turn comes. Play what there is.
+                    if(!done&&i<parts.size){fail();return@post}
+                    if(!done||have>=gather)gather=0
+                    status=if(gather>0)"Getting ahead · ${have*100/gather}%" else ""
+                    if(player==null)advance(id)
                 }
+                if(!done)return@execute
             }
         }
     }
-    override fun ahead(upcoming:List<String>,voice:Int){
+    override fun ahead(upcoming:List<String>){
         val id=generation
-        worker.execute{for(text in upcoming){if(id!=generation||runCatching{make(text,voice,id)}.isFailure)return@execute}
-            ui.post{if(id==generation&&player!=null)status=""}}
+        worker.execute{for(text in upcoming)if(id!=generation||runCatching{make(text,id)}.isFailure)return@execute}
     }
     private fun fail(){stop();onFailed()}
     /** Start the next piece if it exists. The worker calls again when it arrives. */
     private fun advance(id:Int){
         val f=waiting.firstOrNull()?:return
-        if(!f.isFile)return
+        if(gather>0||!f.isFile)return
         waiting=waiting.drop(1)
         f.setLastModified(System.currentTimeMillis())
         try{
@@ -378,22 +289,23 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
         held=false
     }
     override fun stop(){cancel();playing=false;letSleep();abandon()}
-    /** Give the model's memory back. It loads again when listening resumes. */
-    fun rest(){
-        generation++
-        worker.execute{engine?.release();engine=null}
-    }
+    /** Give the model's memory back. It loads again when more speech is needed.
+     * Speech already made still plays, so this is safe while paused. */
+    fun rest(){worker.execute{engine?.release();engine=null}}
     fun dispose(){
         stop()
         app.unregisterReceiver(unplugged)
-        worker.execute{engine?.release();engine=null;phone?.shutdown();phone=null}
+        ui.removeCallbacksAndMessages(null)
+        worker.execute{engine?.release();engine=null}
         worker.shutdown()
     }
     private companion object{
-        const val RichBytes=160_453_833L
-        /** Hash of the sorted names and hashes inside the natural voice file. prepare-voices.py checks it. */
-        const val RichContents="34cb725c7172aeecae0f40400eae1ed5b84926483d90179621d54c4d0712d5f2"
-        const val QuickBytes=39_580_622L
+        /** A calm male voice, one of the ten that come with the model. */
+        const val Speaker=6
+        /** Names saved speech by the voice that made it. Change it with the voice. */
+        const val ClipKey="super6-"
+        /** The voice is quiet. Its loudest test sentence reached 0.69. */
+        const val Gain=1.4f
         const val ClipLimit=400L*1024*1024
     }
 }

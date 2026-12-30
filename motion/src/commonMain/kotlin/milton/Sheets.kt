@@ -178,7 +178,6 @@ import milton.assets.*
                         Panel.Contents->if(b?.pdf!=null)"Pages" else "Contents"
                         Panel.Edit->"Page note"
                         Panel.Notes->"Bookmarks & notes"
-                        Panel.Voices->"Voice"
                         Panel.Link->if(s.link?.web.isNullOrEmpty())"Note" else "Open this link?"
                     }
                     Box(Modifier.padding(top=31.dp,bottom=8.dp)){H(title,24,1)}
@@ -336,29 +335,6 @@ import milton.assets.*
                                     s.leap(n,if(panel==Panel.Find)term else "")
                                     s.panel=null
                                 }
-                            }
-                        }
-                    }
-                    Panel.Voices->{
-                        val engine=s.narrator
-                        fun pick(n:Int){s.talk?.speak(n);s.panel=null}
-                        val now=s.talk?.voice
-                        listOf(QuickVoice,QuickVoice+1).forEach{n->Line(voices[n],checked=now==n){pick(n)}}
-                        if(engine?.natural==true)listOf(0,1).forEach{n->Line(voices[n],checked=now==n){pick(n)}}
-                        Line(voices[PhoneVoice],checked=now==PhoneVoice){pick(PhoneVoice)}
-                        Hint(if(engine?.natural==true)"Clara and Miles start sooner. Heart and George sound more natural." else "Every voice works offline.")
-                        engine?.addNatural?.let{add->
-                            Spacer(Modifier.height(12.dp))
-                            HorizontalDivider()
-                            if(engine.adding.isNotEmpty())Text(engine.adding,Modifier.padding(vertical=14.dp))
-                            if(engine.natural)Line("Remove Heart and George",Res.drawable.ictrash2){
-                                if((now?:PhoneVoice)<PhoneVoice)s.talk?.speak(QuickVoice)
-                                engine.removeNatural()
-                            }else if(!engine.adding.endsWith("%")){
-                                Text("Heart and George",Modifier.padding(top=14.dp))
-                                Hint("More natural, but slower to start. Download the file in your browser, then add it here.")
-                                s.browse?.let{go->Line("Download, 124 MB",Res.drawable.icarrowright){go(VoiceFile)}}
-                                Line("Add the file",Res.drawable.icfolder){add()}
                             }
                         }
                     }

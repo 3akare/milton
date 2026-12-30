@@ -40,6 +40,8 @@ android {
     namespace="app.readmilton.study"
     compileSdk=35
     sourceSets.getByName("main").assets.srcDirs("src/androidMain/assets", ".voices/assets")
+    // The voice is read in place. Compressed, it would have to be unpacked into memory first.
+    androidResources.noCompress+="onnx"
     packaging.jniLibs {
         excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
         useLegacyPackaging = true

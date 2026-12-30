@@ -92,7 +92,7 @@ internal data class Book(
     val kind get()=if(cover==0)id.substringAfterLast('.', "txt").uppercase() else "Sample"
 }
 
-internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings, Shelves, History, Storage, Remove, Link, Voices }
+internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings, Shelves, History, Storage, Remove, Link }
 internal data class Passage(val at:Int,val end:Int)
 internal class State(
     val load:(String)->String?={null},

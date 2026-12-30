@@ -4,7 +4,6 @@ Usage: python3 checks/verify_package.py test.apk [previous.apk]
 """
 import argparse
 import hashlib
-import io
 import os
 from pathlib import Path
 import subprocess
@@ -54,19 +53,20 @@ def main():
         for abi in ("arm64-v8a", "armeabi-v7a", "x86_64", "x86"):
             for lib in ("libonnxruntime.so", "libsherpa-onnx-jni.so"):
                 check(f"lib/{abi}/{lib}" in files, f"Missing {lib} for {abi}")
-        for item in ("assets/dexopt/baseline.prof", "assets/notices/Reading.txt", "assets/quick.zip"):
+        for item in ("assets/dexopt/baseline.prof", "assets/notices/Reading.txt", "assets/notices/OpenRAIL-M.txt",
+                     "assets/voice/tts.json", "assets/voice/unicode_indexer.bin", "assets/voice/voice.bin"):
             check(item in files, f"Missing {item}")
         dex = b"".join(apk.read(name) for name in files if name.endswith(".dex"))
-        for klass in ("OfflineTts", "OfflineTtsKokoroModelConfig", "OfflineTtsVitsModelConfig", "GeneratedAudio"):
+        for klass in ("OfflineTts", "OfflineTtsSupertonicModelConfig", "GenerationConfig", "GeneratedAudio"):
             check(("Lcom/k2fsa/sherpa/onnx/" + klass + ";").encode() in dex,
                   f"Speech JNI class missing after shrinking: {klass}")
-        check("assets/kokoro.zip" not in files, "The natural voices belong in their own file")
-        with zipfile.ZipFile(io.BytesIO(apk.read("assets/quick.zip"))) as data:
-            check(data.testzip() is None, "Voice archive CRC failure")
-            for name in ("clara.onnx", "miles.onnx", "tokens.txt", "espeak-ng-data/en_dict", "espeak-ng-data/phontab"):
-                check(data.getinfo(name).file_size > 0, f"Missing voice data: {name}")
-            print("Voice data expands to", sum(item.file_size for item in data.infolist()), "bytes")
-    check(args.apk.stat().st_size < 90_000_000, "The APK is larger than expected")
+        model = {f"assets/voice/{part}.int8.onnx" for part in ("duration_predictor", "text_encoder", "vector_estimator", "vocoder")}
+        check({name for name in files if name.endswith(".onnx")} == model and not files & {"assets/kokoro.zip", "assets/quick.zip"},
+              "Milton ships exactly one voice")
+        check(all(apk.getinfo(name).compress_type == zipfile.ZIP_STORED for name in model), "The voice must be readable in place")
+        check(b"Supertone" in apk.read("assets/notices/Reading.txt"), "The voice is not credited")
+        check(b"/espeak-ng-data" not in apk.read("lib/arm64-v8a/libsherpa-onnx-jni.so"), "eSpeak NG is back. It is GPL-3.0 and needs its notices")
+    check(args.apk.stat().st_size < 160_000_000, "The APK is larger than expected")
     with args.apk.open("rb") as stream:
         sha = hashlib.sha256()
         for block in iter(lambda: stream.read(1048576), b""):

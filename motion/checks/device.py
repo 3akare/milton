@@ -164,7 +164,7 @@ if older:
     wait(r"^\s*1\s*/\s*2$", 60, "the PDF in the older Milton")
     tap("^Next page$")
     wait(r"^\s*2\s*/\s*2$", 12, "page 2 in the older Milton")
-    # An owner who already listens has the natural voices unpacked. They must keep working.
+    # An owner who already listens has the older voice unpacked. The new one must take over.
     before = started()
     tap("^Listen$")
     end = time.time() + 240
@@ -185,13 +185,18 @@ if older:
     note("An update over the last release kept the book and its page.")
     before = started()
     tap("^Listen$")
-    wait("^Heart", 20, "Heart as the voice after the update")
     end = time.time() + 120
     while started() == before:
         if time.time() > end:
-            sys.exit("::error::Heart did not speak after the update")
+            sys.exit("::error::No speech after the update")
         time.sleep(.3)
-    note("Heart kept working after the update, with nothing to download.")
+    # Version 0.7 unpacked 160 MB of voice data that this one has no use for.
+    end = time.time() + 30
+    while "kokoro" in shell(f"ls /data/data/{APP}/no_backup"):
+        if time.time() > end:
+            sys.exit("::error::The older version's voice data is still on the phone")
+        time.sleep(1)
+    note("Speech started after the update, and the older voice data is gone.")
     # Everything from here on is what a new reader sees.
     shell(f"am force-stop {APP}; pm clear {APP}")
 send(HERE / "fixtures/paper.pdf", "application/pdf")
@@ -298,26 +303,6 @@ while started() == before:
     time.sleep(.1)
 note(f"Second listen started after {time.time() - start:.1f}s.")
 
-extra = Path(".voices/Milton-voices-1.zip")
-if extra.exists():
-    # Heart and George arrive as a file through Android's picker, because Milton has no Internet access.
-    adb("push", str(extra), "/sdcard/Download/" + extra.name)
-    shell("content call --uri content://media --method scan_volume --arg external_primary")
-    tap("^Pause$")
-    tap("^Choose a voice$")
-    reach("^Add the file$")
-    pick("^Milton-voices-1.zip")
-    wait("^Heart$", 120, "Heart in the voice list")
-    shot("2b-voices")
-    before = started()
-    tap("^Heart$")
-    start = time.time()
-    tap("^Play$")
-    while started() == before:
-        if time.time() - start > 90:
-            sys.exit("::error::Heart did not speak after its file was added")
-        time.sleep(.1)
-    note(f"Heart and George were added from their file. Heart spoke after {time.time() - start:.1f}s.")
 shell("input keyevent BACK; sleep 1; input keyevent BACK")
 
 send(HERE / "fixtures/reading.md", "text/markdown")

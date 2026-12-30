@@ -33,7 +33,7 @@ If Android shows Milton in **Open with**, choose **Always** when offered to reus
 - **Swipe to turn.** The page follows your finger and keeps its speed. Quick swipes all count. A tap on the page only shows or hides the tools.
 - **PDF.** Pinch from where your fingers are, and the page sharpens when you stop. Double-tap to fit a column. Search the text. Hold a word to select, copy, define, highlight or listen from there. Contents shows the document outline and page thumbnails.
 - **Papers.** Two-column pages are read in the right order. Code, formulas, figure labels, references and citation markers are skipped.
-- **Listening.** Speech starts from a short first clause, and about three minutes are prepared ahead. Finished speech is saved on the phone. First use shows its progress.
+- **Listening.** Speech starts from a short first clause, and about three minutes are prepared ahead. Finished speech is saved on the phone. The one voice comes with the app and works offline.
 - **Theme.** Milton follows Android's light or dark setting. **Settings**, the gear on the library, has the other themes. In a PDF, **Match pages to theme** also tints the paper.
 - **Markdown** files open as formatted books. Plain text keeps its spacing.
 
@@ -51,11 +51,11 @@ Use a book's **… → Remove from Milton** to confirm removal of its private co
 
 ### Listening
 
-Tap the headphones in a book. For a specific starting point in reflowable text, select a passage first and tap the headphones beside the selection. Tap any transcript passage to play from there. The dock switches to speed, previous, pause or play, next and follow. Speech is English and made on the phone. Speeds are 1×, 1.5× and 2×. The active passage is highlighted even while it is being prepared. Long sentences are split at nearby spaces.
+Tap the headphones in a book. For a specific starting point in reflowable text, select a passage first and tap the headphones beside the selection. Tap any transcript passage to play from there. The dock switches to speed, previous, pause or play, next and follow. The voice speaks English. Speeds are 1×, 1.5× and 2×. The active passage is highlighted even while it is being prepared. Long sentences are split at nearby spaces.
 
 The bookmark in listening mode saves the current passage. The bookmark beside a text selection saves its start and a short excerpt. Open **Bookmarks & notes → Saved passages** to return with playback paused. The down arrow leaves listening and returns to the book at the active passage. PDF bookmarks in this view refer to extracted text on a page. The original PDF is never rewritten.
 
-Voice: one bundled voice; being replaced for 0.8. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
+The voice needs no setup. If a phone makes speech more slowly than it plays, Milton gets ahead first and shows its progress. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
 
 ### Motion
 
@@ -125,7 +125,7 @@ See SOURCES.md for animation decisions and references.
 
 ### Release checks
 
-Run `python3 checks/catalog.py` to exercise the catalog SQL in memory. Run `python3 checks/verify_package.py current.apk previous.apk` with ANDROID_HOME pointing at a local Android SDK with build-tools 35.0.0. This checks the signature, upgrade certificate, alignment, manifest registrations, absence of broad storage and network permissions, native speech classes and voice data.
+Run `python3 checks/catalog.py` to exercise the catalog SQL in memory. Run `python3 checks/verify_package.py current.apk previous.apk` with ANDROID_HOME pointing at a local Android SDK with build-tools 35.0.0. This checks the signature, upgrade certificate, alignment, manifest registrations, absence of broad storage and network permissions, native speech classes and the voice.
 
 For device testing, use a private test folder with a text PDF, an image-only PDF and an EPUB. Exercise the following in addition to the performance checks above.
 
