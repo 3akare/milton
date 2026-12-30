@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Lint fails the build on anything not listed here. Give a reason for each entry. -->
+<lint>
+    <!-- Newer versions exist. Upgrades are planned work, and a build must not start failing on its own. -->
+    <issue id="GradleDependency" severity="ignore"/>
+    <issue id="NewerVersionAvailable" severity="ignore"/>
+    <issue id="AndroidGradlePluginVersion" severity="ignore"/>
+    <issue id="OldTargetApi" severity="ignore"/>
+    <!-- Older Androids skip these attributes, and nothing depends on them. -->
+    <issue id="UnusedAttribute" severity="ignore"/>
+    <!-- allowBackup="false" already turns off every backup before Android 12. -->
+    <issue id="DataExtractionRules"><ignore path="**/AndroidManifest.xml"/></issue>
+    <!-- Android 9 has no dictionary action. The call then fails safely and offers other apps. -->
+    <issue id="InlinedApi"><ignore path="**/MainActivity.kt"/></issue>
+    <!-- Reads low when Android could clear other caches, so Milton refuses early at worst. -->
+    <issue id="UsableSpace"><ignore path="**/Voice.kt"/></issue>
+    <!-- Bouncy Castle comes with PDFBox. Milton has no Internet permission and opens no TLS connection. -->
+    <issue id="TrustAllX509TrustManager"><ignore regexp="bcpkix"/></issue>
+</lint>
