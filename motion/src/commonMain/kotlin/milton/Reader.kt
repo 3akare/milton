@@ -75,6 +75,7 @@ import androidx.compose.ui.platform.LocalDensity
 }
 
 @Composable internal fun Reader(s:State,b:Book,layout:Layout?){
+    if(s.listening){Listening(s,b);return}
     val p=colors.current
     val ms=if(s.motion)1 else 0
     val id=b.key(s.position)
@@ -118,26 +119,59 @@ import androidx.compose.ui.platform.LocalDensity
                 s.jump(previous,true)
             }
         }
-        val gesture=Modifier.pointerInput(s.zoom,pos,layout){
-            if(s.zoom==1f){
-                var dx=0f
-                detectHorizontalDragGestures(onDragStart={dx=0f},onDragEnd={
-                    if(kotlin.math.abs(dx)>48.dp.toPx())turn(if(dx<0)1 else -1)
-                }){_,d->dx+=d}
+        val width=constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val density=LocalDensity.current.density
+        val scope=rememberCoroutineScope()
+        var delta by remember(pos,layout,s.continuous){mutableFloatStateOf(0f)}
+        var settling by remember{mutableStateOf<Job?>(null)}
+        val side by remember(pos,layout,s.continuous){derivedStateOf{delta.compareTo(0f)}}
+        fun settle(direction:Int){
+            settling?.cancel()
+            val revision=s.requestScroll
+            val target=if(direction>0&&next<b.length || direction<0&&pos>0)-direction*width else 0f
+            if(s.continuous||!s.motion||target==delta){
+                delta=0f
+                if(direction!=0)turn(direction)
+                return
+            }
+            settling=scope.launch{
+                val fraction=(kotlin.math.abs(target-delta)/width).coerceAtMost(1f)
+                animate(delta,target,animationSpec=tween(90+(130*fraction).toInt(),easing=LinearOutSlowInEasing)){x,_->delta=x}
+                if(s.requestScroll==revision && s.reader===b && direction!=0)turn(direction)
+                delta=0f
             }
         }
+        val gesture=Modifier.draggable(rememberDraggableState{dx->
+            val d=delta+dx
+            delta=d.coerceIn(if(next>=b.length)0f else -width,if(pos==0)0f else width)
+        },Orientation.Horizontal,enabled=s.zoom==1f&&s.selection==null,
+            onDragStarted={settling?.cancel()},
+            onDragStopped={velocity->
+                val speed=velocity/density
+                settle(when{
+                    kotlin.math.abs(speed)>630 && kotlin.math.abs(delta)>6*density && speed*delta>0 -> -delta.compareTo(0f)
+                    kotlin.math.abs(delta)>width*.23f && speed*delta.compareTo(0f)>-320 -> -delta.compareTo(0f)
+                    else->0
+                })
+            })
         if(s.continuous)Continuous(s,b,layout,viewport)
-        else AnimatedContent(pos,modifier=gesture.then(if(b.pdf!=null)Modifier.pinch(s) else Modifier),transitionSpec={
-            val sign=if(targetState>initialState)1 else -1
-            (fadeIn(tween(ms*190))+slideInHorizontally(tween(ms*240)){it*sign/7})
-                .togetherWith(fadeOut(tween(ms*140))+slideOutHorizontally(tween(ms*185)){-it*sign/8})
-        }){n->
-            if(layout!=null){
-                Column(Modifier.fillMaxSize().pageTaps(s).verticalScroll(rememberScrollState()).padding(top=72.dp,bottom=128.dp),
-                    horizontalAlignment=Alignment.CenterHorizontally){
-                    ReadText(s,b,layout.page(n),layout,n)
+        else Box(Modifier.fillMaxSize().clipToBounds().then(gesture).then(if(b.pdf!=null)Modifier.pinch(s) else Modifier)){
+            val adjacent=when {
+                side<0 && next<b.length -> next
+                side>0 && pos>0 -> remember(pos,layout){s.turns.lastOrNull() ?: layout?.previous(pos) ?: pos-1}
+                else -> null
+            }
+            for(n in listOfNotNull(pos,adjacent))key(n){
+                val origin=if(n==pos)0f else if(n>pos)width else -width
+                Box(Modifier.fillMaxSize().graphicsLayer{translationX=origin+delta}.clipToBounds()){
+                    if(layout!=null){
+                        Column(Modifier.fillMaxSize().pageTaps(s).verticalScroll(rememberScrollState()).padding(top=72.dp,bottom=128.dp),
+                            horizontalAlignment=Alignment.CenterHorizontally){
+                            ReadText(s,b,layout.page(n),layout,n)
+                        }
+                    }else if(b.pdf!=null)FixedPage(s,b.pdf,n,viewport,false)
                 }
-            }else if(b.pdf!=null)FixedPage(s,b.pdf,n,viewport,false)
+            }
         }
         AnimatedVisibility(!s.chrome,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(ms*140)),exit=fadeOut(tween(ms*110))){
             Box(Modifier.background(p.bg).padding(12.dp)){Detail(if(b.pdf==null)b.label(pos)+"  ·  "+b.remaining(pos) else "${pos+1}  /  ${b.count}",12)}
@@ -146,6 +180,7 @@ import androidx.compose.ui.platform.LocalDensity
             Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg,p.bg.copy(.0f)))).padding(16.dp,10.dp),verticalAlignment=Alignment.CenterVertically){
                 Tap(Res.drawable.icx,"Close book",true){s.back()}
                 Text(b.title,Modifier.weight(1f).padding(horizontal=6.dp),fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
+                if(b.kind !in listOf("CBZ","CBR"))Tap(Res.drawable.icheadphones,"Listen"){s.listen()}
                 val bump=remember{Animatable(1f)}
                 LaunchedEffect(saved){
                     if(saved&&ms==1){bump.animateTo(1.22f,tween(90));bump.animateTo(1f,spring(.63f,620f))}
@@ -162,7 +197,7 @@ import androidx.compose.ui.platform.LocalDensity
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg)))
                 .padding(12.dp,12.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Tap(Res.drawable.icarrowleft,"Previous page"){turn(-1)}
+                    Tap(Res.drawable.icarrowleft,"Previous page"){settle(-1)}
                     var target by remember(pos){mutableStateOf(pos.toFloat())}
                     var scrubbing by remember(pos){mutableStateOf(false)}
                     val progress by animateFloatAsState(target,if(s.motion&&!scrubbing)tween(210) else snap())
@@ -186,7 +221,7 @@ import androidx.compose.ui.platform.LocalDensity
                         })
                     }
                     Detail(if(b.pdf==null)"  "+b.label(target.toInt()) else " ${(target+.5f).toInt()+1}/${b.count}",12)
-                    Tap(Res.drawable.icarrowright,"Next page"){turn(1)}
+                    Tap(Res.drawable.icarrowright,"Next page"){settle(1)}
                 }
                 Row(Modifier.frost().padding(6.dp,4.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.iclist,"Contents"){s.panel=Panel.Contents}
@@ -220,6 +255,11 @@ import androidx.compose.ui.platform.LocalDensity
                 Text("Define",Modifier.press("Define selected word"){
                     s.define(b.text.substring(selection.at,selection.end).trim().take(120))
                 }.padding(12.dp))
+                Tap(Res.drawable.icbookmark,"Save passage"){
+                    s.pin(b,selection.at,selection.at,b.text.substring(selection.at,selection.end))
+                    s.clearSelection()
+                }
+                Tap(Res.drawable.icheadphones,"Listen from selection"){s.listen(selection.at)}
                 Tap(Res.drawable.icx,"Clear selection"){s.clearSelection()}
             }
         }

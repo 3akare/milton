@@ -1,6 +1,32 @@
-# Milton · Android reader 0.4
+# Milton · Android reader 0.5
 
 Milton uses Kotlin Multiplatform and Compose Multiplatform. The Android app targets Android 9 (API 28) and later. It uses the centered Newsreader M and six illustrated sample books. The library is local. Define passes only the selected text to an external Android dictionary or text processor, which may have its own network policy. This prototype has no server, account, analytics, sync, or network permission.
+
+## What changed in 0.5
+
+### Finding and managing books
+
+Use **+** to choose a file from Android's document picker. Android Files and other providers can also send a book attachment to Milton with **Open with** or **Share**. The sending app must supply a readable content URI and a supported MIME type. A single book opens immediately. Sharing several files adds them to the library. Sharing a web link or plain message does not import a book.
+
+Open **Library options → Files & storage → Link a folder**. Android grants access to the tree you select. Milton checks that tree and its subfolders on foreground entry. You can also check manually. It does not scan your phone or run a background monitoring service. A cloud-backed provider may download files using its own connection. Stop checking the folder to release the grant while retaining the copies.
+
+An SQLite catalog records size, title, author, digest, length and folder metadata. The source URI, name, size and modification time allow unchanged entries to be skipped. If the provider reports neither size nor date, use **+** to import a changed file. Different editions remain separate. Renames with identical bytes resolve to one copy. Missing originals never delete local books. Reading progress, bookmarks and preferences stay in the existing preference store.
+
+Use a book's **… → Remove from Milton** to confirm removal of its private copy and reading data. A removed item from a linked folder stays removed until its source entry changes. Import it manually to get it back. Sample books cannot be removed here.
+
+### Listening
+
+Tap the headphones in a book. For a specific starting point in reflowable text, select a passage first and tap the headphones beside the selection. Tap any transcript passage to play from there. The dock switches to speed, previous, pause or play, next and follow. Tap the voice name to switch between Heart and George. These are local English Kokoro voices. Speeds are 1×, 1.5× and 2×. The active passage is highlighted even while it is being prepared. Long sentences are split at nearby spaces.
+
+The bookmark in listening mode saves the current passage. The bookmark beside a text selection saves its start and a short excerpt. Open **Bookmarks & notes → Saved passages** to return with playback paused. The down arrow leaves listening and returns to the book at the active passage. PDF bookmarks in this view refer to extracted text on a page. The original PDF is never rewritten.
+
+First use extracts approximately 153 MiB of model data to private storage. Synthesis runs off the UI thread and prepares one passage ahead. A slow device can have gaps between passages. Pause keeps the Android media player at its current position. Switching voices restarts the passage. Leaving the app pauses playback. Closing listening or restarting restores a passage instead of a millisecond position. There is no lock-screen or background player.
+
+PDF text extraction uses PDFBox on demand. Reading order depends on the file, especially for columns, footnotes and repeated headers. Image-only pages require OCR, which this build does not include. Advance with Next when a page has no readable text. Comics do not offer listening.
+
+### Motion
+
+The three destinations share a fixed title position and timed fades. Their lists retain separate scroll positions. Tap the selected tab to return to the top. Pull a sheet's header down to close it. A short drag returns the sheet. You can also tap the handle, tap the dimmed area or use Android Back. Pull sideways to move the actual page. Reversing the gesture lets you cancel. Reduce motion removes settling animations while retaining direct manipulation.
 
 ## Try it on Android
 
@@ -15,7 +41,7 @@ Milton uses Kotlin Multiplatform and Compose Multiplatform. The Android app targ
 ## Navigation and memory
 
 - The reader keeps the shelf mounted at its current scroll position. Rows are composed on demand. The library updates the resume card once the transition has settled. A hidden shelf layer leaves the drawing path while reading.
-- The library prepares the most recent book at its saved position after a 240 ms pause. Text layout uses a viewport-based estimate and expands the measurement window when necessary. Up to three books can retain 16 measured pages each for the current type settings. The reader prepares the next text page on a worker.
+- For a fully loaded book, the library prepares its next view at its saved position after a 240 ms pause. Text layout uses a viewport-based estimate and expands the measurement window when necessary. Up to three books can retain 16 measured pages each for the current type settings. The reader prepares the next text page on a worker.
 - Android keeps a single active PDF renderer for page draws. All books, zoom levels and thumbnails share a least-recently-used bitmap cache capped at the lower of 36 MiB or one eighth of the app heap. A page already on screen can remain alive after eviction. The budget applies to cached pixels, excluding the current render, visible images, library covers and native PDF allocations.
 - After 90 ms on a PDF page at normal zoom, Milton first requests a page in the current travel direction and then the opposite neighbor. After a further 220 ms it may prepare a second page in that direction. Android battery saver disables speculative requests and shelf blur. Rapid navigation cancels queued requests. A native render already in progress can still finish. Duplicate requests share the cached result. Backgrounding clears the cache and closes the active renderer. Android memory pressure can also clear the cache.
 - Android batches preference updates over a short interval and flushes pending changes when paused. A process crash before the batch is flushed could lose the most recent change.
@@ -41,15 +67,16 @@ adb shell dumpsys meminfo app.readmilton.study
 - The bundled books are excerpts. The reader measures text with the current type settings. Very short windows may still require vertical scrolling. After changing type or restarting, going back a page may show some familiar lines because the page boundaries have moved. Bookmarks, notes and highlights from 0.1 remain accessible via Bookmarks & notes. Text selection is limited to a single text block. Continuous reading resumes at block boundaries. PDFs and comics are rendered as images.
 - Test with trusted, unlocked files. The Android file picker makes a private local copy. PDF uses Android PdfRenderer. The EPUB reader follows the spine of UTF-8 XHTML books, loads raster covers, reads title and author metadata, and recognizes headings, bold, italics, underlines and blockquotes. The contents list comes from headings. Raster illustrations are grouped with the following passage. Common emphasis rules in inline styles and simple CSS classes are supported. Complex CSS, fixed-layout EPUBs, SVG and navigation links are unsupported. Encrypted or malformed books may fail to open.
 - Limits include 128 MiB for PDF, CBZ and CBR, 32 MiB for EPUB, 11 MiB for UTF-8 FB2, 1 MiB for TXT, 5,000 pages or legacy text sections, 2.5 million text characters and 12 MB of expanded EPUB XML. The comic reader supports JPEG, PNG and WebP entries up to 12 MB each. Use non-solid, unencrypted RAR4 for CBR. RAR5 and split archives are unsupported. In-book searches return up to 1,000 results.
-- Android saves preferences, progress and notes between launches. Imports currently remain until app data is cleared. Clearing data or uninstalling removes all imported copies and annotations. The app never deletes the source document.
+- Android saves preferences, progress and notes between launches. Clearing data or uninstalling removes all imported copies and annotations. The app never deletes the source document.
 - The desktop target is a test window for the shared UI. Its transient library accepts plain text only. It does not package or validate macOS, Windows or Linux releases.
 - The accompanying motion clip uses the actual shared composables rendered offscreen at a controlled 60 fps timeline with simulated input. It is not a benchmark or phone recording.
 
 ## Build and check
 
-Use JDK 21 and an Android SDK with platform 35 and build tools 34.0.0. Set ANDROID_HOME. Run commands from this directory.
+Use JDK 21 and an Android SDK with platform 35 and build tools 34.0.0. Set ANDROID_HOME. Run commands from this directory. Before any Android build, use Python 3 and curl to fetch the pinned speech runtime and model. The script verifies both SHA-256 hashes. The generated .voices directory stays outside version control. The desktop preview uses a test transport and requires no voice pack.
 
 ```sh
+python3 prepare-voices.py
 ./gradlew assembleDebug
 ./gradlew assembleRelease
 ./gradlew previewMotion
@@ -58,8 +85,20 @@ Use JDK 21 and an Android SDK with platform 35 and build tools 34.0.0. Set ANDRO
 
 Debug output appears at `build/outputs/apk/debug/Milton-debug.apk`. Release builds use R8, resource shrinking and a hand-authored baseline profile in `src/androidMain/baseline-prof.txt`. The rules target startup and reading code and should be refined using hardware traces. Gradle writes an unsigned APK to `build/outputs/apk/release/`. Sign it with your own protected key for distribution. The supplied evaluation APK uses the existing Milton debug certificate for in-place testing. The key is excluded from this project.
 
- The preview task checks cache coalescing, eviction, cancellation, memory trimming, book switching, interrupted transitions, migration of 0.1 bookmarks and notes, restart behavior, and text continuity across three combinations of width and type size. It exercises a 392 × 844 dp layout. It checks the reader state, bookmark, appearance panel, type switch, color themes, page turn and hidden controls. It writes stills to build/review. Set MILTON_TEST_EPUB to a local EPUB path with chapter headings to exercise the shared parser and render the chapter opener and contents. Set MILTON_ART_EPUB to a second EPUB with raster pictures to render an illustration. Set MILTON_REEL=1 to emit the numbered animation frames. On Linux use a working fontconfig configuration with TrueType system fonts such as DejaVu Sans. Skia may fail if the system default font is a web-only WOFF2 file.
+The preview task checks cache coalescing, eviction, cancellation, memory trimming, book switching, interrupted transitions, migration of 0.1 bookmarks and notes, restart behavior, and text continuity across three combinations of width and type size. It exercises a 392 × 844 dp layout. It checks the reader state, bookmark, appearance panel, type switch, color themes, page turn and hidden controls. It writes stills to build/review. Set MILTON_TEST_EPUB to a local EPUB path with chapter headings to exercise the shared parser and render the chapter opener and contents. Set MILTON_ART_EPUB to a second EPUB with raster pictures to render an illustration. Set MILTON_REEL=1 to emit the numbered animation frames. On Linux use a working fontconfig configuration with TrueType system fonts such as DejaVu Sans. Skia may fail if the system default font is a web-only WOFF2 file.
 
 After assembling, run checks/EpubCheck.java with build/tmp/kotlin-classes/debug and the Kotlin 2.1.21 standard library on the Java classpath. The smoke check constructs an EPUB with metadata, a cover reference, a heading, CSS, inline emphasis, a raster image reference, escaped paths and a reversed spine. It also checks FB2 import and numeric sorting of comic pages. Optional arguments can name additional EPUB test files.
 
 See SOURCES.md for animation decisions and references.
+
+### Release checks
+
+Run `python3 checks/catalog.py` to exercise the catalog SQL in memory. Run `python3 checks/verify_package.py current.apk previous.apk` with ANDROID_HOME pointing at a local Android SDK with build-tools 35.0.0. This checks the signature, upgrade certificate, alignment, manifest registrations, absence of broad storage and network permissions, native speech classes and voice archive.
+
+For device testing, use a private test folder with a text PDF, an image-only PDF and an EPUB. Exercise the following in addition to the performance checks above.
+
+1. Upgrade over 0.4 without clearing data. Open a previous import and confirm its progress, notes and highlights.
+2. Open a PDF from Files and share the same attachment from another app. Verify that one library copy exists. Share two different files together and inspect My imports.
+3. Link the folder, return to the app, rename a source, then add a new file and return. Check the counts. Remove a local copy, scan again, and verify that its original is still present and that the copy stays removed.
+4. Turn on airplane mode and start listening to the EPUB. Test pause within a sentence, restart, both voices and all speeds. Seek while audio is still preparing. Switch apps and confirm that playback pauses.
+5. In the PDF transcript, save a passage, advance to the next page, close listening and return via Saved passages. Check a page without extractable text. Verify that the reader reports the limitation and allows skipping it.

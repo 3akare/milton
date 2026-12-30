@@ -13,8 +13,10 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.*
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.*
@@ -86,25 +88,79 @@ import milton.assets.*
     val show=s.panel!=null
     val ms=if(s.motion)1 else 0
     val held=remember{mutableStateOf<Panel?>(null)}
+    val density=LocalDensity.current.density
+    var height by remember{mutableIntStateOf(1)}
+    var dy by remember{mutableFloatStateOf(0f)}
+    var dragging by remember{mutableStateOf(false)}
+    val eased by animateFloatAsState(dy,if(dragging||!s.motion)snap() else spring(.9f,560f))
+    fun displacement()=if(dragging)dy else eased
+    LaunchedEffect(show){if(show){dy=0f;dragging=false}}
     if(show) SideEffect {held.value=s.panel}
     AnimatedVisibility(show,enter=fadeIn(tween(ms*170)),exit=fadeOut(tween(ms*165))){
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(.2f)).clickable(interactionSource=remember{MutableInteractionSource()},indication=null){s.panel=null})
+        Box(Modifier.fillMaxSize().graphicsLayer{alpha=(1f-displacement()/height).coerceIn(0f,1f)}.background(Color.Black.copy(.2f)).clickable(interactionSource=remember{MutableInteractionSource()},indication=null){s.panel=null})
     }
     AnimatedVisibility(show,enter=slideInVertically(tween(300*ms, easing=LinearOutSlowInEasing)){it},
         exit=slideOutVertically(tween(195*ms,easing=FastOutLinearInEasing)){it}){
         val panel=s.panel?:held.value?:return@AnimatedVisibility
-        val b=if(panel==Panel.Options||panel==Panel.Shelves)s.selected else s.reader
+        val b=if(panel==Panel.Options||panel==Panel.Shelves||panel==Panel.Remove)s.selected else s.reader
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
             Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(.78f).wrapContentHeight(Alignment.Bottom)
-                .padding(10.dp).frost(28).pointerInput(Unit){detectTapGestures{}}
-                .pointerInput(Unit){var distance=0f;detectVerticalDragGestures(
-                    onDragStart={distance=0f},onDragEnd={if(distance>68.dp.toPx())s.panel=null}){_,dy->distance+=dy}}
-                .verticalScroll(rememberScrollState()).padding(20.dp,14.dp)){
-                Box(Modifier.align(Alignment.CenterHorizontally).size(35.dp,4.dp).background(muted.copy(.25f), CircleShape))
-                Row(verticalAlignment=Alignment.CenterVertically){
+                .padding(10.dp).onSizeChanged{height=it.height.coerceAtLeast(1)}
+                // Track in the stationary parent coordinate space. The first pass lets
+                // a tap reach the handle, but takes over after downward touch slop.
+                .pointerInput(panel){
+                    awaitEachGesture{
+                        val down=awaitFirstDown(false,PointerEventPass.Initial)
+                        if(down.position.y>72.dp.toPx()+displacement())return@awaitEachGesture
+                        val tracker=VelocityTracker()
+                        tracker.addPosition(down.uptimeMillis,down.position)
+                        val start=displacement()
+                        var dismissing=false
+                        try{
+                            while(true){
+                                val event=awaitPointerEvent(PointerEventPass.Initial)
+                                val c=event.changes.singleOrNull()?:break
+                                if(c.id!=down.id)break
+                                val d=c.position-down.position
+                                tracker.addPosition(c.uptimeMillis,c.position)
+                                if(!dragging){
+                                    if(kotlin.math.abs(d.x)>viewConfiguration.touchSlop||d.y< -viewConfiguration.touchSlop)break
+                                    if(d.y>viewConfiguration.touchSlop)dragging=true
+                                }
+                                if(dragging){
+                                    dy=(start+d.y).coerceIn(0f,height.toFloat())
+                                    c.consume()
+                                }
+                                if(!c.pressed){
+                                    if(dragging){
+                                        val v=tracker.calculateVelocity().y
+                                        dismissing=v> -450*density && (dy>minOf(height*.31f,108*density) || (dy>8*density&&v>820*density))
+                                        if(dismissing){s.panel=null;s.tick()}
+                                    }
+                                    break
+                                }
+                            }
+                        }finally{
+                            if(!dismissing)dy=0f
+                            dragging=false
+                        }
+                    }
+                }
+                .graphicsLayer{translationY=displacement()}.frost(28).pointerInput(Unit){detectTapGestures{}}
+                .padding(horizontal=20.dp)){
+                // Keep the entire header out of the scrolling gesture detector.
+                Box(Modifier.fillMaxWidth()){
+                    Box(Modifier.align(Alignment.TopCenter).size(108.dp,48.dp)
+                        .semantics{dismiss{s.panel=null;true}}
+                        .clickable(remember{MutableInteractionSource()},null,role=Role.Button,onClickLabel="Dismiss sheet"){s.panel=null}
+                        .padding(top=14.dp),contentAlignment=Alignment.TopCenter){
+                        Box(Modifier.size(36.dp,4.dp).background(muted.copy(.32f),CircleShape))
+                    }
                     val title=when(panel){
                         Panel.Appearance,Panel.LibrarySettings->"Appearance"
                         Panel.Options->b?.title.orEmpty()
+                        Panel.Storage->"Files & storage"
+                        Panel.Remove->"Remove local copy?"
                         Panel.Sort->"Library options"
                         Panel.Shelves->"Add to collection"
                         Panel.History->"Reading history"
@@ -113,16 +169,43 @@ import milton.assets.*
                         Panel.Edit->"Page note"
                         Panel.Notes->"Bookmarks & notes"
                     }
-                    Box(Modifier.weight(1f)){H(title,24)}
-                    Tap(Res.drawable.icx,"Close sheet"){s.panel=null}
+                    Box(Modifier.padding(top=31.dp,bottom=8.dp)){H(title,24,1)}
                 }
+                key(panel){
+                Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()).padding(bottom=14.dp)){
                 when(panel){
                     Panel.Appearance,Panel.LibrarySettings->Appearance(s)
                     Panel.Sort->{
                         Detail("Sort by")
                         listOf("Recent","Title","Author").forEachIndexed{i,t->Line(t,checked=s.sort==i){s.sort=i;s.panel=null}}
                         HorizontalDivider()
+                        if(s.addFolder!=null)Line("Files & storage",Res.drawable.icfolder){s.panel=Panel.Storage}
                         Line("Appearance & motion",Res.drawable.icslidershorizontal){s.panel=Panel.LibrarySettings}
+                    }
+                    Panel.Storage->{
+                        val imported=s.books.count{it.cover==0}
+                        Detail("$imported imported  ·  ${s.bytes/1048576} MB of book files")
+                        Spacer(Modifier.height(14.dp))
+                        Text("Milton keeps a private copy of each import. Originals stay where they are.")
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider()
+                        if(s.folderName.isEmpty()){
+                            Line("Link a folder",Res.drawable.icfolder){s.addFolder?.invoke()}
+                            Detail("Milton checks the folder and its subfolders when you return to the app.")
+                        }else{
+                            Text(s.folderName,Modifier.padding(vertical=14.dp))
+                            Detail(s.scanInfo)
+                            if(!s.scanning){
+                                Line("Check for new books",Res.drawable.icsearch){s.scanFolder()}
+                                Line("Stop checking this folder",Res.drawable.icx){s.unlink()}
+                            }
+                        }
+                        Line("View imported books",Res.drawable.icbookopen){s.panel=null;s.tab=1;s.filter="My imports"}
+                    }
+                    Panel.Remove->if(b!=null){
+                        Text("Remove “${b.title}” and its reading data from Milton? The original file will stay untouched.")
+                        Line("Remove from Milton",Res.drawable.ictrash2){s.panel=null;s.removeBook(b)}
+                        Line("Keep book"){s.panel=null}
                     }
                     Panel.History->{
                         val lookup=s.books.associateBy{it.id}
@@ -162,13 +245,27 @@ import milton.assets.*
                         val key="favorite"+b.id
                         val on=s.item(key)=="1"
                         Line(if(on)"Remove from favorites" else "Add to favorites",if(on)Res.drawable.icheartfilled else Res.drawable.icheart){s.toggle(key)}
-                        Line("Bookmarks & notes",Res.drawable.icbookmark){s.open(b);s.panel=Panel.Notes}
+                        Line("Bookmarks & notes",Res.drawable.icbookmark){s.open(b,true)}
+                        if(b.cover==0)Line("Remove from Milton",Res.drawable.ictrash2){s.panel=Panel.Remove}
                     }
                     Panel.Notes,Panel.Contents,Panel.Find->if(b!=null){
                         var term by remember(panel){mutableStateOf("")}
                         if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
                         if(panel==Panel.Notes){
                             Line("Edit note for ${b.label(s.position)}",Res.drawable.icpencil){s.editing=s.item("note"+b.key(s.position));s.panel=Panel.Edit}
+                            val pins=s.pins(b)
+                            if(pins.isNotEmpty())Detail("Saved passages")
+                            pins.forEach{pin->
+                                Row(verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f).press("Return to passage"){
+                                        s.listen(pin.at,pin.start,false)
+                                    }.padding(vertical=10.dp)){
+                                        Text(pin.label,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                        Detail(b.label(pin.at),12)
+                                    }
+                                    Tap(Res.drawable.icbookmarkfilled,"Remove passage"){s.pin(b,pin.at,pin.start,pin.label)}
+                                }
+                            }
                             Detail("Saved pages")
                         }else if(panel==Panel.Contents)Line("Bookmarks & notes",Res.drawable.icbookmark){s.panel=Panel.Notes}
                         val chapters=b.source?.chapters.orEmpty()
@@ -188,7 +285,7 @@ import milton.assets.*
                                     else List(b.count){b.offset(it)}
                             }
                         }
-                        if(hits.isEmpty())Detail(if(panel==Panel.Notes)"Bookmark a page or add a note to save it here." else if(term.isEmpty())"Enter a word or phrase." else "No matches")
+                        if(hits.isEmpty() && !(panel==Panel.Notes&&s.pins(b).isNotEmpty()))Detail(if(panel==Panel.Notes)"Bookmark a page or add a note to save it here." else if(term.isEmpty())"Enter a word or phrase." else "No matches")
                         if(b.pdf!=null&&panel==Panel.Contents){
                             val slice=remember(s.page){mutableStateOf(s.page/9)}
                             val first=slice.value*9
@@ -239,5 +336,7 @@ import milton.assets.*
                 }
             }
         }
+    }
+    }
     }
 }

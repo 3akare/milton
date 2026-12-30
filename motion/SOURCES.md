@@ -43,3 +43,14 @@ The samples contain short plain-text excerpts from US public-domain works. Check
 - [AndroidX ProfileInstaller](https://developer.android.com/jetpack/androidx/releases/profileinstaller) 1.4.0 installs the bundled runtime profile.
 
 Third-party notices are included under src/androidMain/assets/notices.
+
+## Android 0.5
+
+Test feedback identified inconsistent tab changes, a handle that could not dismiss its sheet, and page turns that only responded after release. The following decisions combine that feedback with platform guidance. The exact timing and travel values are choices for this interface.
+
+- [Nielsen Norman Group on animation duration](https://www.nngroup.com/articles/animation-duration/) and [Compose transitions](https://developer.android.com/develop/ui/compose/animation/value-based) informed the shared header and list fades. The heading keeps one leading edge while title widths change.
+- [Compose drag, swipe and fling](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/drag-swipe-fling) and [WCAG 2.2 dragging movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html) support direct control with a tap alternative. The sheet header is separate from the scrolling body. Finger travel and release velocity both influence dismissal.
+- [Compose performance guidance](https://developer.android.com/develop/ui/compose/performance/bestpractices) informed layer translation and deferred state reads. The current leaf and its visible neighbor move without crossfading two pages of text.
+- Android references for [storage access](https://developer.android.com/training/data-storage/shared/documents), [receiving files](https://developer.android.com/training/sharing/receive), [media playback](https://developer.android.com/reference/android/media/MediaPlayer) and [audio focus](https://developer.android.com/media/optimize/audio-focus).
+- [PDFBox-Android 2.0.27.0](https://github.com/TomRoush/PdfBox-Android) provides text extraction.
+- [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), [sherpa-onnx v1.12.23](https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.23), [speech models](https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models), [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [eSpeak NG](https://github.com/espeak-ng/espeak-ng) supply on-device English narration. The app uses speaker IDs 3 and 26. The full table stays intact for native indexing. See prepare-voices.py and the notices directory. Review the speech stack's GPL obligations and compatibility with other libraries before public distribution.

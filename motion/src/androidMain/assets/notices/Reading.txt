@@ -1,0 +1,23 @@
+Milton 0.5 Android test build
+
+PDFBox-Android 2.0.27.0, Tom Roush and Apache PDFBox contributors
+https://github.com/TomRoush/PdfBox-Android
+https://pdfbox.apache.org/
+Apache License 2.0
+
+sherpa-onnx v1.12.23, the sherpa-onnx authors
+https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.23
+Apache License 2.0. ONNX Runtime is separately covered by its MIT license.
+
+Kokoro-82M v1.0, hexgrad
+https://huggingface.co/hexgrad/Kokoro-82M
+Apache License 2.0. Int8 multilingual export and speaker embeddings from
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+The app selects af_heart and bm_george. Model data is bundled for local inference.
+
+eSpeak NG phoneme data and speech processing
+https://github.com/espeak-ng/espeak-ng
+https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.23/cmake
+See GPL version 3 and the upstream notices. The speech model and library
+sources, archive identifiers and build procedure are listed in prepare-voices.py
+and SOURCES.md in the accompanying source tree.

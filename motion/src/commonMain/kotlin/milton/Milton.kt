@@ -120,7 +120,7 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
         CompositionLocalProvider(colors provides palette,LocalContentColor provides palette.ink,
             moving provides s.motion,titleFont provides news,prose provides novel){
             BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg).safeDrawingPadding().imePadding()){
-                val book=s.reader?:s.books.firstOrNull{it.id==s.recent}
+                val book=s.reader?:s.books.firstOrNull{it.id==s.recent&&!it.stub}
                 val layout=readingLayout(s,book)
                 val opening=updateTransition(s.reader!=null,label="Reading")
                 LaunchedEffect(s.reader,s.active,s.panel){
@@ -150,7 +150,7 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
                     awaitEachGesture{
                         val down=awaitFirstDown(false,PointerEventPass.Initial)
                         val edge=down.position.y<64.dp.toPx()
-                        if(s.panel!=null||s.reader==null||s.selection!=null||
+                        if(s.listening||s.panel!=null||s.reader==null||s.selection!=null||
                             (!edge && (s.continuous||s.zoom>1f||book?.pdf!=null)))return@awaitEachGesture
                         try{
                             while(true){

@@ -1,0 +1,70 @@
+package app.readmilton.study
+
+import android.content.*
+import android.database.sqlite.*
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
+import java.io.File
+import milton.Book
+import kotlinx.coroutines.*
+
+internal class Catalog(context:Context):SQLiteOpenHelper(context,"catalog.db",null,1){
+    override fun onCreate(db:SQLiteDatabase){
+        db.execSQL("CREATE TABLE library(id TEXT PRIMARY KEY, title TEXT, author TEXT, hash TEXT, bytes INTEGER, units INTEGER, extent INTEGER)")
+        db.execSQL("CREATE INDEX contents ON library(hash)")
+        db.execSQL("CREATE TABLE sources(uri TEXT PRIMARY KEY, stamp TEXT, book TEXT)")
+    }
+    override fun onUpgrade(db:SQLiteDatabase,old:Int,new:Int)=Unit
+    fun saved(f:File):Book?=readableDatabase.rawQuery(
+        "SELECT title,author,units,extent FROM library WHERE id=? AND bytes=?",arrayOf(f.name,f.length().toString())
+    ).use{c->
+        if(!c.moveToFirst())null else Book(f.name,c.getString(0),c.getString(1),0,c.getString(0),emptyList(),
+            indexedCount=c.getInt(2),indexedLength=c.getInt(3))
+    }
+    fun record(f:File,b:Book,hash:String){
+        writableDatabase.execSQL("INSERT OR REPLACE INTO library VALUES(?,?,?,?,?,?,?)",
+            arrayOf<Any>(b.id,b.title,b.author,hash,f.length(),b.count,b.length))
+    }
+    fun match(hash:String):String?=readableDatabase.rawQuery("SELECT id FROM library WHERE hash=?",arrayOf(hash)).use{
+        if(it.moveToFirst())it.getString(0) else null
+    }
+    fun forget(id:String){
+        // Retain a tombstone for folder sync so removed copies stay removed.
+        writableDatabase.execSQL("DELETE FROM library WHERE id=?",arrayOf(id))
+        writableDatabase.execSQL("UPDATE sources SET book='' WHERE book=?",arrayOf(id))
+    }
+    fun seen(entry:Entry,shelf:File):Boolean=readableDatabase.rawQuery(
+        "SELECT book FROM sources WHERE uri=? AND stamp=?",arrayOf(entry.uri.toString(),entry.stamp)
+    ).use{it.moveToFirst() && (it.getString(0).isEmpty() || File(shelf,it.getString(0)).isFile)}
+    fun remember(entry:Entry,id:String){
+        writableDatabase.execSQL("INSERT OR REPLACE INTO sources VALUES(?,?,?)",arrayOf(entry.uri.toString(),entry.stamp,id))
+    }
+}
+
+internal data class Entry(val uri:Uri,val stamp:String)
+internal suspend fun ContentResolver.findBooks(tree:Uri):List<Entry>{
+    val dirs=ArrayDeque<String>()
+    dirs.add(DocumentsContract.getTreeDocumentId(tree))
+    val visited=hashSetOf<String>()
+    val all=mutableListOf<Entry>()
+    val fields=arrayOf(Document.COLUMN_DOCUMENT_ID,Document.COLUMN_DISPLAY_NAME,Document.COLUMN_MIME_TYPE,
+        Document.COLUMN_SIZE,Document.COLUMN_LAST_MODIFIED)
+    while(dirs.isNotEmpty()){
+        currentCoroutineContext().ensureActive()
+        val id=dirs.removeFirst()
+        if(!visited.add(id))continue
+        val children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,id)
+        checkNotNull(query(children,fields,null,null,null)).use{c->
+            while(c.moveToNext()){
+                val child=c.getString(0)
+                val name=c.getString(1).orEmpty()
+                if(c.getString(2)==Document.MIME_TYPE_DIR)dirs.add(child)
+                else if(name.substringAfterLast('.',"").lowercase() in setOf("pdf","txt","epub","fb2","cbz","cbr")){
+                    all.add(Entry(DocumentsContract.buildDocumentUriUsingTree(tree,child),"$name|${c.getLong(3)}|${c.getLong(4)}"))
+                }
+            }
+        }
+    }
+    return all
+}

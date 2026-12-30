@@ -129,6 +129,33 @@ fun main(){
     checkPool()
     checkAnchors()
     val s=State()
+    val cueTest="Dr. Milton walked. Then came rain! "+"unbroken".repeat(40)
+    val pieces=cues(cueTest)
+    check(pieces.first().words=="Dr. Milton walked." && pieces[1].words=="Then came rain!")
+    check(pieces.all{cueTest.startsWith(it.words,it.at)&&it.words.length<=128})
+    val storage=mutableMapOf<String,String>()
+    val before=State({storage[it]},{key,value->storage[key]=value})
+    val volume=before.books.first()
+    before.pin(volume,32,32,"Saved: passage")
+    val restored=State({storage[it]})
+    check(restored.pins(volume).single()==Pin(32,32,"Saved: passage"))
+    check(restored.hasMarks(volume))
+    val audio=object:Narrator{
+        var playing=false
+        var speed=1f
+        var finish:()->Unit={}
+        var speaker=0
+        var passage=""
+        override fun prepare(text:String,next:String?,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){
+            speaker=voice
+            passage=text
+            finish=ended
+            ready()
+        }
+        override fun transport(playing:Boolean,speed:Float){this.playing=playing;this.speed=speed}
+        override fun stop(){playing=false}
+    }
+    s.narrator=audio
     val epub=System.getenv("MILTON_TEST_EPUB")?.let{path->
         val e=edition(File(path))
         Book("test.epub",e.title,e.author,0,e.title,splitPages(e.source.text),source=e.source)
@@ -184,9 +211,40 @@ fun main(){
         touch(PointerEventType.Release)
         repeat(if(movie)ticks(settle) else 2){frame()}
     }
+    fun drag(x:Int,y:Int,toX:Int,toY:Int){
+        fun point(t:PointerEventType,a:Int,b:Int){
+            scene.sendPointerEvent(t,Offset(a*density,b*density),type=PointerType.Touch,timeMillis=clock/1000000)
+        }
+        point(PointerEventType.Press,x,y)
+        repeat(10){i->
+            point(PointerEventType.Move,x+(toX-x)*(i+1)/10,y+(toY-y)*(i+1)/10)
+            frame()
+        }
+        repeat(4){frame()}
+        point(PointerEventType.Release,toX,toY)
+        repeat(if(movie)22 else 2){frame()}
+    }
     try{
         repeat(4){frame(false)}
         hold("library",23)
+        tap(196,798)
+        hold("collections",8)
+        check(s.tab==1)
+        tap(305,798)
+        hold("search",7)
+        check(s.tab==2)
+        tap(80,798)
+        hold("return",8)
+        check(s.tab==0)
+        tap(165,566)
+        hold("options",8)
+        check(s.panel==Panel.Options)
+        drag(196,524,196,573)
+        hold("shortPull",6)
+        check(s.panel==Panel.Options)
+        drag(196,524,196,692)
+        hold("dismissed",6)
+        check(s.panel==null)
         tap(150,145)
         check(s.reader?.id=="2701")
         hold("firstOpen",10)
@@ -202,6 +260,53 @@ fun main(){
         tap(78,382,quick=true)
         check(s.reader?.id=="2701")
         hold("reader",18)
+        drag(300,326,72,326)
+        hold("swipeNext",6)
+        check(s.position>0)
+        drag(80,326,313,326)
+        hold("swipeBack",6)
+        check(s.position==0)
+        tap(301,34)
+        hold("listening",10)
+        check(s.listening)
+        repeat(8){frame(false)}
+        check(audio.playing&&audio.passage.isNotBlank())
+        tap(196,798)
+        hold("paused",7)
+        check(!audio.playing)
+        tap(99,798)
+        hold("speed",5)
+        check(audio.speed==1.5f)
+        if(!movie){
+            tap(99,798)
+            hold("twice")
+            check(audio.speed==2f&&!audio.playing)
+            tap(60,737)
+            hold("secondVoice")
+            check(audio.speaker==1&&!audio.playing)
+            tap(84,268,quick=true)
+            hold("seek")
+            check(s.position>0&&audio.playing)
+            tap(148,798)
+            hold("previousSentence")
+            check(s.position==0)
+        }
+        tap(244,798)
+        hold("nextSentence",8)
+        check(audio.playing&&s.position>0)
+        val previous=s.position
+        audio.finish()
+        hold("follow",7)
+        check(s.position>previous)
+        tap(350,34)
+        hold("pin",6)
+        check(s.pins(s.reader!!).isNotEmpty())
+        tap(40,34)
+        hold("unlisten",5)
+        check(!audio.playing&&!s.listening)
+        s.jump(0)
+        s.message=""
+        hold("restart",5)
         tap(350,34)
         check(s.item("bookmark2701:0")=="1")
         hold("bookmark",9)
@@ -218,7 +323,7 @@ fun main(){
         tap(320,387)
         hold("nightSettings",10)
         check(s.theme==3)
-        tap(335,315)
+        tap(40,170)
         hold("night",15)
         check(s.panel==null)
         tap(353,741)
@@ -247,6 +352,10 @@ fun main(){
             check(s.reader?.id=="64317" && s.position==0)
             s.back()
             hold("switched")
+            s.folderName="Books"
+            s.scanInfo="6 checked · 2 added"
+            s.panel=Panel.Storage
+            hold("storage")
             s.panel=Panel.History
             hold("history")
             s.open(s.books.first())
@@ -264,6 +373,40 @@ fun main(){
                 override val count=4
                 override suspend fun render(index:Int,width:Int)=ImageBitmap(100,140)
             }
+            val spokenPdf=object:Pdf{
+                override val count=3
+                override suspend fun render(index:Int,width:Int)=ImageBitmap(100,140)
+                override suspend fun extract(index:Int)=listOf("Page one. Last sentence.","Read this page.","")[index]
+            }
+            val speaking=Book("spoken.pdf","Audio PDF","Test",0,"",emptyList(),spokenPdf)
+            s.books.add(speaking)
+            s.open(speaking)
+            s.listen()
+            hold("listenPdf")
+            check(audio.playing&&audio.passage=="Page one.")
+            audio.finish()
+            hold("pdfSecond")
+            check(audio.passage=="Last sentence.")
+            tap(350,34)
+            hold("pdfPin")
+            val pin=s.pins(speaking).single()
+            check(pin.at==0&&pin.start==10)
+            audio.finish()
+            hold("pdfFollow")
+            check(s.position==1&&audio.passage=="Read this page.")
+            audio.finish()
+            hold("scan")
+            check(!s.playing&&s.position==2)
+            s.endListening()
+            hold("endSpeech")
+            s.listen(pin.at,pin.start,false)
+            hold("savedPdf")
+            check(!audio.playing&&audio.passage=="Last sentence.")
+            s.endListening()
+            s.back()
+            hold("bookClosed")
+            s.books.remove(speaking)
+            println("Voice, speed, transcript seek, PDF page advance, scan and passage return passed")
             val fixed=Book("test.pdf","Fixed page","Test",0,"",emptyList(),pdf)
             s.books.add(fixed)
             s.open(fixed)

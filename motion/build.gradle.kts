@@ -20,6 +20,8 @@ kotlin {
         androidMain.dependencies {
             implementation("androidx.activity:activity-compose:1.10.1")
             implementation("androidx.profileinstaller:profileinstaller:1.4.0")
+            implementation(files(".voices/sherpa.aar"))
+            implementation("com.tom-roush:pdfbox-android:2.0.27.0")
             implementation("com.github.junrar:junrar:8.1.2")
             implementation("org.slf4j:slf4j-api:2.0.17")
         }
@@ -29,7 +31,12 @@ kotlin {
 android {
     namespace="app.readmilton.study"
     compileSdk=35
-    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=4; versionName="0.4" }
+    sourceSets.getByName("main").assets.srcDirs("src/androidMain/assets", ".voices/assets")
+    packaging.jniLibs {
+        excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+        useLegacyPackaging = true
+    }
+    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=5; versionName="0.5" }
     buildTypes {
         getByName("release") {
             isMinifyEnabled=true

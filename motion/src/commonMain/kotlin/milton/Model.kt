@@ -25,6 +25,7 @@ internal interface Pdf {
     val count:Int
     val baseWidth:Int get()=1080
     fun cached(index:Int,width:Int):ImageBitmap?=null
+    suspend fun extract(index:Int):String=""
     suspend fun render(index:Int,width:Int):ImageBitmap
 }
 
@@ -37,9 +38,11 @@ internal data class Book(
     val id:String, val title:String, val author:String, val cover:Int, val chapter:String,
     val pages:List<String>, val pdf:Pdf?=null,
     val source:TextSource?=null, val artwork:ImageBitmap?=null,
-    val illustrate:(suspend (String)->ImageBitmap)?=null
+    val illustrate:(suspend (String)->ImageBitmap)?=null,
+    val indexedCount:Int=0,val indexedLength:Int=0
 ) {
-    val count get()=pdf?.count ?: pages.size
+    val stub get()=indexedCount>0
+    val count get()=if(stub)indexedCount else pdf?.count ?: pages.size
     val text by lazy { source?.text ?: pages.joinToString(" ") }
     val starts by lazy {
         // Older notes used section numbers. Recover the original offsets in one pass.
@@ -51,7 +54,7 @@ internal data class Book(
             start
         }
     }
-    val length get()=pdf?.count?:text.length
+    val length get()=if(stub)indexedLength else pdf?.count?:text.length
     fun offset(n:Int)=if(pdf!=null)n else starts[n]
     fun section(position:Int):Int {
         if(pdf!=null)return position
@@ -82,7 +85,7 @@ internal data class Book(
     }
 }
 
-internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings, Shelves, History }
+internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings, Shelves, History, Storage, Remove }
 internal data class Passage(val at:Int,val end:Int)
 internal class State(
     val load:(String)->String?={null},
@@ -91,6 +94,52 @@ internal class State(
 ) {
     private fun number(key:String,d:Int)=load(key)?.toIntOrNull()?:d
     val books=mutableStateListOf<Book>().apply { addAll(samples()) }
+    var folderName by mutableStateOf("")
+    var bytes by mutableLongStateOf(0L)
+    var scanning by mutableStateOf(false)
+    var scanInfo by mutableStateOf("")
+    var addFolder:(()->Unit)?=null
+    var scanFolder:()->Unit={}
+    var unlink:()->Unit={}
+    var removeBook:(Book)->Unit={}
+    var hydrate:(Book,Boolean)->Unit={_,_->}
+    var narrator:Narrator?=null
+    var listening by mutableStateOf(false)
+    var speakFrom by mutableIntStateOf(0)
+    var playing by mutableStateOf(false)
+    fun listen(at:Int=position,line:Int?=null,autoplay:Boolean=true){
+        val b=reader?:return
+        clearSelection()
+        panel=null
+        jump(at)
+        val saved=item("speech:"+b.id).split(':')
+        speakFrom=line?:if(b.pdf==null)at else if(saved.firstOrNull()==at.toString())saved.getOrNull(1)?.toIntOrNull()?:0 else 0
+        listening=true
+        playing=autoplay
+        chrome=true
+    }
+    fun endListening(){
+        playing=false
+        listening=false
+        narrator?.stop()
+    }
+    fun pins(b:Book)=item("pins:"+b.id).lines().mapNotNull{
+        val parts=it.split(':',limit=3)
+        if(parts.size!=3)return@mapNotNull null
+        val at=parts[0].toIntOrNull()?:return@mapNotNull null
+        val start=parts[1].toIntOrNull()?:return@mapNotNull null
+        if(at !in 0 until b.length || start<0)return@mapNotNull null
+        Pin(at,start,parts[2])
+    }
+    fun pin(b:Book,at:Int,line:Int,label:String){
+        val pins=pins(b)
+        val kept=pins.filterNot{it.at==at&&it.start==line}
+        val adding=kept.size==pins.size
+        val next=if(adding)kept+Pin(at,line,label.take(90).replace(Regex("""\s+""")," ")) else kept
+        put("pins:"+b.id,next.joinToString("\n"){"${it.at}:${it.start}:${it.label}"})
+        message=if(adding)"Passage saved" else "Passage removed"
+        tick()
+    }
     var selected by mutableStateOf<Book?>(null)
     var recent by mutableStateOf(load("recent")?:"2701")
     var reader by mutableStateOf<Book?>(null)
@@ -176,6 +225,11 @@ internal class State(
     fun progress(b:Book):Int {
         if(item("p"+b.id).isEmpty())return 0
         if(item("done:"+b.id)=="1")return 100
+        if(b.stub){
+            val value=item("pos:"+b.id).toIntOrNull()?:0
+            val offset=if(b.kind in setOf("PDF","CBZ","CBR"))1 else 0
+            return ((value+offset)*100L/b.length).toInt().coerceIn(1,100)
+        }
         val pos=resume(b)
         return (if(b.pdf!=null)(pos+1)*100/b.count else pos*100/b.length).coerceIn(1,100)
     }
@@ -195,7 +249,9 @@ internal class State(
         put("p"+b.id,page.toString())
         if(position==0)put("done:"+b.id,"")
     }
-    fun open(b:Book) {
+    fun open(b:Book,notes:Boolean=false) {
+        if(b.stub){panel=null;hydrate(b,notes);return}
+        if(listening)endListening()
         panel=null
         origin=coverBounds[b.id]
         put("history",(listOf(b.id)+(history-b.id)).take(500).joinToString(","))
@@ -205,6 +261,11 @@ internal class State(
         chrome=true
         jump(resume(b))
         direction=1
+        if(notes)panel=Panel.Notes
+    }
+    fun hasMarks(b:Book):Boolean{
+        if(item("pins:"+b.id).isNotEmpty()||item("ranges:"+b.id).isNotEmpty()||item("anchors:"+b.id).isNotEmpty())return true
+        return (0 until b.count).any{annotated("${b.id}:$it")}
     }
     fun saved(b:Book):List<Int> {
         val legacy=(0 until b.count).asSequence().filter{n->annotated("${b.id}:$n")}.map{b.offset(it)}
@@ -222,8 +283,9 @@ internal class State(
     fun back(){
         when {
             panel!=null -> panel=null
+            listening -> endListening()
             reader!=null -> reader=null
-            filter!="" -> filter=""
+            tab==1 && filter!="" -> filter=""
             else -> {tab=0;query=""}
         }
     }
