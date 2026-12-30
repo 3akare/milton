@@ -34,7 +34,7 @@ internal fun checkScale(){
                 times
             }
             val sort=median(listOf(1,2,0,1,2).map{s.sort=it;frame()})
-            s.tab=2
+            s.search(true)
             repeat(30){frame()}
             val search=median("title 12".indices.map{s.query="title 12".take(it+1);frame()})
             check(s.books.size==count+6||s.books.size>=count)

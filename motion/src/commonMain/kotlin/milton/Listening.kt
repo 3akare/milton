@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.*
@@ -16,21 +17,29 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import milton.assets.*
 
+private val gap=Regex("\\s*\\n\\s*\\n\\s*")
 internal data class Pin(val at:Int,val start:Int,val label:String)
 /** One spoken line. [at] is its place in the book's text or in the text of PDF page [page]. */
-internal data class Cue(val at:Int,val words:String,val say:String=words,val page:Int=0){
+internal data class Cue(val at:Int,val words:String,val say:String=words,val page:Int=0,
+    /** Starts a paragraph. */ val fresh:Boolean=false,
+    /** Starts a [Take]. */ val opens:Boolean=false){
     /** The same for a line however much of the document is loaded, so the list can hold its place. */
     val key get()=page.toLong() shl 32 or at.toLong()
+    /** A sentence that ran over a gap in the page, without the gap. */
+    val shown get()=if("\n\n" in words)words.replace(gap," ") else words
 }
 internal interface Narrator {
     /** From Play until sound comes out, and whenever playback waits for speech. */
     val loading:Boolean get()=false
-    /** Quietly make [texts] before anyone presses Play. A new list replaces the last. An empty one stops. */
-    fun early(texts:List<String>){}
-    /** Load [text] now, then make [upcoming] in order while it plays. */
-    fun prepare(text:String,upcoming:List<String>,ready:()->Unit,ended:()->Unit,failed:()->Unit)
+    /** How speech is doing on this phone, for a test version. */
+    val report:String get()=""
+    /** Quietly make [takes] before anyone presses Play, which would start at sentence [part] of the first.
+     * A new list replaces the last. An empty one stops. */
+    fun early(takes:List<Take>,part:Int=0){}
+    /** Play [take] from its sentence [part], then make [upcoming] in order. [reached] tells which sentence has begun. */
+    fun prepare(take:Take,part:Int,upcoming:List<Take>,ready:()->Unit,reached:(Int)->Unit,ended:()->Unit,failed:()->Unit)
     /** Make [upcoming] without touching what is playing. */
-    fun ahead(upcoming:List<String>){}
+    fun ahead(upcoming:List<Take>){}
     fun transport(playing:Boolean,speed:Float)
     fun stop()
 }
@@ -41,26 +50,35 @@ internal fun opening(text:String):List<String> {
     val cut=Regex("[,;:—]\\s").findAll(text).map{it.range.last+1}.firstOrNull{it in 20..80&&text.length-it>16}?:return listOf(text)
     return listOf(text.take(cut).trim(),text.drop(cut).trim())
 }
-/** The pieces to play for [text]. Speech already [saved], whole or split, is never made again. */
-internal fun pieces(text:String,saved:(String)->Boolean)=if(saved(text))listOf(text) else opening(text)
 /** Characters of speech to have in hand before starting, when making it takes [lag] times as long as
  * playing it. Enough to then run for about a minute. Speech is roughly 15 characters a second. */
 internal fun headStart(lag:Float)=(60*15*(1-1/lag.coerceAtLeast(1.15f))).toInt()
-private fun line(at:Int,words:String,page:Int=0)=Cue(at,words,spoken(words),page).takeIf{cue->cue.say.any{it.isLetterOrDigit()}}
+private fun line(at:Int,words:String,page:Int=0,fresh:Boolean=false)=Cue(at,words,spoken(words),page,fresh).takeIf{cue->cue.say.any{it.isLetterOrDigit()}}
+/** The sentences of the last book, which every page turn asks for again. */
+@kotlin.concurrent.Volatile private var divided:Pair<String,List<Cue>>?=null
+/** Give each of [parts] its spoken words and drop those with none. The next line still starts a paragraph if a dropped one did. */
+private fun heard(parts:List<Cue>,line:(Cue)->Cue?):List<Cue> {
+    var owed=false
+    return parts.mapNotNull{part->
+        val cue=line(part)
+        if(cue==null){owed=owed||part.fresh;null} else (if(owed)cue.copy(fresh=true) else cue).also{owed=false}
+    }
+}
 /** The whole of a book that is not a PDF. */
 private fun lines(b:Book,from:Int):List<Cue> {
     val quiet=b.source?.quiet.orEmpty()
-    val parts=cues(b.text).filter{cue->quiet.none{cue.at in it.at until it.end}}.toMutableList()
+    val text=b.text
+    val parts=(divided?.takeIf{it.first===text}?.second?:cues(text).filter{cue->quiet.none{cue.at in it.at until it.end}}.also{divided=text to it}).toMutableList()
     // A selection or saved line may start inside a longer sentence.
     val hit=parts.indexOfLast{it.at<=from}
     val cue=parts.getOrNull(hit)
     if(cue!=null && from>cue.at && from<cue.at+cue.words.length &&
         b.text[from].isLetterOrDigit() && !b.text[from-1].isLetterOrDigit()){
         val split=from-cue.at
-        parts[hit]=Cue(cue.at,cue.words.take(split).trimEnd())
-        parts.add(hit+1,Cue(from,cue.words.drop(split)))
+        parts[hit]=cue.copy(words=cue.words.take(split).trimEnd())
+        parts.add(hit+1,Cue(from,cue.words.drop(split),fresh=true))
     }
-    return parts.mapNotNull{line(it.at,it.words)}
+    return grouped(heard(parts){line(it.at,it.words,fresh=it.fresh)})
 }
 
 /** What one PDF page says. [map] leads back to its [PageText], and is null for plain extracted text.
@@ -92,7 +110,7 @@ private fun seam(a:Side,b:Side):Seam? {
     val both=cues(glue+b.text.substring(b.start,minOf(stop,b.start+200)))
     val n=both.indexOfFirst{it.at+it.words.length>glue.length}
     if(n<0||both[n].at>=glue.length)return null
-    return Seam(both.take(n+1).map{Cue(last.at+it.at,it.words)},b.start+both[n].at+both[n].words.length-glue.length)
+    return Seam(both.take(n+1).mapIndexed{i,it->Cue(last.at+it.at,it.words,fresh=i==0&&last.fresh)},b.start+both[n].at+both[n].words.length-glue.length)
 }
 /** Reads a PDF's pages as one text. A page's lines depend only on it and its neighbors, never on the
  * order in which pages were asked for. A sentence over a page break belongs to the page it starts on. */
@@ -140,9 +158,9 @@ private class Script(private val b:Book,private val pdf:Pdf){
         val short=hasty&&here.broken
         // The only line on the page. Wait for the rest of it.
         if(short&&own.size<2)return@withContext page(n)
-        ((if(short)own.dropLast(1) else own)+after?.parts.orEmpty()).mapNotNull{part->
-            line(here.map?.let{PageAnchor+it[part.at]}?:part.at,part.words,n)
-        } to short
+        grouped(heard((if(short)own.dropLast(1) else own)+after?.parts.orEmpty()){part->
+            line(here.map?.let{PageAnchor+it[part.at]}?:part.at,part.words,n,part.fresh)
+        }) to short
     }
     /** The line before page [n] when it ends on that page, for a place saved inside it. */
     suspend fun shared(n:Int)=withContext(Dispatchers.Default){
@@ -151,9 +169,9 @@ private class Script(private val b:Book,private val pdf:Pdf){
     }
 }
 
-/** The first sentences listening would speak at [at], so they can be made while the book is only open. */
-internal suspend fun beginning(s:State,b:Book,at:Int):List<String> {
-    val room=900
+/** What listening would speak first at [at], up to about [room] characters, so it can be made while the
+ * book is only open. The number is the sentence of the first take it would start with. */
+internal suspend fun beginning(s:State,b:Book,at:Int,room:Int=900):Pair<List<Take>,Int> {
     var from=s.spot(b,at)
     val out=mutableListOf<Cue>()
     val pdf=b.pdf
@@ -163,14 +181,15 @@ internal suspend fun beginning(s:State,b:Book,at:Int):List<String> {
         val head=script.page(at,quick=from==0).first.firstOrNull()
         if(head!=null&&head.at>=PageAnchor&&from<PageAnchor)from=0
         val first=if(from>0&&head!=null&&from<head.at)script.shared(at)?:at else at
-        for(n in first until minOf(b.count,at+Talk.Reach)){
+        for(n in first until b.count){
             out.addAll(script.page(n).first)
-            if(out.sumOf{it.say.length}>room*2)break
+            if(out.sumOf{it.say.length}>room+Longest*2)break
         }
     }
-    var used=0
-    return out.drop(if(from==0)0 else out.indexOfLast{pdf!=null&&it.page<at||it.at<=from}.coerceAtLeast(0))
-        .map{it.say}.takeWhile{used+=it.length;used<=room}
+    if(out.isEmpty())return emptyList<Take>() to 0
+    val index=if(from==0)0 else out.indexOfLast{pdf!=null&&it.page<at||it.at<=from}.coerceAtLeast(0)
+    val open=out.takeAt(index).first
+    return out.takesFrom(open,room+index-open) to index-open
 }
 
 /** The cue that best matches words saved by an earlier version. */
@@ -212,11 +231,14 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
     /** Time is up. The current sentence may finish. */
     private var drowsy=false
     private var napping:Job?=null
-    val napLabel get()=if(nap==0)"" else if(nap==naps.lastIndex)if(b.pdf!=null)"Page end" else "Chapter end" else "$napLeft min"
-    fun sleepLater(){
+    /** The end of a page can stop the reading. Books without fixed pages have chapters. */
+    val paged get()=b.pdf!=null
+    val napLabel get()=if(nap==0)"" else if(nap==naps.lastIndex)if(paged)"Page" else "Chapter" else "$napLeft min"
+    /** Stop later, at [naps] entry [choice]. */
+    fun sleep(choice:Int){
         napping?.cancel()
         drowsy=false
-        nap=(nap+1)%naps.size
+        nap=choice
         val minutes=naps[nap]
         if(minutes>0)napping=scope.launch{
             for(left in minutes downTo 1){napLeft=left;delay(60_000)}
@@ -226,13 +248,27 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
     }
     private fun finished(){
         if(owed!=0)return
+        // Sentences may have joined this take since it began. They have not been said.
+        val after=if(current==null)index+1 else minOf(list.takeAt(index).first+said,list.size)
         val from=current
-        val next=list.getOrNull(index+1)
+        val next=list.getOrNull(after)
         val turned=if(b.pdf!=null)next?.page!=from?.page&&!short
             else next==null||from!=null&&b.source?.chapters.orEmpty().any{it.start>from.at&&it.start<=next.at}
         val rest=drowsy||nap==naps.lastIndex&&turned
         if(rest){drowsy=false;nap=0;napping?.cancel()}
-        seek(index+1,play=!rest,following=!rest)
+        seek(after,play=!rest,following=!rest)
+    }
+    /** Sentences in the take being played. */
+    private var said=1
+    /** The voice went on to sentence [part] of the take. */
+    private fun reached(part:Int){
+        if(owed!=0||current==null)return
+        val to=list.takeAt(index).first+part
+        if(to==index||to !in list.indices)return
+        index=to
+        if(drowsy){drowsy=false;nap=0;napping?.cancel();seek(index,play=false);return}
+        serial++
+        place()
     }
     private val script=b.pdf?.let{Script(b,it)}
     /** Pages in [lines], including those with nothing to say. */
@@ -251,6 +287,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
     val at get()=if(b.pdf==null)current?.at?:s.position else current?.page?:first
     init{
         engine?.stop()
+        s.put("heard:"+b.id,"1")
         reading=scope.launch{begin(s.speakFrom);while(step()){}}
         scope.launch{snapshotFlow{s.playing to rate}.collect{drive()}}
         scope.launch{
@@ -369,25 +406,28 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         seen=pages
         tend()
     }
-    private fun upcoming():List<String> {
-        // Keep about three minutes in hand. Finished speech stays on the phone.
-        val room=if(s.batterySaver)450 else Ahead
-        var used=0
-        return list.asSequence().drop(index+1).map{it.say}.takeWhile{used+=it.length;used<=room}.toList()
-    }
-    private fun speak(){
+    // Finished speech stays on the phone, so nothing here is made twice.
+    private fun upcoming()=list.takesFrom(list.takeAt(index).last+1,if(s.batterySaver)Longest*3 else Ahead)
+    private fun place(){
         val cue=current?:return
-        serial++
         if(b.pdf==null)s.jump(cue.at)
         else {
             if(s.position!=cue.page)s.jump(cue.page)
             s.put("speech:"+b.id,"${cue.page}:${cue.at}")
         }
+    }
+    private fun speak(){
+        if(current==null)return
+        serial++
+        place()
         ready=false
         error=""
         if(engine==null){error="Audio is unavailable in this preview.";s.playing=false;return}
-        engine.prepare(cue.say,upcoming(),
+        val range=list.takeAt(index)
+        said=range.count()
+        engine.prepare(list.take(range),index-range.first,upcoming(),
             ready={ready=true},
+            reached=::reached,
             ended={finished()},
             failed={error="Audio unavailable. Check free space and tap play to retry.";s.playing=false})
         drive()
@@ -426,8 +466,8 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         const val Reach=8
         /** A long document keeps at most this many pages on each side of the voice. */
         const val Limit=40
-        /** Characters of speech to have ready, about three minutes. */
-        const val Ahead=2700
+        /** Characters of speech to have ready, about a quarter of an hour. */
+        const val Ahead=13_000
     }
 }
 
@@ -438,6 +478,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
     val talk=remember(b,engine){Talk(s,b,engine,scope).also{s.talk=it}}
     DisposableEffect(talk){onDispose{talk.close();if(s.talk===talk)s.talk=null}}
     var follow by remember{mutableIntStateOf(0)}
+    val p2=if(talk.nap>0)p.copy(ink=p.accent) else p
     val scroll=rememberLazyListState()
     val list=talk.list
     val index=talk.index
@@ -494,31 +535,37 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
                 itemsIndexed(list,key={_,line->line.key}){i,cue->
                     val active=index==i
                     if(b.pdf!=null&&list.getOrNull(i-1)?.page!=cue.page)Text(b.label(cue.page),Modifier.fillMaxWidth().padding(14.dp,18.dp,14.dp,4.dp),color=muted,fontSize=13.sp)
-                    Text(cue.words,Modifier.fillMaxWidth().heightIn(min=48.dp)
-                        .background(if(active)p.accent.copy(.12f) else Color.Transparent,RoundedCornerShape(16.dp))
+                    Text(cue.shown,Modifier.fillMaxWidth().heightIn(min=48.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(if(active)p.accent.copy(.12f) else Color.Transparent)
                         .semantics{selected=active}.clickable(onClickLabel="Read from here"){back();talk.seek(i)}
                         .padding(14.dp,10.dp),fontFamily=if(s.sans)androidx.compose.ui.text.font.FontFamily.SansSerif else prose.current,
                         fontSize=s.size.sp,lineHeight=(s.size*1.45).sp,color=if(active)p.ink else muted)
                 }
             }
+            // Only for someone who has scrolled away. Otherwise the sentence is already in view.
+            androidx.compose.animation.AnimatedVisibility(away&&list.isNotEmpty(),Modifier.align(Alignment.BottomCenter).padding(bottom=8.dp),
+                enter=if(s.motion)androidx.compose.animation.fadeIn() else androidx.compose.animation.EnterTransition.None,
+                exit=if(s.motion)androidx.compose.animation.fadeOut() else androidx.compose.animation.ExitTransition.None){
+                Text("Back to current",Modifier.press("Back to current sentence"){back();follow++}.frost().padding(18.dp,13.dp),fontSize=14.sp)
+            }
         }
         if(error.isNotEmpty()&&list.isNotEmpty())Detail(error)
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
-            // One place for the timer or the page, so large text never crowds it.
-            Row(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Sleep timer"){talk.sleepLater()},verticalAlignment=Alignment.CenterVertically){
-                CompositionLocalProvider(colors provides if(talk.nap>0)p.copy(ink=p.accent) else p){Glyph(Res.drawable.icmoon,18)}
-                Spacer(Modifier.width(8.dp))
-                Detail(talk.napLabel.ifEmpty{b.label(at)})
+        // Five equal places, so Play is always in the middle.
+        Row(Modifier.padding(bottom=14.dp,top=6.dp).frost().padding(8.dp,6.dp),verticalAlignment=Alignment.CenterVertically){
+            val place=Modifier.widthIn(min=56.dp)
+            Box(place,contentAlignment=Alignment.Center){
+                Column(Modifier.sizeIn(minWidth=56.dp,minHeight=48.dp).press(if(talk.nap==0)"Sleep timer" else "Sleep timer, "+talk.napLabel){s.panel=Panel.Sleep},
+                    verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                    CompositionLocalProvider(colors provides p2){Glyph(Res.drawable.icmoon,if(talk.nap==0)22 else 17)}
+                    if(talk.nap>0)Text(talk.napLabel,fontSize=11.sp,lineHeight=14.sp,color=p.accent,maxLines=1,softWrap=false)
+                }
             }
-        }
-        Row(Modifier.padding(bottom=14.dp).frost().padding(8.dp,6.dp),verticalAlignment=Alignment.CenterVertically){
-            Box(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Change speed"){talk.faster()},contentAlignment=Alignment.Center){
+            Box(place,contentAlignment=Alignment.Center){Tap(Res.drawable.icprev,"Previous sentence"){back();talk.previous()}}
+            Box(place,contentAlignment=Alignment.Center){PlayButton(s.playing,error.isEmpty()&&(!talk.ready||engine?.loading==true)){talk.play(!s.playing)}}
+            Box(place,contentAlignment=Alignment.Center){Tap(Res.drawable.icnext,"Next sentence"){back();talk.next()}}
+            Box(place.heightIn(min=48.dp).press("Change speed"){talk.faster()},contentAlignment=Alignment.Center){
                 Text(listOf("1×","1.5×","2×")[talk.rate],softWrap=false)
             }
-            Tap(Res.drawable.icprev,"Previous sentence"){back();talk.previous()}
-            PlayButton(s.playing,error.isEmpty()&&(!talk.ready||engine?.loading==true)){talk.play(!s.playing)}
-            Tap(Res.drawable.icnext,"Next sentence"){back();talk.next()}
-            Tap(Res.drawable.iclist,"Follow current sentence"){back();follow++}
         }
     }
 }

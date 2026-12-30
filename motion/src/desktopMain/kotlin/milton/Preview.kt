@@ -149,6 +149,9 @@ fun main(){
         return
     }
     val out=File("build/review").apply{mkdirs()}
+    // MILTON_PART=screens or =parts runs one half, to work on it faster.
+    val part=System.getenv("MILTON_PART").orEmpty()
+    if(part!="screens"){
     checkPool()
     checkAnchors()
     checkMarks()
@@ -161,18 +164,19 @@ fun main(){
     checkScale()
     checkTurns()
     checkPlay()
+    checkTakes()
+    }
+    if(part=="parts")return
     val s=State()
     val cueTest="Dr. Milton walked. Then came rain! "+"unbroken".repeat(40)
     val pieces=cues(cueTest)
     check(pieces.first().words=="Dr. Milton walked." && pieces[1].words=="Then came rain!")
-    check(pieces.all{cueTest.startsWith(it.words,it.at)&&it.words.length<=128})
+    check(pieces.all{cueTest.startsWith(it.words,it.at)&&it.words.length<=Longest})
     // Slower than speech, a head start covers the next minute. It never asks for more than that.
     check(headStart(2f)==450&&headStart(1f) in 100..120&&headStart(50f)<900)
-    // Speech already on the phone is found again, whole or in two parts.
+    // A long first sentence can start with its first clause.
     val long="When she opened the letter, the room was already dark, and the rain had not stopped since morning."
-    val halves=pieces(long){false}
-    check(halves.size==2&&halves.joinToString(" ")==long)
-    check(pieces(long){it in halves}==halves&&pieces(long){it==long}==listOf(long))
+    check(opening(long).let{it.size==2&&it.joinToString(" ")==long})
     val storage=mutableMapOf<String,String>()
     val before=State({storage[it]},{key,value->storage[key]=value})
     val volume=before.books.first()
@@ -187,14 +191,22 @@ fun main(){
         var passage=""
         var ahead=emptyList<String>()
         var early=emptyList<String>()
-        override fun early(texts:List<String>){early=texts}
-        override fun prepare(text:String,upcoming:List<String>,ready:()->Unit,ended:()->Unit,failed:()->Unit){
-            passage=text
-            ahead=upcoming
-            finish=ended
+        var takes=0
+        override fun early(takes:List<Take>,part:Int){early=takes.flatMap{it.parts}.drop(part)}
+        // Says one sentence at a time, as a listener hears it, whatever is recorded together.
+        override fun prepare(take:Take,part:Int,upcoming:List<Take>,ready:()->Unit,reached:(Int)->Unit,ended:()->Unit,failed:()->Unit){
+            takes++
+            val call=takes
+            val later=upcoming.flatMap{it.parts}
+            fun say(n:Int){
+                passage=take.parts[n]
+                ahead=take.parts.drop(n+1)+later
+                finish={if(n<take.parts.lastIndex){say(n+1);reached(n+1)} else if(call==takes)ended()}
+            }
+            say(part)
             ready()
         }
-        override fun ahead(upcoming:List<String>){ahead=upcoming}
+        override fun ahead(upcoming:List<Take>){ahead=ahead+upcoming.flatMap{it.parts}.filter{it !in ahead}}
         override fun transport(playing:Boolean,speed:Float){this.playing=playing;this.speed=speed}
         override fun stop(){playing=false}
     }
@@ -274,22 +286,45 @@ fun main(){
     try{
         repeat(4){frame(false)}
         hold("library",23)
-        tap(196,798)
+        tap(266,798)
         hold("collections",8)
         check(s.tab==1)
-        tap(305,798)
-        hold("search",7)
-        check(s.tab==2)
-        tap(80,798)
+        // A collection opens in place. A book can leave it from its own menu, and the collection can go.
+        s.addShelf("Weekend",s.books[2])
+        s.addShelf("Weekend",s.books[3])
+        s.filter="folder:Weekend"
+        s.panel=Panel.Shelf
+        hold("collection")
+        check(s.books.count(s::listed)==2)
+        s.selected=s.books[2];s.within="Weekend"
+        s.panel=Panel.Options
+        hold("collectionBook")
+        s.panel=Panel.Shelf
+        check(s.renameShelf("Weekend","  Holiday  ")=="Holiday"&&s.shelves==listOf("Holiday"))
+        s.filter="folder:Holiday"
+        check(s.books.count(s::listed)==2)
+        s.dropShelf("Holiday")
+        check(s.shelves.isEmpty()&&s.books.none(s::listed)&&s.books.size>4)
+        s.panel=null
+        hold("collectionGone")
+        tap(126,798)
         hold("return",8)
         check(s.tab==0)
+        // Search opens above the covers it filters, and Back puts the shelf as it was.
+        tap(252,51)
+        check(s.searching)
+        s.query="carroll"
+        hold("search",7)
+        s.back()
+        hold("searchClosed",8)
+        check(!s.searching&&s.query.isEmpty()&&s.tab==0)
         tap(165,566)
         hold("options",8)
         check(s.panel==Panel.Options)
-        drag(196,524,196,573)
+        drag(196,582,196,631)
         hold("shortPull",6)
         check(s.panel==Panel.Options)
-        drag(196,524,196,692)
+        drag(196,582,196,750)
         hold("dismissed",6)
         check(s.panel==null)
         tap(150,145)
@@ -320,28 +355,28 @@ fun main(){
         check(s.listening)
         repeat(8){frame(false)}
         // A few minutes go to the voice, never the whole book.
-        check(audio.ahead.size>1&&audio.ahead.sumOf{it.length}<=2700)
+        check(audio.ahead.size>1&&audio.ahead.sumOf{it.length}<=Talk.Ahead+Longest)
         check(audio.playing&&audio.passage.isNotBlank())
         // What was made while the book was only open is what Play asks for.
         check(early.size>1&&early==(listOf(audio.passage)+audio.ahead).take(early.size)){"$early, not ${audio.passage}"}
         tap(196,798)
         hold("paused",7)
         check(!audio.playing)
-        tap(99,798)
+        tap(308,798)
         hold("speed",5)
         check(audio.speed==1.5f)
         if(!movie){
-            tap(99,798)
+            tap(308,798)
             hold("twice")
             check(audio.speed==2f&&!audio.playing)
-            tap(84,193,quick=true)
+            tap(84,262,quick=true)
             hold("seek")
             check(s.position>0&&audio.playing)
-            tap(148,798)
+            tap(140,798)
             hold("previousSentence")
             check(s.position==0)
         }
-        tap(244,798)
+        tap(252,798)
         hold("nextSentence",8)
         check(audio.playing&&s.position>0)
         val previous=s.position
@@ -450,7 +485,7 @@ fun main(){
             s.scanInfo="6 checked · 2 added"
             s.panel=Panel.Storage
             hold("storage")
-            s.panel=Panel.History
+            s.filter="Favorites";s.panel=Panel.Shelf
             hold("history")
             checkTouch(s,scene,density,{clock},{frame(false)},{hold(it)})
             s.open(s.books.first())
@@ -495,9 +530,13 @@ fun main(){
             hold("endSpeech")
             s.listen(0,0)
             hold("napStart")
-            repeat(4){s.talk!!.sleepLater()}
+            tap(84,798)
+            hold("napMenu")
+            check(s.panel==Panel.Sleep)
+            s.panel=null
+            s.talk!!.sleep(4)
             hold("nap")
-            check(s.talk!!.napLabel=="Page end")
+            check(s.talk!!.napLabel=="Page")
             audio.finish()
             check(s.playing&&audio.passage=="Last sentence.")
             audio.finish()
@@ -526,7 +565,7 @@ fun main(){
                 s.books.add(b)
                 s.open(b)
                 s.jump(at)
-                val next=if(line==null)kotlinx.coroutines.runBlocking{withTimeoutOrNull(300){beginning(s,b,at)}} else null
+                val next=if(line==null)kotlinx.coroutines.runBlocking{withTimeoutOrNull(300){beginning(s,b,at).let{(takes,part)->takes.flatMap{it.parts}.drop(part)}}} else null
                 s.listen(at,line)
                 hold("whole")
                 // What was made ready while the book was only open is what is spoken.

@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -40,24 +41,21 @@ import milton.assets.*
     val wash by animateColorAsState(if(s.theme==0)tint else p.field,if(s.motion)tween(280) else snap())
     val shelf=rememberGraphicsLayer()
     val canBlur=remember{BlurEffect(1f,1f).isSupported()} && !s.batterySaver
-    val names=listOf("Library","Collections","Search")
-    val icons=listOf(Res.drawable.iclibrary,Res.drawable.iclayers,Res.drawable.icsearch)
+    val names=listOf("Library","Collections")
+    val icons=listOf(Res.drawable.iclibrary,Res.drawable.iclayers)
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)){
         val columns=(maxWidth.value/166f).toInt().coerceIn(2,8)
         // Keep each destination's list and scroll position independent of the title.
         val library=rememberLazyListState()
         val collections=rememberLazyListState()
-        val results=rememberLazyListState()
-        val folder=rememberLazyListState()
         val scope=rememberCoroutineScope()
         val focus=androidx.compose.ui.platform.LocalFocusManager.current
         // Large system text already enlarges the title. Keep the longest one whole.
         val titleSize=((if(maxWidth<365.dp)30 else 37)/(androidx.compose.ui.platform.LocalDensity.current.fontScale/1.25f).coerceAtLeast(1f)).toInt()
         val tab=updateTransition(s.tab,label="Destination")
         val motion=s.motion
-        val activeScroll=when(s.tab){0->library;1->if(s.filter.isEmpty())collections else folder;else->results}
-        LaunchedEffect(s.filter){if(s.filter.isNotEmpty())folder.scrollToItem(0)}
-        LaunchedEffect(s.query){if(s.tab==2)results.scrollToItem(0)}
+        val activeScroll=if(s.tab==0)library else collections
+        LaunchedEffect(s.query,s.searching){library.scrollToItem(0)}
         val capture=if(canBlur)Modifier.drawWithContent{
             shelf.record { this@drawWithContent.drawContent() }
             drawLayer(shelf)
@@ -76,20 +74,28 @@ import milton.assets.*
                     }
                 }
                 Row(Modifier.frost()){
-                    Tap(Res.drawable.icsettings,"Settings"){s.panel=Panel.LibrarySettings}
-                    Tap(Res.drawable.icplus,"Import a file",fn=import)
+                    if(s.tab==0){
+                        Tap(Res.drawable.icsearch,"Search"){s.search(!s.searching)}
+                        Tap(Res.drawable.icplus,"Import a file",fn=import)
+                    }
+                    Tap(Res.drawable.icsettings,"Settings"){focus.clearFocus();s.panel=Panel.LibrarySettings}
                 }
             }
             tab.AnimatedContent(Modifier.fillMaxSize(),transitionSpec={
                 (fadeIn(tween(if(motion)145 else 0,if(motion)48 else 0)) togetherWith
                     fadeOut(tween(if(motion)80 else 0))).using(null)
             }){destination->
-                val filter=if(destination==1)s.filter else ""
-                val scroll=when(destination){0->library;1->if(filter.isEmpty())collections else folder;else->results}
-                LazyColumn(Modifier.fillMaxSize(),state=scroll,
+                val scroll=if(destination==0)library else collections
+                val searching=destination==0&&s.searching
+                Column(Modifier.fillMaxSize()){
+                // The field takes the place of "More books", above the covers it filters, and stays put while they scroll.
+                AnimatedVisibility(searching,enter=if(motion)fadeIn(tween(170))+expandVertically(tween(230)) else EnterTransition.None,
+                    exit=if(motion)fadeOut(tween(90))+shrinkVertically(tween(180)) else ExitTransition.None){SearchField(s)}
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,
                     contentPadding=PaddingValues(start=20.dp,end=20.dp,top=10.dp,bottom=(94+17*androidx.compose.ui.platform.LocalDensity.current.fontScale).dp)){
                     item("header"){
-                        if(destination==0){
+                        if(destination==0)AnimatedVisibility(!searching,enter=if(motion)fadeIn(tween(200))+expandVertically(tween(230)) else EnterTransition.None,
+                            exit=if(motion)fadeOut(tween(110))+shrinkVertically(tween(230)) else ExitTransition.None){
                             Box(Modifier.fillMaxWidth().press("Continue reading "+current.title,.982f){s.open(current)}
                                 .clip(RoundedCornerShape(23.dp)).background(wash)
                                 .border(1.dp,p.glass.copy(.62f),RoundedCornerShape(23.dp))){
@@ -122,48 +128,36 @@ import milton.assets.*
                                 }
                             }
                         }
-                        if(destination==2) OutlinedTextField(s.query,{s.query=it},Modifier.fillMaxWidth(),singleLine=true,shape=CircleShape,placeholder={Text("Title, author or format")},leadingIcon={Glyph(Res.drawable.icsearch)})
                     }
-                    if(destination==1&&filter==""){
+                    if(destination==1){
                         item("collections"){
-                            Line("Reading history",Res.drawable.iclist,opens=true){s.panel=Panel.History}
-                            listOf("Favorites","In progress","Highlights & notes","My imports").forEachIndexed { i,t->
-                                Line(t,listOf(Res.drawable.icheart,Res.drawable.icbookopen,Res.drawable.icbookmark,Res.drawable.icfiletext)[i],opens=true){s.filter=t}
-                            }
+                            fun show(list:String){s.filter=list;s.panel=Panel.Shelf}
+                            Line("Favorites",Res.drawable.icheart){show("Favorites")}
+                            Line("Highlights & notes",Res.drawable.icnotebookpen){show("Highlights & notes")}
                             HorizontalDivider()
                             Spacer(Modifier.height(16.dp))
                             H("My collections",23)
-                            if(s.shelves.isEmpty())Detail("Hold a book cover to create a collection.")
-                            s.shelves.forEach{name->Line(name,Res.drawable.icfolder,opens=true){s.filter="folder:"+name}}
+                            if(s.shelves.isEmpty())Text("To start one, tap ⋯ on a book, then Add to collection.",Modifier.padding(vertical=8.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)
+                            s.shelves.forEach{name->Line(name,Res.drawable.icfolder){show("folder:"+name)}}
                         }
                     }else{
                         item("sort"){
                             Row(Modifier.fillMaxWidth().padding(top=13.dp,bottom=6.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-                                if(filter!="") Tap(Res.drawable.icarrowleft,"Back"){s.filter=""}
-                                Box(Modifier.weight(1f)){H(when(destination){0->"More books";1->filter.removePrefix("folder:");else->"Results"},if(destination==1)20 else 25)}
+                                Box(Modifier.weight(1f)){H(if(searching)"Results" else "More books",25)}
                                 Row(Modifier.height(48.dp).press("Sort"){s.panel=Panel.Sort},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                                     Glyph(Res.drawable.iclistfilter,17)
                                     Text(listOf("Recent","Title","Author")[s.sort],fontSize=14.sp)
                                 }
                             }
                         }
-                        val matches=s.books.filter{b->when(destination){
-                            0 -> current!=b
-                            1 -> when(filter){
-                                "Favorites"->s.item("favorite"+b.id)=="1"
-                                "In progress"->s.progress(b) in 1..99
-                                "My imports"->b.cover==0
-                                else->if(filter.startsWith("folder:"))s.item("shelf:"+filter.removePrefix("folder:")+":"+b.id)=="1"
-                                    else s.hasMarks(b)
-                            }
-                            else->"${b.title} ${b.author} ${b.kind}".contains(s.query.trim(),true)
-                        }}
+                        val words=s.query.trim().split(' ').filter{it.isNotEmpty()}
+                        val matches=s.books.filter{b->if(searching)"${b.title} ${b.author} ${b.kind}".let{t->words.all{t.contains(it,true)}} else current!=b}
                         val sorted=when(s.sort){1->matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER){it.title});2->matches.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER){it.author});else->{
                             val recent=s.history.withIndex().associate{it.value to it.index}
                             matches.sortedBy{recent[it.id]?:Int.MAX_VALUE}
                         }}
                         if(matches.isEmpty())item("empty"){
-                            Detail(if(destination==1)"Books in this collection will appear here." else "No matching books")
+                            Detail(if(searching)"No matching books" else "Books you add will appear here.")
                         }
                         items(sorted.chunked(columns),key={row->row.first().id}){ group->
                             Row(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)){
@@ -171,9 +165,10 @@ import milton.assets.*
                                     val b=group.getOrNull(i)
                                     Column(Modifier.weight(1f)){
                                         if(b!=null){
-                                            fun options(){s.selected=b;s.panel=Panel.Options}
+                                            fun options(){focus.clearFocus();s.selected=b;s.within="";s.panel=Panel.Options}
                                             Cover(b,Modifier.fillMaxWidth().onGloballyPositioned{s.coverBounds[b.id]=it.boundsInRoot()}.press(b.title,.969f,::options){
-                                                s.open(b,filter=="Highlights & notes")
+                                                focus.clearFocus()
+                                                s.open(b)
                                             })
                                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                                                 Box(Modifier.weight(1f)){
@@ -188,10 +183,11 @@ import milton.assets.*
                         }
                     }
                 }
+                }
             }
         }
         // Sample only the band behind the dock. Older devices keep the solid glass tint.
-        Box(Modifier.align(Alignment.BottomCenter).padding(18.dp,12.dp).widthIn(max=435.dp).fillMaxWidth()
+        Box(Modifier.align(Alignment.BottomCenter).padding(18.dp,12.dp).widthIn(max=290.dp).fillMaxWidth()
             .shadow(9.dp,CircleShape).clip(CircleShape).border(1.dp,Color.White.copy(.53f),CircleShape)){
             if(canBlur)Box(Modifier.matchParentSize().blur(16.dp).drawBehind{
                 translate((size.width-shelf.size.width)/2f,size.height-shelf.size.height-12.dp.toPx()){
@@ -199,7 +195,7 @@ import milton.assets.*
                 }
             })
             BoxWithConstraints(Modifier.fillMaxWidth().background(p.glass.copy(if(canBlur).79f else .98f)).padding(5.dp)){
-                val width=maxWidth/3
+                val width=maxWidth/names.size
                 // Whole words or none. The title above still names the open tab.
                 val scale=androidx.compose.ui.platform.LocalDensity.current.fontScale
                 val labels=width.value-10f>=11*6.7f*scale
@@ -214,9 +210,8 @@ import milton.assets.*
                         val ink=lerp(p.ink,p.accent,selection)
                         Column(Modifier.width(width).height(high).semantics{selected=active}.press(t){
                             focus.clearFocus()
-                            if(i!=s.tab){
-                                s.tab=i
-                            }else if(i==1&&s.filter.isNotEmpty())s.filter=""
+                            if(s.searching)s.search(false)
+                            if(i!=s.tab)s.tab=i
                             else scope.launch{
                                 if(motion)activeScroll.animateScrollToItem(0) else activeScroll.scrollToItem(0)
                             }
@@ -231,6 +226,14 @@ import milton.assets.*
     }
 }
 
+@Composable private fun SearchField(s:State){
+    val focus=remember{androidx.compose.ui.focus.FocusRequester()}
+    LaunchedEffect(Unit){runCatching{focus.requestFocus()}}
+    OutlinedTextField(s.query,{s.query=it},Modifier.padding(horizontal=20.dp,vertical=4.dp).fillMaxWidth().focusRequester(focus),
+        singleLine=true,shape=CircleShape,placeholder={Text("Title, author or format",maxLines=1,overflow=TextOverflow.Ellipsis)},
+        leadingIcon={Glyph(Res.drawable.icsearch,20)},trailingIcon={Tap(Res.drawable.icx,"Close search"){s.search(false)}},
+        keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Search))
+}
 @Composable private fun BookStatus(s:State,b:Book,width:Int,placeholder:String){
     val percent by remember(s,b){derivedStateOf{s.progress(b)}}
     if(percent>0)Progress(percent,width) else Detail(placeholder,13)

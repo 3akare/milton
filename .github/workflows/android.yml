@@ -65,6 +65,7 @@ jobs:
             motion/.voices/sherpa-*.aar
             motion/.voices/*.tbz
           key: voices-${{ hashFiles('motion/prepare-voices.py') }}
+      - run: pip install --break-system-packages -q onnx==1.24.0 numpy==2.6.0
       - run: python3 prepare-voices.py
       - run: ./gradlew --max-workers=2 assembleRelease
       - name: Sign and verify

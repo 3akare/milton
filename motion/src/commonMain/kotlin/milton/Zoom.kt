@@ -215,6 +215,10 @@ internal fun pageFilter(p:Palette,theme:Int):ColorFilter? {
     }
 }
 
+/** Zoom without a pinch or a double tap, for TalkBack and switch access. */
+private fun zoomActions(s:State)=Modifier.semantics{
+    customActions=listOf(CustomAccessibilityAction("Zoom in"){s.zoomStep=1;true},CustomAccessibilityAction("Zoom out"){s.zoomStep=-1;true})
+}
 /** One paginated fixed page. Pinch anywhere, pan and fling while zoomed, and
  * double-tap a column to fit it to the screen. */
 @Composable internal fun FixedPage(s:State,b:Book,pdf:Pdf,n:Int,current:Boolean){
@@ -235,7 +239,7 @@ internal fun pageFilter(p:Palette,theme:Int):ColorFilter? {
     }
     val marks=pageMarks(s,b,n)
     val filter=if(s.tint&&pdf.printed)pageFilter(colors.current,s.theme) else null
-    Box(Modifier.fillMaxSize().onSizeChanged{
+    Box(Modifier.fillMaxSize().then(if(current)zoomActions(s) else Modifier).onSizeChanged{
         zoomer.width=it.width.toFloat().coerceAtLeast(1f)
         zoomer.height=it.height.toFloat()
         zoomer.clamp()
@@ -378,7 +382,7 @@ private fun stepped(zoom:Float,step:Int)=(zoom*if(step>0)1.5f else 1/1.5f).let{i
             }
         }
         LaunchedEffect(Unit){snapshotFlow{s.zoom}.collect{if(it==1f&&committed!=1f&&pinch==1f){committed=1f;shift=0f}}}
-        Box(Modifier.fillMaxSize().clipToBounds().onSizeChanged{base=it.width.coerceAtLeast(1)}
+        Box(Modifier.fillMaxSize().then(zoomActions(s)).clipToBounds().onSizeChanged{base=it.width.coerceAtLeast(1)}
         .pointerInput(state){
             // Watch from outside the list. Two fingers belong to the pinch and a
             // sideways drag moves a zoomed column without stopping its scroll.

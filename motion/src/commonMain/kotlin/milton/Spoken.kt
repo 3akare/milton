@@ -621,7 +621,8 @@ private fun settle(t:String,length:Int):String {
 
 // Where sentences end
 
-private const val Longest=128
+/** The most the voice takes in one breath. The model was made for passages of up to 300 characters. */
+internal const val Longest=290
 private val names=(Titles.split('|')+listOf("vs","cf","approx","viz","ca","e.g","i.e","Messrs")-"St").toSet()
 private val beforeNumber=("No Nos Fig Figs Eq Eqs Eqn Sec Secs Ref Refs Vol Vols Ch Chap Art Para p pp pg no nos fig figs eq eqs sec vol ch c Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec").split(' ').toSet()
 private val captions=setOf("Figure","Fig.","Table","Algorithm","Listing","Section","Chapter","Part","Appendix")
@@ -667,6 +668,25 @@ private fun fusedAt(text:String,start:Int,mark:Int):Boolean {
     while(from>start&&!text[from-1].isWhitespace())from--
     return (from until mark).none{text[it] in "./@:_\\"}&&text.substring(from,mark).let{it !in names&&it !in beforeNumber}
 }
+private val unfinished=("a an the of to in on at by for from with and or but nor that which who whose than as is are was were be been his her its their our my your this these those into onto upon between among because although while when if").split(' ').toSet()
+/** Whether the words from [start] carry on after the blank line at [line]. */
+private fun flows(text:String,start:Int,line:Int):Boolean {
+    var gap=line
+    while(gap>start&&text[gap-1].isWhitespace())gap--
+    var n=gap
+    while(n<text.length&&text[n].isWhitespace())n++
+    if(n==text.length)return false
+    if(gap-start<4)return false
+    val last=text[gap-1]
+    if(!last.isLetterOrDigit()&&last !in ",;-–—’\")")return false
+    val next=text.substring(n,minOf(text.length,n+24)).takeWhile{!it.isWhitespace()}
+    // "a)", "iv." and "x =" begin an item or a formula.
+    if(next.length<4&&(next.last() in ").:"||next.none{it.isLetter()}))return false
+    if(next.length==1&&next!="a")return false
+    if(next[0].isLowerCase())return next.count{it.isLetter()}>1||next=="a"
+    val word=text.substring(maxOf(start,gap-12),gap).takeLastWhile{it.isLetter()}
+    return next[0].isLetter()&&gap-start>40&&(word in unfinished||last==',')
+}
 /** The end of the sentence at [start], or the furthest point worth looking at. */
 private fun sentence(text:String,start:Int):Int {
     var i=start
@@ -677,7 +697,11 @@ private fun sentence(text:String,start:Int):Int {
             if(fusedAt(text,start,mark))return i
             while(i<text.length&&(text[i] in Closers||text[i] in ".!?…"))i++
             if(ends(text,start,mark,i))return i
-        }else if(c=='\n'&&(i==text.length||text[i]=='\n'||text[i] in Bullets))return i
+        }else if(c=='\n'&&(i==text.length||text[i]=='\n'||text[i] in Bullets)){
+            // A gap in the page is not the end of a thought: "The ball", then "is in the bag".
+            if(i<text.length&&text[i]=='\n'&&flows(text,start,i-1))while(i<text.length&&text[i].isWhitespace())i++
+            else return i
+        }
     }
     return i
 }
@@ -723,11 +747,16 @@ private fun breath(text:String,start:Int,end:Int):Int {
     val hard=start+Longest
     return if(text[hard-1].isHighSurrogate())hard-1 else hard
 }
-/** The passages of [text], each short enough to make quickly. Offsets point into [text]. */
+/** The sentences of [text], each short enough to say in one breath. Offsets point into [text]. */
 internal fun cues(text:String):List<Cue> = buildList {
     var i=0
+    var fresh=true
     while(i<text.length){
-        if(text[i].isWhitespace()){i++;continue}
+        if(text[i].isWhitespace()){
+            if(text[i]=='\n'&&i+1<text.length&&(text[i+1]=='\n'||text[i+1] in Bullets))fresh=true
+            i++
+            continue
+        }
         var end=sentence(text,i)
         // A voice stumbles on one short word alone, so "Yes." stays with what follows it.
         while(end<text.length&&end-i<14&&text[end-1]!='\n'&&text[end].isWhitespace()){
@@ -740,7 +769,9 @@ internal fun cues(text:String):List<Cue> = buildList {
         }
         val cut=if(end-i<=Longest)end else breath(text,i,end)
         val words=text.substring(i,cut).trimEnd()
-        if(words.any{it.isLetterOrDigit()})add(Cue(i,words))
+        if(words.any{it.isLetterOrDigit()}){add(Cue(i,words,fresh=fresh));fresh=false}
+        // The blank line that ended this sentence starts a paragraph.
+        if(text.substring(i+words.length,cut).count{it=='\n'}>0&&(cut==text.length||text[cut]=='\n'||text[cut] in Bullets))fresh=true
         i=cut
     }
 }

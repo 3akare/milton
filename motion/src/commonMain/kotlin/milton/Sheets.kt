@@ -26,15 +26,14 @@ import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.*
 import milton.assets.*
 
-/** A row in a sheet or list. Only a row that [opens] another page carries an arrow, a chosen one
- * carries a check, and an action carries neither. */
-@Composable internal fun Line(label:String,icon:DrawableResource?=null,checked:Boolean=false,opens:Boolean=false,fn:()->Unit){
+/** A row in a sheet or list. The chosen one carries a check. An arrow would promise another page, and
+ * every row here opens a sheet or acts at once. */
+@Composable internal fun Line(label:String,icon:DrawableResource?=null,checked:Boolean=false,fn:()->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=55.dp).press(label,.98f,action=fn),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
         if(icon!=null)Glyph(icon,21)
         Text(label,Modifier.weight(1f),fontSize=16.sp)
         if(checked)Glyph(Res.drawable.iccheck,19,muted)
-        else if(opens)Glyph(Res.drawable.icchevronright,19,muted)
     }
 }
 @Composable private fun Toggle(label:String,value:Boolean,fn:()->Unit){
@@ -113,7 +112,7 @@ import milton.assets.*
         val panel=s.panel?:held.value?:return@AnimatedVisibility
         val b=if(panel==Panel.Options||panel==Panel.Shelves||panel==Panel.Remove)s.selected else s.reader
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
-            Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(.78f).wrapContentHeight(Alignment.Bottom)
+            Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(if(panel==Panel.Shelf).9f else .78f).wrapContentHeight(Alignment.Bottom)
                 .padding(10.dp).onSizeChanged{height=it.height.coerceAtLeast(1)}
                 // Track in the stationary parent coordinate space. The first pass lets
                 // a tap reach the handle, but takes over after downward touch slop.
@@ -173,7 +172,9 @@ import milton.assets.*
                         Panel.Remove->"Remove local copy?"
                         Panel.Sort->"Sort books"
                         Panel.Shelves->"Add to collection"
-                        Panel.History->"Reading history"
+                        Panel.Shelf->s.filter.removePrefix("folder:")
+                        Panel.Unshelve->"Delete “${s.filter.removePrefix("folder:")}”?"
+                        Panel.Sleep->"Stop reading after"
                         Panel.Find->"Find in book"
                         Panel.Contents->if(b?.pdf!=null)"Pages" else "Contents"
                         Panel.Note->"Note"
@@ -188,7 +189,7 @@ import milton.assets.*
                     Panel.Appearance->Appearance(s)
                     Panel.LibrarySettings->{
                         Appearance(s)
-                        if(s.addFolder!=null)Line("Files & storage",opens=true){s.panel=Panel.Storage}
+                        if(s.addFolder!=null)Line("Files & storage"){s.panel=Panel.Storage}
                         s.backUp?.let{save->
                             HorizontalDivider()
                             if(s.busy.isNotEmpty())Text(s.busy,Modifier.padding(vertical=14.dp))
@@ -226,27 +227,24 @@ import milton.assets.*
                             s.lost.take(20).forEach{Detail(it)}
                             Text("Import the same file again and its notes and place come back.",Modifier.padding(vertical=8.dp),fontSize=14.sp,color=muted)
                         }
-                        Line("View imported books",Res.drawable.iclibrary,opens=true){s.panel=null;s.tab=1;s.filter="My imports"}
                     }
                     Panel.Remove->if(b!=null){
                         Text("Remove “${b.title}” and its reading data from Milton? The original file will stay untouched.")
                         Line("Remove from Milton",Res.drawable.ictrash2){s.panel=null;s.removeBook(b)}
                         Line("Keep book"){s.panel=null}
                     }
-                    Panel.History->{
-                        val lookup=s.books.associateBy{it.id}
-                        val list=s.history.mapNotNull{lookup[it]}
-                        if(list.isEmpty())Detail("Books will appear here when you open them.")
-                        list.take(100).forEach{book->
-                            Row(Modifier.fillMaxWidth().press(book.title){s.open(book)}.padding(vertical=10.dp),
-                                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
-                                Cover(book,Modifier.width(42.dp))
-                                Column(Modifier.weight(1f)){
-                                    H(book.title,19)
-                                    Detail("${s.progress(book)}%")
-                                }
-                            }
+                    Panel.Shelf->Shelf(s)
+                    Panel.Unshelve->{
+                        val label=s.filter.removePrefix("folder:")
+                        Text("Its books stay in Milton.")
+                        Line("Delete collection",Res.drawable.ictrash2){s.dropShelf(label);s.panel=null}
+                        Line("Keep collection"){s.panel=Panel.Shelf}
+                    }
+                    Panel.Sleep->s.talk?.let{talk->
+                        listOf("15 minutes","30 minutes","1 hour",if(talk.paged)"The end of this page" else "The end of this chapter").forEachIndexed{i,label->
+                            Line(label,checked=talk.nap==i+1){talk.sleep(i+1);s.panel=null}
                         }
+                        Line("Keep reading",checked=talk.nap==0){talk.sleep(0);s.panel=null}
                     }
                     Panel.Shelves->if(b!=null){
                         var name by remember(b){mutableStateOf("")}
@@ -262,24 +260,28 @@ import milton.assets.*
                     }
                     Panel.Options->if(b!=null){
                         Detail(b.author+"  ·  "+b.kind)
-                        Line("Read",Res.drawable.icbookopen){s.open(b)}
-                        Line("Add to collection",Res.drawable.icfolder,opens=true){s.panel=Panel.Shelves}
+                        if(s.within.isNotEmpty())Line("Remove from “${s.within}”",Res.drawable.icminus){
+                            s.put("shelf:${s.within}:"+b.id,"")
+                            s.tick()
+                            s.panel=Panel.Shelf
+                        }
+                        Line("Add to collection",Res.drawable.icfolder){s.panel=Panel.Shelves}
                         val key="favorite"+b.id
                         val on=s.item(key)=="1"
                         Line(if(on)"Remove from favorites" else "Add to favorites",if(on)Res.drawable.icheartfilled else Res.drawable.icheart){s.toggle(key)}
-                        Line("Highlights & notes",Res.drawable.icnotebookpen,opens=true){s.open(b,true)}
+                        Line("Highlights & notes",Res.drawable.icnotebookpen){s.open(b,true)}
                         if(b.cover==0)Line("Remove from Milton",Res.drawable.ictrash2){s.panel=Panel.Remove}
                     }
                     Panel.Notes->if(b!=null)MarkList(s,b)
                     Panel.Note->if(b!=null)NoteSheet(s,b)
                     Panel.Contents,Panel.Find->if(b!=null&&b.pdf!=null&&panel==Panel.Find)PdfFind(s,b,b.pdf)
                     else if(b!=null&&b.pdf!=null&&panel==Panel.Contents){
-                        Line("Highlights & notes",Res.drawable.icnotebookpen,opens=true){s.panel=Panel.Notes}
+                        Line("Highlights & notes",Res.drawable.icnotebookpen){s.panel=Panel.Notes}
                         PdfContents(s,b,b.pdf)
                     }else if(b!=null){
                         var term by remember(panel){mutableStateOf("")}
                         if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
-                        if(panel==Panel.Contents)Line("Highlights & notes",Res.drawable.icnotebookpen,opens=true){s.panel=Panel.Notes}
+                        if(panel==Panel.Contents)Line("Highlights & notes",Res.drawable.icnotebookpen){s.panel=Panel.Notes}
                         val chapters=b.source?.chapters.orEmpty()
                         val hits=remember(b,panel,term){
                             when(panel){
@@ -337,6 +339,40 @@ import milton.assets.*
         }
     }
     }
+    }
+}
+
+/** Books of one list, latest first: favorites, books with highlights or notes, or a collection. */
+@Composable private fun Shelf(s:State){
+    val label=s.filter.removePrefix("folder:").takeIf{s.filter.startsWith("folder:")}
+    val recent=remember(s.history){s.history.withIndex().associate{it.value to it.index}}
+    val list=s.books.filter{s.listed(it)}.sortedBy{recent[it.id]?:Int.MAX_VALUE}
+    if(list.isEmpty())Text(when(s.filter){
+        "Favorites"->"Tap ⋯ on a book, then Add to favorites."
+        "Highlights & notes"->"Hold a word in a book to highlight it or add a note."
+        else->"Tap ⋯ on a book, then Add to collection."
+    },Modifier.padding(vertical=8.dp),color=muted,fontSize=14.sp,lineHeight=20.sp)
+    list.take(300).forEach{book->
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.weight(1f).press(book.title){s.open(book,s.filter=="Highlights & notes")}.padding(vertical=10.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+                Cover(book,Modifier.width(42.dp))
+                Column(Modifier.weight(1f)){
+                    H(book.title,19,2)
+                    Detail(listOfNotNull(book.author.takeIf{it.isNotBlank()&&it!="On this device"},s.progress(book).takeIf{it>0}?.let{"$it%"}).joinToString("  ·  ").ifEmpty{book.kind})
+                }
+            }
+            Tap(Res.drawable.icellipsis,"Options for "+book.title){s.selected=book;s.within=label.orEmpty();s.panel=Panel.Options}
+        }
+    }
+    if(label!=null){
+        var name by remember(label){mutableStateOf<String?>(null)}
+        HorizontalDivider(Modifier.padding(top=8.dp))
+        name?.let{text->
+            OutlinedTextField(text,{name=it.take(40)},Modifier.fillMaxWidth().padding(top=12.dp),singleLine=true,placeholder={Text("Collection name")})
+            if(text.isNotBlank())Line("Save name",Res.drawable.iccheck){s.filter="folder:"+s.renameShelf(label,text)}
+        }?:Line("Rename collection",Res.drawable.icpencil){name=label}
+        Line("Delete collection",Res.drawable.ictrash2){s.panel=Panel.Unshelve}
     }
 }
 

@@ -1,10 +1,14 @@
-"""Prepare the pinned Android speech runtime and Milton's one offline voice. No network at app runtime."""
+"""Prepare the pinned Android speech runtime and Milton's one offline voice. No network at app runtime.
+
+Needs `pip install onnx==1.24.0`."""
 import hashlib
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tarfile
+
+from voice_fast import convert
 
 root = Path(__file__).resolve().parent / ".voices"
 # Rebuilt each time, so nothing from another version of this script reaches the APK.
@@ -47,3 +51,5 @@ with tarfile.open(model, "r|bz2") as source:
             wanted.remove(name)
 if wanted:
     raise ValueError(f"The voice archive has no {sorted(wanted)}")
+# The same voice, arranged so that a phone needs about half the time for it.
+convert(assets, assets)

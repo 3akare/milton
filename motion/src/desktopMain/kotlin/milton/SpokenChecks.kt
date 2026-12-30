@@ -144,9 +144,10 @@ internal fun checkSpoken(){
     check(cues(fused).map{it.words}.take(2)==listOf("The meeting ended.","Then everyone went home."))
     // A long sentence is divided at a natural breath, never after "the" or inside a name or an amount.
     val long="The committee considered the evidence that had been collected over many years by the researchers in Lagos and found that "+
-        "the first proposal gave clear benefits to small businesses in every one of the regions that Dr. Bello had visited in 2019"
+        "the first proposal gave clear benefits to small businesses in every one of the regions that Dr. Bello had visited in 2019 "+
+        "before she wrote to the ministry with a list of the villages in which no survey of any kind had ever been carried out by the government"
     val pieces=cues(long).map{it.words}
-    check(pieces.all{it.length in 24..128}&&pieces.joinToString(" ")==long&&pieces.none{it.substringAfterLast(' ') in setOf("the","of","in","by","that","Dr.","and")}){pieces.joinToString("\n")}
+    check(pieces.all{it.length in 24..Longest}&&pieces.joinToString(" ")==long&&pieces.none{it.substringAfterLast(' ') in setOf("the","of","in","by","that","Dr.","and")}){pieces.joinToString("\n")}
     // Speech is prepared on slow phones, so it must cost almost nothing beside the voice.
     val sample=(said+same).map{it.first}
     repeat(40){for(t in sample)spoken(t)}

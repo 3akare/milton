@@ -92,7 +92,7 @@ internal data class Book(
     val kind get()=if(cover==0)id.substringAfterLast('.', "txt").uppercase() else "Sample"
 }
 
-internal enum class Panel { Appearance, Sort, Options, Notes, Note, Contents, Find, LibrarySettings, Shelves, History, Storage, Remove, Link }
+internal enum class Panel { Appearance, Sort, Options, Notes, Note, Contents, Find, LibrarySettings, Shelves, Shelf, Unshelve, Storage, Remove, Link, Sleep }
 internal data class Passage(val at:Int,val end:Int)
 internal class State(
     val load:(String)->String?={null},
@@ -271,7 +271,17 @@ internal class State(
     var tab by mutableStateOf(0)
     var query by mutableStateOf("")
     var sort by mutableStateOf(0)
+    /** The list that [Panel.Shelf] shows: "Favorites", "Highlights & notes" or a collection as "folder:name". */
     var filter by mutableStateOf("")
+    /** The collection a book's menu was opened from, or empty. */
+    var within by mutableStateOf("")
+    var searching by mutableStateOf(false)
+    fun search(on:Boolean){searching=on;query="";if(on)tab=0}
+    fun listed(b:Book)=when(filter){
+        "Favorites"->item("favorite"+b.id)=="1"
+        "Highlights & notes"->hasMarks(b)
+        else->item("shelf:"+filter.removePrefix("folder:")+":"+b.id)=="1"
+    }
     var position by mutableStateOf(0)
         private set
     val page get()=reader?.section(position)?:0
@@ -311,8 +321,25 @@ internal class State(
         if(at!=null&&end!=null&&at>=0&&end in at+1..b.length)Passage(at,end) else null
     }
     val shelves get()=item("shelves").lines().filter{it.isNotBlank()}
+    private fun shelfName(name:String)=name.trim().replace("\\s+".toRegex()," ").take(40)
+    /** Take a collection away. Its books stay in the library. */
+    fun dropShelf(label:String){
+        put("shelves",(shelves-label).joinToString("\n"))
+        books.forEach{if(item("shelf:$label:"+it.id).isNotEmpty())put("shelf:$label:"+it.id,"")}
+        tick()
+    }
+    fun renameShelf(label:String,name:String):String {
+        val next=shelfName(name)
+        if(next.isEmpty()||next==label)return label
+        val held=books.filter{item("shelf:$label:"+it.id)=="1"}
+        // A name already in use joins the two.
+        put("shelves",shelves.map{if(it==label)next else it}.distinct().joinToString("\n"))
+        held.forEach{put("shelf:$label:"+it.id,"");put("shelf:$next:"+it.id,"1")}
+        tick()
+        return next
+    }
     fun addShelf(name:String,b:Book){
-        val label=name.trim().replace("\\s+".toRegex()," ").take(40)
+        val label=shelfName(name)
         if(label.isEmpty())return
         if(label !in shelves)put("shelves",(shelves+label).joinToString("\n"))
         put("shelf:$label:"+b.id,"1")
@@ -451,8 +478,8 @@ internal class State(
             panel!=null -> panel=null
             listening -> endListening()
             reader!=null -> reader=null
-            tab==1 && filter!="" -> filter=""
-            else -> {tab=0;query=""}
+            searching -> search(false)
+            else -> tab=0
         }
     }
     fun preferences(){

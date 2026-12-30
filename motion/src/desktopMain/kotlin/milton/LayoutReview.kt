@@ -22,8 +22,17 @@ internal fun reviewLayouts(){
         }
         try{
             save("library")
+            s.search(true)
+            s.query="carroll"
+            save("search")
+            s.search(false)
             s.tab=1
+            s.addShelf("Weekend",s.books[2]);s.addShelf("Weekend",s.books[3])
             save("collections")
+            s.filter="folder:Weekend"
+            s.panel=Panel.Shelf
+            save("collection")
+            s.panel=null
             s.open(s.books[0])
             save("reader")
             s.selection=Passage(0,32)
@@ -63,13 +72,13 @@ internal fun reviewLayouts(){
             s.panel=null
             s.browse={}
             s.narrator=object:Narrator{
-                override fun prepare(text:String,upcoming:List<String>,ready:()->Unit,ended:()->Unit,failed:()->Unit){ready()}
+                override fun prepare(take:Take,part:Int,upcoming:List<Take>,ready:()->Unit,reached:(Int)->Unit,ended:()->Unit,failed:()->Unit){ready()}
                 override fun transport(playing:Boolean,speed:Float){}
                 override fun stop(){}
             }
             s.listen(autoplay=false)
             save("listen")
-            repeat(4){s.talk!!.sleepLater()}
+            s.talk!!.sleep(4)
             save("listen")
         }finally{scene.close()}
     }

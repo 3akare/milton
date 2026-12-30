@@ -94,7 +94,12 @@ import androidx.compose.ui.platform.LocalDensity
             voice.early(emptyList())
             if(s.reader!==b||!s.active||s.batterySaver||b.kind in listOf("CBZ","CBR"))return@LaunchedEffect
             delay(900)
-            try{voice.early(beginning(s,b,pos))}catch(e:CancellationException){throw e}catch(_:Exception){}
+            try{
+                beginning(s,b,pos).let{(takes,part)->voice.early(takes,part)}
+                // Someone still here gets more made ahead: about five minutes, or half an hour in a book they listen to.
+                delay(6000)
+                beginning(s,b,pos,if(s.item("heard:"+b.id).isEmpty())4_500 else 27_000).let{(takes,part)->voice.early(takes,part)}
+            }catch(e:CancellationException){throw e}catch(_:Exception){}
         }
         DisposableEffect(s.narrator){onDispose{s.narrator?.early(emptyList())}}
         fun after(at:Int)=if(s.continuous && layout!=null){
@@ -301,15 +306,8 @@ import androidx.compose.ui.platform.LocalDensity
                 }
                 Row(Modifier.frost().padding(6.dp,4.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.iclist,"Contents"){s.panel=Panel.Contents}
-                    if(b.pdf==null){
-                        Tap(Res.drawable.icsearch,"Find text"){s.panel=Panel.Find}
-                        Box(Modifier.size(48.dp).press("Appearance"){s.panel=Panel.Appearance},contentAlignment=Alignment.Center){H("Aa",21)}
-                    }else{
-                        if(b.pdf.printed)Tap(Res.drawable.icsearch,"Find text"){s.panel=Panel.Find}
-                        Tap(Res.drawable.icsettings,"Appearance"){s.panel=Panel.Appearance}
-                        Tap(Res.drawable.iczoomout,"Zoom out"){s.zoomStep=-1}
-                        Tap(Res.drawable.iczoomin,"Zoom in"){s.zoomStep=1}
-                    }
+                    if(b.pdf?.printed!=false)Tap(Res.drawable.icsearch,"Find text"){s.panel=Panel.Find}
+                    Box(Modifier.size(48.dp).press("Appearance"){s.panel=Panel.Appearance},contentAlignment=Alignment.Center){H("Aa",21)}
                     Tap(Res.drawable.icnotebookpen,"Highlights & notes"){s.panel=Panel.Notes}
                 }
             }

@@ -563,7 +563,7 @@ class MainActivity:ComponentActivity(){
                 if(on)delay(600_000)
                 window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            PredictiveBackHandler(s.reader!=null||s.panel!=null||s.tab!=0){progress->
+            PredictiveBackHandler(s.reader!=null||s.panel!=null||s.tab!=0||s.searching){progress->
                 val peek=s.reader!=null&&s.panel==null&&!s.listening
                 try{
                     progress.collect{if(peek)s.leaving=it.progress}
