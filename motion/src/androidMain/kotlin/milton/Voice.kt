@@ -53,7 +53,7 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     private var focused=false
     private var player:MediaPlayer?=null
     private var prepared=false
-    private var playing=false
+    @Volatile private var playing=false
     @Volatile private var speed=1f
     private var engine:OfflineTts?=null
     /** The pieces of the current take that have not started yet, and the one that has. */
@@ -408,7 +408,8 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     private fun fill(takes:List<Take>,gone:()->Boolean,lead:()->Float,done:(Boolean,Int)->Unit={_,_->}){
         for(take in takes){
             val ahead=lead()
-            if(gone()||ahead>60&&!fit())return
+            // Paused, a minute in hand is enough. The next passage carries on from there.
+            if(gone()||ahead>60&&(!playing||!fit()))return
             // With half a minute in hand, leave the fast cores to the screen.
             if(quiet!=ahead>30)hush(ahead>30)
             val ok=store(take,ahead,gone)
@@ -419,7 +420,7 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     }
     override fun ahead(upcoming:List<Take>){
         val id=generation
-        worker.execute{fill(upcoming,{id!=generation},{31f})}
+        worker.execute{fill(upcoming,{id!=generation},{if(playing)31f else 61f})}
     }
     private fun fail(){stop();onFailed()}
     /** Start the next piece if it exists. The worker calls again when it arrives. */

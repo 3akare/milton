@@ -117,10 +117,14 @@ def launch():
 def reach(want):
     """Tap a row in a sheet or on the settings page, scrolling to it first."""
     for _ in range(14):
-        if seen(want) is not None:
+        node = seen(want)
+        low = node is None or int(re.findall(r"\d+", node.get("bounds"))[3]) > height * .85
+        if low:
+            # A row that only peeks in at the edge has its middle below the page. Bring it up once more.
+            shell(f"input swipe {width // 2} {int(height * .82)} {width // 2} {int(height * .5)} 300")
+            time.sleep(1)
+        if node is not None:
             break
-        shell(f"input swipe {width // 2} {int(height * .82)} {width // 2} {int(height * .5)} 300")
-        time.sleep(1)
     tap(want)
 
 
