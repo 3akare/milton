@@ -130,7 +130,8 @@ Without the secrets, for example on a pull request from a fork, the APK name end
 | Host checks | `previewMotion` and `catalog.py` pass. New coverage: page order and spoken text, pinch, tiles, pan, column fit, PDF selection and search, three swipes in under half a second, Markdown, encodings, and the amount of text sent ahead to the voice. |
 | Layout review | 18 captures inspected at 320, 392 and 844 dp, up to font scale 2.0. |
 | Android 11 emulator, no acceleration | Import through Open with, two-column rendering, swipes, system dark theme, Settings and the voice setup progress worked. Too slow to finish synthesis. |
-| Android 14 emulator in CI | CI_DEVICE |
+| Android 11 emulator in CI, accelerated | Import from another app, 6 of 6 quick swipes, first sound after 16.6 s including one-time setup, 7 sentences saved 45 s later, second listen after 2.2 s, Markdown, and a live theme change all passed on commit c9f8780. |
+| Android 14 emulator in CI | The app started in 2.2 s, then the emulator program itself crashed. Nothing further was tested. |
 | Speech speed | Kokoro took about 0.7 s per second of speech on a busy 4-core server. A phone may be slower than playback. |
 
 The [device check](../motion/checks/device.py) runs in CI after every build. To run it yourself: `python3 checks/device.py Milton.apk shots` from `motion/`, with a rootable emulator connected. Its timings are readable in the job log.

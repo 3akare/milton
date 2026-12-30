@@ -88,8 +88,10 @@ def send(path, kind):
     print(said.strip()[-400:], flush=True)
 
 
-def playing():
-    return any("state:started" in line and "SPEECH" in line for line in shell("dumpsys audio").splitlines())
+def started():
+    """The latest playback start in Android's history. A short clip can end between two polls."""
+    lines = re.findall(r".*player piid:.*(?:state|event):started.*", shell("dumpsys audio"))
+    return lines[-1].strip() if lines else ""
 
 
 def clips():
@@ -116,11 +118,12 @@ for i in range(6):
     turns += 1
 note(f"PDF opened from another app. {turns} of 6 quick swipes turned a page.")
 
+before = started()
 start = time.time()
 tap("^Listen$")
 first = None
 while time.time() - start < 240:
-    if playing():
+    if started() != before:
         first = time.time() - start
         break
     time.sleep(.3)
@@ -137,9 +140,10 @@ note(f"First sound after {first:.1f}s, including one-time setup. {made} sentence
 
 shell("input keyevent BACK")
 wait("^Close book$", 20)
+before = started()
 start = time.time()
 tap("^Listen$")
-while not playing():
+while started() == before:
     if time.time() - start > 60:
         sys.exit("::error::Saved speech did not play again")
     time.sleep(.1)
