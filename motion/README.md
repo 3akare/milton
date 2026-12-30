@@ -1,4 +1,4 @@
-# Milton · Android reader 0.6
+# Milton · Android reader 0.7
 
 Milton uses Kotlin Multiplatform and Compose Multiplatform. The Android app targets Android 9 (API 28) and later. It uses the centered Newsreader M and six illustrated sample books. The library is local. Define passes only the selected text to an external Android dictionary or text processor, which may have its own network policy. This prototype has no server, account, analytics, sync, or network permission.
 
@@ -6,9 +6,15 @@ Milton uses Kotlin Multiplatform and Compose Multiplatform. The Android app targ
 
 If Android shows Milton in **Open with**, choose **Always** when offered to reuse that choice for matching requests. A sender that forces a chooser or uses its own viewer can behave differently. Share and the + picker are separate actions. See [the Android defaults guide](../docs/documents.md#what-a-reader-can-do-today).
 
+## What changed in 0.7
+
+- **Listening continues with the screen off** or in another app. The lock screen, notification and headset can pause, play, skip a sentence or stop. A call pauses it, and it carries on afterwards. Unplugging headphones pauses it. After 15 minutes paused, the notification goes away.
+- **The page arrows are back** beside the slider. Swiping works as before.
+- **A splash screen** shows the M while Milton starts.
+
 ## What changed in 0.6
 
-- **Swipe to turn.** The page follows your finger and keeps its speed. Quick swipes all count. The arrows and edge taps are gone. A tap only shows or hides the tools.
+- **Swipe to turn.** The page follows your finger and keeps its speed. Quick swipes all count. A tap on the page only shows or hides the tools.
 - **PDF.** Pinch from where your fingers are, and the page sharpens when you stop. Double-tap to fit a column. Search the text. Hold a word to select, copy, define, highlight or listen from there. Contents shows the document outline and page thumbnails.
 - **Papers.** Two-column pages are read in the right order. Code, formulas, figure labels, references and citation markers are skipped.
 - **Listening.** Speech starts from a short first clause, and about three minutes are prepared ahead. Finished speech is saved on the phone. First use shows its progress. Tap the voice name for Heart, George or the phone's own voice.
@@ -33,7 +39,7 @@ Tap the headphones in a book. For a specific starting point in reflowable text, 
 
 The bookmark in listening mode saves the current passage. The bookmark beside a text selection saves its start and a short excerpt. Open **Bookmarks & notes → Saved passages** to return with playback paused. The down arrow leaves listening and returns to the book at the active passage. PDF bookmarks in this view refer to extracted text on a page. The original PDF is never rewritten.
 
-First use extracts approximately 153 MiB of model data to private storage. A phone that makes speech slower than it plays can still pause between sentences with Heart or George. The phone's own voice avoids that. Leaving the app pauses playback. There is no lock-screen or background player yet. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
+First use extracts approximately 153 MiB of model data to private storage. A phone that makes speech slower than it plays can still pause between sentences with Heart or George. The phone's own voice avoids that. Image-only pages need OCR, which this build does not include. Comics do not offer listening.
 
 ### Motion
 

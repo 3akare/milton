@@ -168,7 +168,9 @@ time.sleep(3)
 paused = started()
 time.sleep(12)
 if started() != paused or session() not in ("2", "PAUSED"):
-    sys.exit(f"::error::A headset pause did not hold. Session {session()}")
+    print(shell("logcat -d -b crash | tail -30"), shell("dumpsys media_session | grep -A20 'Sessions Stack'"),
+          shell(f"dumpsys activity services {APP} | head -20"), flush=True)
+    sys.exit(f"::error::A headset pause did not hold. Session {session()}, still {started() == paused}, process {shell('pidof ' + APP).strip()}")
 shell("input keyevent KEYCODE_MEDIA_NEXT")
 end = time.time() + 60
 while started() == paused and time.time() < end:

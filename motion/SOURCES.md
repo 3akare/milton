@@ -59,4 +59,5 @@ Test feedback identified inconsistent tab changes, a handle that could not dismi
 
 - [commonmark-java](https://github.com/commonmark/commonmark-java) 0.24.0 (BSD 2-Clause) parses Markdown, with its tables, strikethrough and task list extensions.
 - The copy and dictionary icons are from [Lucide](https://lucide.dev/) 0.460.0 (ISC).
+- [AndroidX SplashScreen](https://developer.android.com/jetpack/androidx/releases/core) 1.0.1 (Apache 2.0) shows the launch screen on Android 9 and newer. Added in 0.7.
 - `checks/fixtures/paper.pdf` was generated for this repository. It contains no real research.

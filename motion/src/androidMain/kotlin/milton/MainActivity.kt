@@ -36,6 +36,7 @@ class MainActivity:ComponentActivity(){
     private val cleanup=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private val handler=Handler(Looper.getMainLooper())
     private val pending=mutableMapOf<String,String>()
+    private var shelved=false
     private val flush=Runnable {
         if(pending.isNotEmpty()){
             val editor=prefs.edit()
@@ -289,7 +290,9 @@ class MainActivity:ComponentActivity(){
         state?.systemReduce=!android.animation.ValueAnimator.areAnimatorsEnabled()
     }
     override fun onCreate(savedInstanceState:Bundle?){
-        installSplashScreen()
+        // Hold the M until the reader's own shelf is ready, so samples never flash by.
+        val launched=SystemClock.uptimeMillis()
+        installSplashScreen().setKeepOnScreenCondition{!shelved&&SystemClock.uptimeMillis()-launched<1500}
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val s=State({pending[it]?:prefs.getString(it,null)},::save){
@@ -373,6 +376,7 @@ class MainActivity:ComponentActivity(){
                     }
                 }}
                 s.books.addAll(0,stored.filter{book->s.books.none{it.id==book.id}})
+                shelved=true
                 if(restore!=null)s.books.find{it.id==restore}?.let{s.open(it)}
                 storage(s)
                 launch{for(event in refreshed)scan(s)}

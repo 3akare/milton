@@ -20,7 +20,6 @@ import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
-import kotlin.time.TimeSource
 import org.jetbrains.compose.resources.*
 import milton.assets.*
 import androidx.compose.ui.text.*
@@ -127,7 +126,7 @@ import androidx.compose.ui.platform.LocalDensity
             var held=false
             var from=0f
             var last=0f
-            var began=TimeSource.Monotonic.markNow()
+            var began=0L
         }}
         // Land the turn that is still settling. The page keeps its place under the
         // finger, so quick swipes flow into each other and none is lost.
@@ -179,13 +178,13 @@ import androidx.compose.ui.platform.LocalDensity
             val stuck=if(d+dx>0)s.position<=0 else after(s.position)>=b.length
             delta.floatValue=if(stuck)(d+dx*(.42f*(1-kotlin.math.abs(d)/(span*.3f)).coerceIn(0f,1f))) else (d+dx).coerceIn(-span,span)
         },Orientation.Horizontal,enabled=s.selection==null&&s.grab==null,
-            onDragStarted={slide.held=true;land();slide.from=delta.floatValue;slide.last=0f;slide.began=TimeSource.Monotonic.markNow()},
+            onDragStarted={slide.held=true;land();slide.from=delta.floatValue;slide.last=0f;slide.began=s.clock()},
             onDragStopped={velocity->
                 slide.held=false
                 val d=delta.floatValue
                 // A dropped frame leaves too few samples for a sound estimate. Trust the
                 // finger's last movement for direction, and the whole stroke for speed.
-                val ms=slide.began.elapsedNow().inWholeMilliseconds.coerceAtLeast(16)
+                val ms=(s.clock()-slide.began).coerceAtLeast(16)
                 val stroke=(d-slide.from)*1000f/ms
                 val v=if(velocity*slide.last>0f)velocity else if(stroke*slide.last>0f&&ms<350)stroke else 0f
                 val speed=v/density

@@ -123,6 +123,13 @@ Without the secrets, for example on a pull request from a fork, the APK name end
 2. Put `[release]` in the commit message, or run the workflow by hand with the release box ticked. It publishes `v<version>` as a prerelease and refuses a version that exists. Manual runs appear only once the workflow is on `main`.
 3. Resolve the rights review listed below before calling a version stable.
 
+## Verification record for 0.7
+
+| Evidence | Result and scope |
+| --- | --- |
+| Host checks | `previewMotion` passes, with the arrows, swipe and slider each turning a page. The transcript, seek, voice, speed and page-advance checks now run against `Talk`. |
+| Android 11 emulator in CI, accelerated | CI_DARK |
+
 ## Verification record for 0.6
 
 | Evidence | Result and scope |

@@ -1,4 +1,4 @@
-# Milton 0.6 code and data map
+# Milton 0.7 code and data map
 
 [Project handoff](../HANDOFF.md) · [Build and test](cloud-build.md) · [Controls and supported files](../motion/README.md)
 
@@ -91,10 +91,12 @@ At normal zoom, after a 90 ms delay the reader requests the next page in the cur
 
 ## Listening pipeline
 
-`State.listen` selects the starting point. `Listening` derives short cues from reflowable text or from one PDF page's ordered text. Splitting is a text operation. Only the current cue and about 2,700 following characters go to the voice, or 450 with battery saver. PDF pages read the next page early so speech can cross the turn.
+`State.listen` selects the starting point. `Talk` in Listening.kt owns the queue. It runs on a coroutine scope and must never depend on recomposition or frames, because Android stops both when the screen turns off. `Listening` only draws it. `Talk` derives short cues from reflowable text or from one PDF page's ordered text. Splitting is a text operation. Only the current cue and about 2,700 following characters go to the voice, or 450 with battery saver. PDF pages read the next page early so speech can cross the turn.
 
 `Voice` makes one sentence at a time on a serial worker. Each clip is named by a hash of voice and text and written under that name only when complete, so repeats and rereading cost nothing. Neural speech is stored as 56 kbps AAC in `cacheDir/speech`, up to 400 MB. Android may clear it. When a sentence is not saved, `opening` splits it at an early clause so sound can start sooner. A running native synthesis cannot be cancelled, and its clip is still kept.
 
 Voices 0 and 1 are Kokoro speakers 3 and 26. Voice 2 is Android's own engine, restricted to voices that work offline. `slow` compares recent synthesis time with playback time, and the listener then offers voice 2.
 
-The main thread owns `MediaPlayer` and audio focus. Moving to the next sentence keeps focus. Pause retains the current player. Leaving the activity pauses playback. The model is released when Android asks for memory in the background.
+The main thread owns `MediaPlayer` and audio focus. Moving to the next sentence keeps focus. Pause retains the current player. A transient focus loss, such as a call, pauses and then resumes. A permanent loss or unplugged headphones stop playback. A wake lock is held only while playing, with a ten-minute limit renewed for each sentence.
+
+[Playback.kt](../motion/src/androidMain/kotlin/milton/Playback.kt) is a media foreground service with a platform `MediaSession`. `State.announce` sends it the current book and state, and it calls `Talk` back for each control. It starts when playback starts, stops when listening ends, when the app is swiped away, or after 15 minutes paused. It needs the foreground service and wake lock permissions, and no notification permission. The model is released when Android asks for memory in the background.

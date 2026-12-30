@@ -1,0 +1,7 @@
+<!-- 288 dp with everything inside the 192 dp circle that Android keeps. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="192dp" android:height="192dp" android:gravity="center">
+        <shape android:shape="oval"><solid android:color="#FFFFFFFF"/></shape>
+    </item>
+    <item android:width="230dp" android:height="230dp" android:gravity="center" android:drawable="@mipmap/milton_foreground"/>
+</layer-list>

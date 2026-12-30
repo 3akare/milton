@@ -187,6 +187,7 @@ fun main(){
         Milton(s){}
     }
     var clock=0L
+    s.clock={clock/1000000}
     var index=0
     val movie=System.getenv("MILTON_REEL")=="1"
     val fps=if(movie)60 else 24
