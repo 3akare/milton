@@ -9,7 +9,7 @@ import onnx
 from onnx import helper as H, numpy_helper as N, TensorProto as P
 
 
-def rework(src, dst, keep=(), quantize=True, filters=True):
+def rework(src, dst, keep=(), quantize=True, filters=True, whole=False):
     m = onnx.load(src)
     g = m.graph
     init = {i.name: i for i in g.initializer}
@@ -52,6 +52,11 @@ def rework(src, dst, keep=(), quantize=True, filters=True):
             continue
         groups, dilation, stride = attr(n, "group", 1), attr(n, "dilations", [1])[0], attr(n, "strides", [1])[0]
         pads = attr(n, "pads", [0, 0])
+        if s is None and groups == 1 and q.ndim == 3 and q.shape[2] == 1 and min(q.shape[:2]) >= 256 and whole:
+            # The text encoder keeps plain floats. One scale for each output is enough for bytes.
+            s = np.maximum(np.abs(q).max((1, 2)) / 127, 1e-9).astype(np.float32)
+            q = np.round(q / s[:, None, None]).astype(np.int8)
+            z = np.zeros_like(s, dtype=np.int8)
         source = made.get(x)
         static = source is not None and source.op_type == "DequantizeLinear"
         bias = None
@@ -136,7 +141,11 @@ def rework(src, dst, keep=(), quantize=True, filters=True):
     print(src.rsplit("/", 1)[-1], "bytes", done[0], "filters", done[1], "left", done[2], flush=True)
 
 
-if __name__ == "__main__":
-    a, b = sys.argv[1:3]
+def convert(src, dst):
     for name in ("vector_estimator", "vocoder", "text_encoder", "duration_predictor"):
-        rework(f"{a}/{name}.int8.onnx", f"{b}/{name}.int8.onnx")
+        # The vocoder's first output layer sees a few very large values. Bytes would drown the rest.
+        rework(f"{src}/{name}.int8.onnx", f"{dst}/{name}.int8.onnx", keep=["head/layer1"], whole=name == "text_encoder")
+
+
+if __name__ == "__main__":
+    convert(*sys.argv[1:3])

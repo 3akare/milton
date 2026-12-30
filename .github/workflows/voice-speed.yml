@@ -14,7 +14,7 @@ jobs:
         continue-on-error: true
       - continue-on-error: true
         run: |
-          pip install --break-system-packages -q sherpa-onnx==2.0.4 "numpy<2" onnx==1.17.0 onnxruntime==1.17.1
+          pip install --break-system-packages -q sherpa-onnx==2.0.4 numpy onnx onnxruntime
           mkdir -p int8 fast
           curl -sL https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-tts-int8-2026-03-06.tar.bz2 | tar xj -C int8 --strip-components=1
           python3 docs/unmerged/voice_fast.py int8 fast
