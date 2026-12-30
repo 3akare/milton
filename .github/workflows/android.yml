@@ -1,9 +1,12 @@
 name: Android
 
-# Every push builds an APK and publishes it under Releases.
+# A push that changes the app builds an APK and publishes it under Releases.
+# Push finished, locally checked work only: each failed or cancelled run emails the owner.
 on:
   push:
     branches: [main, 'claude/**']
+    # The build guide is listed so that recording a release can also publish it.
+    paths: ['motion/**', docs/cloud-build.md]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -17,7 +20,7 @@ permissions:
 
 concurrency:
   group: android-${{ github.ref }}-${{ inputs.release || false }}
-  cancel-in-progress: ${{ !inputs.release }}
+  cancel-in-progress: false
 
 defaults:
   run:
@@ -98,7 +101,6 @@ jobs:
           retention-days: 30
           compression-level: 0
           if-no-files-found: error
-
 
   # Drives the signed APK on an accelerated emulator. Results appear as annotations.
   device:

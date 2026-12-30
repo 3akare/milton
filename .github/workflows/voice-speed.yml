@@ -1,4 +1,4 @@
-# Times candidate voices on a real ARM processor. Runs only when this file changes.
+# One-off: times voices on ARM with and without the instructions slow phones lack. Never fails.
 name: Voice speed
 on:
   push:
@@ -8,28 +8,41 @@ permissions:
 jobs:
   arm:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - run: |
-          pip install --break-system-packages -q sherpa-onnx==2.0.4 numpy
+      - shell: bash {0}
+        run: |
+          python3 -m venv v; v/bin/pip install -q sherpa-onnx==1.13.2 numpy
           base=https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models
           get() { mkdir -p "$1"; curl -sL "$base/$2.tar.bz2" | tar xj -C "$1" --strip-components=1; }
-          get super1 sherpa-onnx-supertonic-tts-int8-2026-03-06 &
-          get super3 sherpa-onnx-supertonic-3-tts-int8-2026-05-11 & wait
+          get piper vits-piper-en_US-norman-medium & get super1 sherpa-onnx-supertonic-tts-int8-2026-03-06 & get kokoro kokoro-int8-multi-lang-v1_0 & wait
+          cat > h.c <<'C'
+          #define _GNU_SOURCE
+          #include <dlfcn.h>
+          unsigned long getauxval(unsigned long t){static unsigned long(*f)(unsigned long);if(!f)f=(unsigned long(*)(unsigned long))dlsym(RTLD_NEXT,"getauxval");unsigned long v=f(t);if(t==16)v&=0x3ff&~(1ul<<9);if(t==26)v=0;return v;}
+          C
+          gcc -shared -fPIC -O2 h.c -o h.so -ldl
           cat > t.py <<'P'
-          import sherpa_onnx as s, glob, time
+          import sherpa_onnx as s, glob, time, sys
           x = "Members agreed that the first proposal gave clear benefits to small businesses, although several questions about cost remained open."
           M = s.OfflineTtsModelConfig
-          def run(name, model, steps=0):
-              e = s.OfflineTts(s.OfflineTtsConfig(model=model))
-              c = s.GenerationConfig(); c.sid = 5 if steps else 0
-              if steps: c.num_steps = steps; c.extra["lang"] = "en"
-              g = (lambda q: e.generate(q, c)) if steps else (lambda q: e.generate(q)); g("Hello there."); t = time.time(); a = g(x); t = time.time() - t
-              print(f"::notice::{name} {model.num_threads} threads steps {steps}: rtf {t / (len(a.samples) / a.sample_rate):.3f}", flush=True)
+          def run(name, n, model, steps=0, sid=0):
+              try:
+                  e = s.OfflineTts(s.OfflineTtsConfig(model=model))
+                  if steps:
+                      c = s.GenerationConfig(); c.sid = sid; c.num_steps = steps; c.extra["lang"] = "en"
+                      g = lambda q: e.generate(q, c)
+                  else: g = lambda q: e.generate(q, sid=sid)
+                  g("Hello there."); t = time.time(); a = g(x); t = time.time() - t
+                  print(f"::notice::{sys.argv[1]} {name} {n} threads: rtf {t * a.sample_rate / max(1, len(a.samples)):.3f}", flush=True)
+              except Exception as error: print(f"::notice::{sys.argv[1]} {name}: {error}", flush=True)
           for n in (1, 2, 4):
-              for d in ("super1", "super3"):
-                  f = lambda k: glob.glob(f"{d}/{k}*.onnx")[0]
-                  m = M(supertonic=s.OfflineTtsSupertonicModelConfig(duration_predictor=f("duration_predictor"), text_encoder=f("text_encoder"), vector_estimator=f("vector_estimator"), vocoder=f("vocoder"), tts_json=d + "/tts.json", unicode_indexer=d + "/unicode_indexer.bin", voice_style=d + "/voice.bin"), num_threads=n)
-                  for steps in (3, 5): run(d, m, steps)
+              run("norman fp32", n, M(vits=s.OfflineTtsVitsModelConfig(model=glob.glob("piper/*.onnx")[0], tokens="piper/tokens.txt", data_dir="piper/espeak-ng-data"), num_threads=n))
+              f = lambda k: glob.glob(f"super1/{k}*.onnx")[0]
+              for steps in (3, 5): run(f"supertonic {steps} steps", n, M(supertonic=s.OfflineTtsSupertonicModelConfig(duration_predictor=f("duration_predictor"), text_encoder=f("text_encoder"), vector_estimator=f("vector_estimator"), vocoder=f("vocoder"), tts_json="super1/tts.json", unicode_indexer="super1/unicode_indexer.bin", voice_style="super1/voice.bin"), num_threads=n), steps, 5)
+              k = "kokoro/"
+              run("kokoro", n, M(kokoro=s.OfflineTtsKokoroModelConfig(model=k + "model.int8.onnx", voices=k + "voices.bin", tokens=k + "tokens.txt", data_dir=k + "espeak-ng-data", lang="en"), num_threads=n), 0, 26)
           P
-          python3 t.py
+          v/bin/python t.py full
+          LD_PRELOAD=$PWD/h.so v/bin/python t.py plain
+          exit 0
