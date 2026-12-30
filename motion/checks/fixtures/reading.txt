@@ -1,0 +1,12 @@
+A plain text chapter
+
+    Four spaces belong before this line.
+A literal # is not a heading. Keep **asterisks** and [brackets].
+Two words	are separated by a tab.
+
+The following pause has two empty lines.
+
+
+A long-term comparison used 2.5 mg, not 25 mg. Temperatures fell to −4 °C.
+Try searching for café, naïve, Ελληνικά, 日本語 and 📖.
+End of the chapter.

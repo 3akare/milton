@@ -2,6 +2,12 @@
 
 Milton uses Kotlin Multiplatform and Compose Multiplatform. The Android app targets Android 9 (API 28) and later. It uses the centered Newsreader M and six illustrated sample books. The library is local. Define passes only the selected text to an external Android dictionary or text processor, which may have its own network policy. This prototype has no server, account, analytics, sync, or network permission.
 
+## Opening documents from other apps
+
+If Android shows Milton in **Open with**, choose **Always** when offered to reuse that choice for matching requests. A sender that forces a chooser or uses its own viewer can behave differently. Share and the + picker are separate actions. See [the Android defaults guide](../docs/documents.md#what-a-reader-can-do-today).
+
+This build supports TXT. Markdown can sometimes appear as plain text but has no dedicated reader yet. See [planned format support](../docs/documents.md#format-coverage) and the [implementation tracker](../docs/implementation-plan.md).
+
 ## What changed in 0.5
 
 ### Finding and managing books
@@ -26,7 +32,7 @@ PDF text extraction uses PDFBox on demand. Reading order depends on the file, es
 
 ### Motion
 
-The three destinations share a fixed title position and timed fades. Their lists retain separate scroll positions. Tap the selected tab to return to the top. Pull a sheet's header down to close it. A short drag returns the sheet. You can also tap the handle, tap the dimmed area or use Android Back. Pull sideways to move the actual page. Reversing the gesture lets you cancel. Reduce motion removes settling animations while retaining direct manipulation.
+The three destinations share a fixed title position and timed fades. Their lists retain separate scroll positions. Tap the selected tab to return to the top. In a nested collection, tapping Collections returns to the collection list first. Pull a sheet's header down to close it. A short drag returns the sheet. You can also tap the handle, tap the dimmed area or use Android Back. Pull sideways to move the actual page. Reversing the gesture lets you cancel. Reduce motion removes settling animations while retaining direct manipulation.
 
 ## Try it on Android
 

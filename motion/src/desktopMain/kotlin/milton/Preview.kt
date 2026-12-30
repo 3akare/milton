@@ -125,6 +125,10 @@ private fun checkFlow(book:Book,measurer:TextMeasurer,font:FontFamily){
 
 /** Renders the shared screen with a controlled frame clock and simulated taps. */
 fun main(){
+    if(System.getenv("MILTON_LAYOUT_REVIEW")=="1"){
+        reviewLayouts()
+        return
+    }
     val out=File("build/review").apply{mkdirs()}
     checkPool()
     checkAnchors()

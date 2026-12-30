@@ -47,6 +47,11 @@ export FONTCONFIG_FILE="$PWD/build/preview-fonts.conf"
 ./gradlew --max-workers=2 previewMotion
 ```
 
+### Additional review tools
+
+- Run `MILTON_LAYOUT_REVIEW=1 ./gradlew previewMotion` to capture 18 shared UI layouts under `build/layout-review/`. Inspect the results against the [UI review](implementation-plan.md#review-findings-to-reproduce). This mode returns before the normal assertions, so run the standard preview separately.
+- See [the voice experiment](voice-packs.md#individual-voice-experiment) for the optional Linux test that compares a single speaker style to the full table. It uses independent temporary files and does not change the APK.
+
 ## Build Android
 
 ```sh

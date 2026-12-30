@@ -4,6 +4,9 @@
 
 | If you need to… | Start here |
 | --- | --- |
+| Choose the next task and record progress | [Delivery tracker and UX review](docs/implementation-plan.md#delivery-tracker) |
+| Handle Markdown, TXT and Android defaults | [Format coverage and opening behavior](docs/documents.md) |
+| Avoid downloading the whole speech model with every APK | [Optional voice packs and upgrade tests](docs/voice-packs.md) |
 | Build or test on a fresh cloud machine | [Cloud build and verification](docs/cloud-build.md) |
 | Trace an import, page turn, annotation or narration callback | [Architecture and persisted data](docs/architecture.md) |
 | Find the actual controls, file limits or device checklist | [Android reading guide](motion/README.md) |
@@ -34,7 +37,7 @@ Milton should feel like a quiet personal library. Take the quick access and clar
 
 The owner reported uneven title transitions, a sheet handle that did nothing, and stutter when navigating between books and pages. Preserve these specific behaviors in regression tests.
 
-1. Library, Collections and Search share the same fixed title alignment and transition. Each list retains its own scroll position. Tapping the active tab returns to the top.
+1. Library, Collections and Search share the same fixed title alignment and transition. Each list retains its own scroll position. Tapping the active tab returns to the top or exits a nested collection first.
 2. A sheet tracks a downward pull from its header in stationary coordinates. Short pulls spring back. A longer pull or fling dismisses it. The handle also accepts a tap. The scrim and Android Back still work. The redundant sheet X is gone. The reader retains its own close control.
 3. Paginated reading moves the visible leaf and neighbor together. Direction reversal, zoom, selection, continuous scrolling and reduced motion need to coexist. Opening and closing should preserve the shelf location and the last reading position.
 4. Listening replaces the normal dock. The reader should be able to pause inside a sentence, tap another passage to resume there and return to a saved passage paused.
@@ -47,13 +50,9 @@ Use the [live task table](docs/research-paper-listening.md#live-implementation-t
 
 ## Recommended next work
 
-**First, finish the Android foundations.** The following sequence is a proposal based on the owner's roadmap. It avoids coupling another feature release to an untested storage migration.
+Use the [delivery tracker](docs/implementation-plan.md#delivery-tracker) as the current work queue. Protect old libraries and the test signing identity. Prioritize first-class Markdown, reliable TXT import, Android default-handler guidance, adaptive controls and opt-in speech data. Reuse any compatible model already installed by 0.5. The next agent should also review the [observed layout issues](docs/implementation-plan.md#review-findings-to-reproduce). These findings come from desktop Compose scenes and need confirmation on Android.
 
-1. **Validate the upgrade and reconcile data.** Start with a disposable 0.4 library. Test 0.5 with the matching signing key, or build both revisions with a common test key on an isolated device. Check every old book, progress position, note and collection. Interrupt an import and a removal. Test missing private files, revoked permissions and low storage. Report inconsistencies without silently removing user data.
-2. **Support several connected folders.** Read [the current storage contract](docs/architecture.md#where-data-lives). Introduce a versioned migration from the single tree preference and catalog v1. Preserve the existing grant, source links, removal markers and IDs. Give each folder refresh, status and unlink controls. Test overlapping trees, renamed documents, inaccessible providers and two sources with identical bytes. Unlinking one folder must leave other grants, existing copies and annotations usable.
-3. **Measure library startup and transfers.** Compare small and thousand-book libraries, cold and warm starts, memory after repeated switches and time to first usable shelf. Prioritize paged metadata reads and on-demand covers if startup data warrants them. Measure on a phone before claiming fluidity.
-4. **Validate listening end to end.** Measure first-use extraction, tap-to-first-audio, gaps at all speeds, audio focus loss and seek during synthesis. Use the [research-paper acceptance set](docs/research-paper-listening.md#acceptance-set) for multi-column PDFs, skipped content and transitions through empty pages. Decide whether to add a foreground playback service and media session after this baseline.
-5. **Protect reading data.** Design a versioned export and restore format with a round-trip test before destructive migrations. Include books or a reliable way to reconnect them, progress, notes, pins, highlights, history and collection membership. Local file paths and persisted Android URI grants cannot simply be copied to a second device.
+The storage work still includes multiple folder grants, repair, safe removal, indexed library performance and a round-trip backup. Do not treat a clean-install success as proof of a safe upgrade. The provider, performance and audio device checks remain open.
 
 ### Longer-term direction
 
@@ -65,7 +64,7 @@ Use the [live task table](docs/research-paper-listening.md#live-implementation-t
 | 0.9 | Reliability, device profiling, large libraries, battery and memory pressure tests. |
 | 1.0 | Resolve distribution rights, production signing, upgrade strategy, release checks and distribution. |
 
-Cloud sync, desktop distribution and a default-reader role have no committed implementation. Android determines available handlers and the user chooses defaults.
+Cloud sync and desktop distribution have no committed implementation. Android has no generic document-reader role. Milton registers for compatible intents and the user can choose Always when Android offers it. See [default-handler limitations](docs/documents.md#what-a-reader-can-do-today).
 
 ## Evidence and history
 

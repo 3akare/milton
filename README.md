@@ -10,7 +10,7 @@ Read the [project handoff](HANDOFF.md) for current capabilities, product decisio
 
 The reader supports offline English narration, saved passages, Open with, sharing book files and a user-selected import folder. [See the guide](motion/README.md) for controls, storage and limitations.
 
-The next PDF listening work is tracked in the [research-paper narration plan](docs/research-paper-listening.md). It includes a two-column example and rules for handling code, equations, tables and figures.
+The [Android implementation plan](docs/implementation-plan.md) tracks the next work and actual review findings. Read the [document coverage and defaults guide](docs/documents.md), [optional voice pack design](docs/voice-packs.md) and [research-paper narration plan](docs/research-paper-listening.md). The 0.5 APK still bundles the model and has no dedicated Markdown reader.
 
 ## Build the app
 
