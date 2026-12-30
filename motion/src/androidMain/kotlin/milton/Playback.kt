@@ -23,7 +23,7 @@ internal class Playback:Service(){
     private val scope=MainScope()
     private var picture:Pair<String,Bitmap?>?=null
     private var front=false
-    private val rest=Runnable{leave()}
+    private val rest=Runnable{leave();idle()}
     override fun onBind(intent:Intent?):IBinder?=null
     override fun onCreate(){
         super.onCreate()
@@ -116,6 +116,8 @@ internal class Playback:Service(){
         private var live:Playback?=null
         private var now:Now?=null
         private var state:State?=null
+        /** After a long pause, gives back memory that can be loaded again. */
+        var idle:()->Unit={}
         /** Main thread only. Null ends the session. */
         fun show(app:Context,what:Now?,from:State?){
             now=what
