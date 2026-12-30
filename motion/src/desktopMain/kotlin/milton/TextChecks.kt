@@ -6,7 +6,41 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.*
 import java.io.File
 
+private fun checkEpub(){
+    fun book(nav:Boolean,contents:String)=File.createTempFile("milton",".epub").also{f->
+        java.util.zip.ZipOutputStream(f.outputStream()).use{z->
+            fun put(n:String,s:String){z.putNextEntry(java.util.zip.ZipEntry(n));z.write(s.toByteArray());z.closeEntry()}
+            put("META-INF/container.xml","<container><rootfiles><rootfile full-path='OPS/a.opf'/></rootfiles></container>")
+            put("OPS/a.opf","<package xmlns:dc='d'><dc:title>T&eacute;st</dc:title><manifest>"+
+                (if(nav)"<item id='n' href='nav.xhtml' properties='nav' media-type='application/xhtml+xml'/>" else "<item id='n' href='toc.ncx' media-type='application/x-dtbncx+xml'/>")+
+                "<item id='1' href='text/one.xhtml' media-type='application/xhtml+xml'/><item id='2' href='text/two.xhtml' media-type='application/xhtml+xml'/></manifest>"+
+                "<spine><itemref idref='1'/><itemref idref='2'/></spine></package>")
+            put(if(nav)"OPS/nav.xhtml" else "OPS/toc.ncx",contents)
+            put("OPS/text/one.xhtml","<!DOCTYPE html><html><body><p>First&mdash;part &unknown; A&amp;B</p><p id='mid'>Middle</p></body></html>")
+            put("OPS/text/two.xhtml","<html><body><h2>Raw heading</h2><p>Second</p></body></html>")
+        }
+    }
+    val links=listOf("Opening" to "text/one.xhtml","The middle" to "text/one.xhtml#mid","Part Two" to "text/two.xhtml")
+    val nav="<html xmlns:epub='http://www.idpf.org/2007/ops'><body><nav epub:type='landmarks'><a href='text/two.xhtml'>No</a></nav><nav epub:type='toc'><ol>"+
+        links.joinToString(""){(t,h)->"<li><a href='$h'><span>$t</span></a></li>"}+"</ol></nav></body></html>"
+    val ncx="<ncx><docTitle><text>Whole</text></docTitle><navMap>"+links.joinToString(""){(t,h)->"<navPoint><navLabel><text>$t</text></navLabel><content src='$h'/></navPoint>"}+"</navMap></ncx>"
+    for((isNav,c) in listOf(true to nav,false to ncx)){
+        val f=book(isNav,c)
+        val e=edition(f)
+        f.delete()
+        val t=e.source.text
+        check(e.title=="T\u00e9st"&&t.startsWith("First\u2014part &unknown; A&B")){t}
+        check(e.source.chapters.map{it.title}==links.map{it.first}){e.source.chapters}
+        check(e.source.chapters.map{t.substring(it.start).lineSequence().first().take(6)}==listOf("First\u2014","Middle","Raw he")){e.source.chapters}
+    }
+    // A broken table falls back to the headings.
+    val f=book(true,"<broken")
+    check(edition(f).source.chapters.map{it.title}==listOf("Raw heading"))
+    f.delete()
+    println("EPUB entities, navigation, NCX and fallback passed")
+}
 internal fun checkFormats(){
+    checkEpub()
     // The manifest, picker and importer must agree on what Milton opens.
     val manifest=File("src/androidMain/AndroidManifest.xml").readText()
     val filters=Regex("(?s)<intent-filter>(.*?)</intent-filter>").findAll(manifest).map{it.value}.filter{"mimeType" in it}.toList()

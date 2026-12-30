@@ -268,8 +268,14 @@ tap("^Settings$", 60)
 reach("^Restore from a backup$")
 time.sleep(3)
 shot("6-picker")
-tap("^Milton backup .*zip", 40)
-wait("^2 restored", 60, "the restore message")
+wait("^Milton backup .*zip", 40, "the backup in Android's file picker")
+for _ in range(4):
+    # The picker ignores a tap while its list is still arriving.
+    time.sleep(3)
+    if seen("^Milton backup .*zip") is None:
+        break
+    tap("^Milton backup .*zip")
+wait("^2 restored", 30, "the restore message")
 wait("Reading a research note", 30, "the restored note")
 shot("7-restored")
 note("Backup, uninstall and restore brought back both books.")
