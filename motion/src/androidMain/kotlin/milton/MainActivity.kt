@@ -402,7 +402,23 @@ class MainActivity:ComponentActivity(){
     override fun onCreate(savedInstanceState:Bundle?){
         // Hold the M until the reader's own shelf is ready, so samples never flash by.
         val launched=SystemClock.uptimeMillis()
-        installSplashScreen().setKeepOnScreenCondition{!shelved&&SystemClock.uptimeMillis()-launched<1500}
+        val splash=installSplashScreen()
+        splash.setKeepOnScreenCondition{!shelved&&SystemClock.uptimeMillis()-launched<1500}
+        // The M lifts slightly while its page melts into the library.
+        splash.setOnExitAnimationListener{shown->
+            val ease=android.view.animation.PathInterpolator(.2f,0f,0f,1f)
+            // Android gives no icon after some launches.
+            runCatching{shown.iconView}.getOrNull()?.animate()?.alpha(0f)?.scaleX(1.12f)?.scaleY(1.12f)?.setDuration(260)?.setInterpolator(ease)?.start()
+            shown.view.animate().alpha(0f).setStartDelay(90).setDuration(340).setInterpolator(ease).withEndAction{
+                // Removing it resets the color of the status bar icons, so put the reader's back.
+                val bars=WindowCompat.getInsetsController(window,window.decorView)
+                val status=bars.isAppearanceLightStatusBars
+                val navigation=bars.isAppearanceLightNavigationBars
+                shown.remove()
+                bars.isAppearanceLightStatusBars=status
+                bars.isAppearanceLightNavigationBars=navigation
+            }.start()
+        }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val s=State({pending[it]?:prefs.getString(it,null)},::save){

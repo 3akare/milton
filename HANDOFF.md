@@ -148,3 +148,7 @@ Do not treat a clean-install success as proof of a safe upgrade. Cloud upload an
 
 - [Identity decision](https://github.com/3akare/milton/commit/8b5383d) → [library studies](https://github.com/3akare/milton/commit/65f81fb) → [first Android prototype](https://github.com/3akare/milton/commit/c1b3eb8) → [measured pagination](https://github.com/3akare/milton/commit/0cf70e3) → [bounded prefetch](https://github.com/3akare/milton/commit/bc02005) → [0.4](https://github.com/3akare/milton/commit/a2a8cc6) → [0.5 changes](https://github.com/3akare/milton/compare/a2a8cc6...811eb31) → [0.5 to 0.7](https://github.com/3akare/milton/compare/811eb31...d20afa5).
 - The verification records for [0.8](docs/cloud-build.md#verification-record-for-08), [0.7](docs/cloud-build.md#verification-record-for-07), [0.6](docs/cloud-build.md#verification-record-for-06) and [0.5](docs/cloud-build.md#verification-record-for-05) separate package checks, host tests, emulator runs and unverified phone behavior. The APKs, recordings, sample audio, keys and downloaded model files are outside Git. A fresh agent can work from the repository and the documented public build dependencies.
+
+## Working within the owner's budget
+
+30 December 2026: agents used up most of the owner's allowance. Stop each agent as soon as it is done, keep few running, and avoid long measurements. The owner asked that GitHub carry the Android device test instead of a local emulator. Pictures sent to the owner must be real Android screens: the desktop drawing uses a wide font and looked squeezed.

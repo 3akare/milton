@@ -173,6 +173,9 @@ jobs:
           mkdir out
           mv dist/*.apk out/Milton.apk
           note="Milton $VERSION for Android 9 and newer. Built from $GITHUB_SHA."
+          note="$note
+
+          Milton's code is MIT. The voice is Supertonic 2 by Supertone, under the BigScience Open RAIL-M License, whose use restrictions apply to everyone who uses the voice. Its text and all other credits are inside the app package."
           if [ "$STABLE" != true ]; then
             note="$note
 

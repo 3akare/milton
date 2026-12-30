@@ -1,7 +1,6 @@
-<!-- 288 dp with everything inside the 192 dp circle that Android keeps. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:width="192dp" android:height="192dp" android:gravity="center">
-        <shape android:shape="oval"><solid android:color="#FFFFFFFF"/></shape>
-    </item>
-    <item android:width="230dp" android:height="230dp" android:gravity="center" android:drawable="@mipmap/milton_foreground"/>
-</layer-list>
+<!-- The Newsreader M, geometrically centered, well inside the 192 dp circle that Android keeps. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">
+    <group android:pivotX="144" android:pivotY="144" android:scaleX=".8" android:scaleY=".8">
+        <path android:fillColor="@color/ink" android:pathData="M198.63 182.84 209.27 186.59V189.2H169.66V186.59L180.57 183.24L175.08 109.04L176.02 109.17L142.9 190H133.93L99.94 109.78L100.88 109.64L96.46 182.97L107.43 186.59V189.2H78.73V186.59L89.5 182.97L94.86 105.03L83.68 100.61V98H114.46L145.1 171.27H143.36L173.54 98H203.18V100.61L192.34 104.16Z"/>
+    </group>
+</vector>

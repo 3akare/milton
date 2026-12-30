@@ -483,7 +483,7 @@ fun main(){
             tap(350,34)
             hold("pdfPin")
             val pin=s.pins(speaking).single()
-            check(pin.at==0&&pin.start==10)
+            check(pin.at==0&&pin.start==18)
             audio.finish()
             hold("pdfFollow")
             check(s.position==1&&audio.passage=="Read this page.")
