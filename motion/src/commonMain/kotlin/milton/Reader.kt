@@ -88,6 +88,15 @@ import androidx.compose.ui.platform.LocalDensity
                 if(b.pdf.printed)try{b.pdf.layer(pos)}catch(e:CancellationException){throw e}catch(_:Exception){}
             }else if(!s.continuous)layout?.warm(next)
         }
+        // Make the first speech now, so Play answers at once. Turning a page stops this and starts again.
+        LaunchedEffect(b,pos,s.reader,s.active,s.batterySaver){
+            val voice=s.narrator?:return@LaunchedEffect
+            voice.early(emptyList())
+            if(s.reader!==b||!s.active||s.batterySaver||b.kind in listOf("CBZ","CBR"))return@LaunchedEffect
+            delay(900)
+            try{voice.early(beginning(s,b,pos))}catch(e:CancellationException){throw e}catch(_:Exception){}
+        }
+        DisposableEffect(s.narrator){onDispose{s.narrator?.early(emptyList())}}
         fun after(at:Int)=if(s.continuous && layout!=null){
             b.section(at).let{if(it+1<b.count)b.offset(it+1) else b.length}
         }else layout?.page(at)?.next?:at+1
