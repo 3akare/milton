@@ -17,7 +17,12 @@ import milton.assets.*
 internal data class Pin(val at:Int,val start:Int,val label:String)
 internal data class Cue(val at:Int,val words:String,val say:String=words)
 internal interface Narrator {
-    fun prepare(text:String,next:String?,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit)
+    /** What the voice is doing before sound is ready. */
+    val status:String get()=""
+    /** Speech takes longer to make than to play. */
+    val slow:Boolean get()=false
+    /** Load [text] now, then make [upcoming] in order while it plays. */
+    fun prepare(text:String,upcoming:List<String>,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit)
     fun transport(playing:Boolean,speed:Float)
     fun stop()
 }
@@ -64,6 +69,37 @@ internal fun cues(text:String):List<Cue> = buildList {
     }
 }
 
+/** Split a long sentence at an early clause, so sound can start before all of it exists. */
+internal fun opening(text:String):List<String> {
+    if(text.length<72)return listOf(text)
+    val cut=Regex("[,;:—]\\s").findAll(text).map{it.range.last+1}.firstOrNull{it in 20..80&&text.length-it>16}?:return listOf(text)
+    return listOf(text.take(cut).trim(),text.drop(cut).trim())
+}
+internal val voices=listOf("Heart","George","Phone voice")
+/** Speakable sentences of one PDF page, or of the whole text. The flag marks column-aware text. */
+private suspend fun transcript(b:Book,page:Int,from:Int):Pair<List<Cue>,Boolean> =withContext(Dispatchers.Default){
+    val layer=b.pdf?.layer(page)
+    if(layer!=null){
+        val flow=layer.spoken
+        return@withContext cues(flow.text).map{Cue(PageAnchor+flow.map[it.at],it.words,speech(it.words))}
+            .filter{cue->cue.say.any{it.isLetterOrDigit()}} to true
+    }
+    val source=b.pdf?.extract(page)?:b.text
+    val quiet=b.source?.quiet.orEmpty()
+    val parts=cues(source).filter{cue->quiet.none{cue.at in it.at until it.end}}
+    // A selection or saved line may start inside a longer sentence.
+    val hit=parts.indexOfLast{it.at<=from}
+    val cue=parts.getOrNull(hit)
+    if(cue!=null && from>cue.at && from<cue.at+cue.words.length &&
+        source[from].isLetterOrDigit() && !source[from-1].isLetterOrDigit()){
+        val split=from-cue.at
+        parts.toMutableList().apply{
+            set(hit,Cue(cue.at,cue.words.take(split).trimEnd()))
+            add(hit+1,Cue(from,cue.words.drop(split)))
+        } to false
+    }else parts to false
+}
+
 /** The cue that best matches words saved by an earlier version. */
 internal fun passage(list:List<Cue>,label:String):Int? {
     fun plain(t:String)=t.filter{it.isLetterOrDigit()}.lowercase()
@@ -76,7 +112,7 @@ internal fun passage(list:List<Cue>,label:String):Int? {
 @Composable internal fun Listening(s:State,b:Book){
     val p=colors.current
     val engine=s.narrator
-    var voice by remember{mutableIntStateOf(if(s.item("voice")=="1")1 else 0)}
+    var voice by remember{mutableIntStateOf(s.item("voice").toIntOrNull()?.coerceIn(voices.indices)?:0)}
     val speeds=listOf(1f,1.5f,2f)
     var rate by remember{mutableIntStateOf(s.item("speed").toIntOrNull()?.coerceIn(0,2)?:0)}
     var page by remember{mutableIntStateOf(if(b.pdf==null)0 else s.position)}
@@ -87,6 +123,8 @@ internal fun passage(list:List<Cue>,label:String):Int? {
     var follow by remember{mutableIntStateOf(0)}
     var ready by remember{mutableStateOf(false)}
     var lines by remember(page){mutableStateOf<List<Cue>?>(null)}
+    /** The following page, read early so speech can run on across the turn. */
+    val after=remember(page){mutableStateOf<List<Cue>>(emptyList())}
     val scroll=rememberLazyListState()
     val list=lines.orEmpty()
     val current=list.getOrNull(index)
@@ -98,28 +136,7 @@ internal fun passage(list:List<Cue>,label:String):Int? {
         if(b.pdf!=null)s.jump(page)
         try{
             val from=requested
-            val (data,layered)=withContext(Dispatchers.Default){
-                val layer=b.pdf?.layer(page)
-                if(layer!=null){
-                    val flow=layer.spoken
-                    return@withContext cues(flow.text).map{Cue(PageAnchor+flow.map[it.at],it.words,speech(it.words))}
-                        .filter{cue->cue.say.any{it.isLetterOrDigit()}} to true
-                }
-                val source=b.pdf?.extract(page)?:b.text
-                val quiet=b.source?.quiet.orEmpty()
-                val parts=cues(source).filter{cue->quiet.none{cue.at in it.at until it.end}}
-                // A selection or saved line may start inside a longer sentence.
-                val hit=parts.indexOfLast{it.at<=from}
-                val cue=parts.getOrNull(hit)
-                if(cue!=null && from>cue.at && from<cue.at+cue.words.length &&
-                    source[from].isLetterOrDigit() && !source[from-1].isLetterOrDigit()){
-                    val split=from-cue.at
-                    parts.toMutableList().apply{
-                        set(hit,Cue(cue.at,cue.words.take(split).trimEnd()))
-                        add(hit+1,Cue(from,cue.words.drop(split)))
-                    } to false
-                }else parts to false
-            }
+            val (data,layered)=transcript(b,page,from)
             lines=data
             index=data.indexOfLast{it.at<=requested}.coerceAtLeast(0)
             if(layered && requested in 1 until PageAnchor && s.speakHint.isNotEmpty()){
@@ -140,8 +157,9 @@ internal fun passage(list:List<Cue>,label:String):Int? {
         }catch(e:CancellationException){throw e}
         catch(_:Exception){error="Couldn’t extract text from this page.";s.playing=false}
     }
-    fun seek(to:Int,play:Boolean=true){
-        engine?.stop()
+    fun seek(to:Int,play:Boolean=true,following:Boolean=false){
+        // Running on to the next sentence keeps the audio session.
+        if(!following)engine?.stop()
         ready=false
         when {
             to in list.indices -> {index=to;serial++;error=""}
@@ -156,18 +174,28 @@ internal fun passage(list:List<Cue>,label:String):Int? {
         if(b.pdf==null)s.jump(cue.at) else s.put("speech:"+b.id,"$page:${cue.at}")
         ready=false
         if(engine==null){error="Audio is unavailable in this preview.";s.playing=false;return@LaunchedEffect}
-        engine.prepare(cue.say,list.getOrNull(index+1)?.say,voice,
+        // Keep about three minutes in hand. Finished speech stays on the phone.
+        val room=if(s.batterySaver)450 else 2700
+        var used=0
+        val upcoming=(list.asSequence().drop(index+1)+after.value.asSequence()).map{it.say}.takeWhile{used+=it.length;used<=room}.toList()
+        engine.prepare(cue.say,upcoming,voice,
             ready={ready=true},
-            ended={seek(index+1)},
-            failed={error="Audio unavailable. Check free space and tap play to retry.";s.playing=false})
+            ended={seek(index+1,following=true)},
+            failed={error=if(voice==2)"The phone’s voice is unavailable. Check Text-to-speech in Android settings." else "Audio unavailable. Check free space and tap play to retry.";s.playing=false})
     }
     LaunchedEffect(index,serial,page,follow){
         if(index>=0){
             if(s.motion)scroll.animateScrollToItem(index) else scroll.scrollToItem(index)
         }
     }
+    LaunchedEffect(page,lines){
+        if(b.pdf!=null&&lines!=null&&page+1<b.count){
+            delay(400)
+            after.value=runCatching{transcript(b,page+1,0).first}.getOrDefault(emptyList())
+        }
+    }
     LaunchedEffect(ready,s.playing,rate,s.active){
-        engine?.transport(ready&&s.playing&&s.active,speeds[rate])
+        engine?.transport(s.playing&&s.active,speeds[rate])
     }
     Column(Modifier.fillMaxSize().background(p.bg).padding(horizontal=16.dp),horizontalAlignment=Alignment.CenterHorizontally){
         Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -191,11 +219,15 @@ internal fun passage(list:List<Cue>,label:String):Int? {
             }
         }
         if(error.isNotEmpty()&&list.isNotEmpty())Detail(error)
+        else if(engine?.slow==true&&voice<2)Text("This voice is slow on your phone. Use the phone’s own voice",
+            Modifier.press("Use the phone’s own voice"){
+                engine.stop();ready=false;voice=2;s.put("voice","2");error=""
+            }.padding(12.dp),color=p.accent,fontSize=14.sp,textAlign=TextAlign.Center)
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-            Text(if(voice==0)"Heart  ⇄" else "George  ⇄",Modifier.press("Switch voice"){
-                engine?.stop();ready=false;voice=1-voice;s.put("voice",voice.toString());error=""
+            Text(voices[voice]+"  ⇄",Modifier.press("Switch voice"){
+                engine?.stop();ready=false;voice=(voice+1)%voices.size;s.put("voice",voice.toString());error=""
             }.padding(vertical=14.dp))
-            Detail(if(!ready&&error.isEmpty())"Preparing audio…" else b.label(at))
+            Detail(if(!ready&&error.isEmpty())engine?.status?.ifEmpty{null}?:"Preparing speech…" else b.label(at))
         }
         Row(Modifier.padding(bottom=14.dp).frost().padding(8.dp,6.dp),verticalAlignment=Alignment.CenterVertically){
             Box(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Change speed"){rate=(rate+1)%3;s.put("speed",rate.toString())},contentAlignment=Alignment.Center){

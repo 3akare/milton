@@ -215,7 +215,13 @@ internal class State(
     var size by mutableStateOf(number("size",20))
     var spacing by mutableStateOf(number("spacing",3))
     var margin by mutableStateOf(number("margin",24))
-    var theme by mutableStateOf(number("theme",0))
+    private var chosen by mutableStateOf(number("theme",0))
+    /** Follow Android's light or dark setting until a theme is picked. */
+    var auto by mutableStateOf(load("auto")?.let{it=="true"}?:(chosen==0))
+    var systemDark by mutableStateOf(false)
+    var theme:Int
+        get()=if(auto){if(systemDark)2 else 0} else chosen
+        set(value){auto=false;chosen=value}
     var sans by mutableStateOf(load("sans")=="true")
     var reduce by mutableStateOf(load("reduce")=="true")
     var feedback by mutableStateOf(load("feedback")!="false")
@@ -352,7 +358,7 @@ internal class State(
         }
     }
     fun preferences(){
-        mapOf("theme" to theme,"size" to size,"margin" to margin,"spacing" to spacing,
+        mapOf("auto" to auto,"theme" to theme,"size" to size,"margin" to margin,"spacing" to spacing,
             "continuous" to continuous,"feedback" to feedback,"reduce" to reduce,"sans" to sans,"tint" to tint).forEach{(k,v)->save(k,v.toString())}
     }
     fun annotated(key:String)=item("note$key").isNotEmpty()||item("highlight$key")=="1"||item("bookmark$key")=="1"

@@ -34,6 +34,8 @@ internal fun checkFormats(){
     check("**asterisks**" in raw.text&&raw.marks.single().tag=="pre")
     val prose=plainText((1..9).joinToString("\n"){"This line of a hard wrapped book has close to seventy letters $it."}+"\n\n    kept   apart\n\nEnd")
     check(prose.marks.single().let{prose.text.substring(it.start,it.end).trim()=="kept   apart"})
+    val sentence="When the reader taps play, the first short clause should be ready long before the end of it."
+    check(opening(sentence)==listOf("When the reader taps play,","the first short clause should be ready long before the end of it.")&&opening("Short, sweet.").size==1)
     println("Format registry, manifest, encodings, Markdown and plain text passed")
 }
 internal fun checkKept(measurer:TextMeasurer,font:FontFamily){

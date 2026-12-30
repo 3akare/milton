@@ -32,7 +32,7 @@ internal fun reviewLayouts(){
             save("appearance")
             s.panel=null
             s.narrator=object:Narrator{
-                override fun prepare(text:String,next:String?,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){ready()}
+                override fun prepare(text:String,upcoming:List<String>,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){ready()}
                 override fun transport(playing:Boolean,speed:Float){}
                 override fun stop(){}
             }

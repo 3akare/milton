@@ -152,9 +152,11 @@ fun main(){
         var finish:()->Unit={}
         var speaker=0
         var passage=""
-        override fun prepare(text:String,next:String?,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){
+        var ahead=emptyList<String>()
+        override fun prepare(text:String,upcoming:List<String>,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){
             speaker=voice
             passage=text
+            ahead=upcoming
             finish=ended
             ready()
         }
@@ -277,6 +279,8 @@ fun main(){
         hold("listening",10)
         check(s.listening)
         repeat(8){frame(false)}
+        // A few minutes go to the voice, never the whole book.
+        check(audio.ahead.size>1&&audio.ahead.sumOf{it.length}<=2700)
         check(audio.playing&&audio.passage.isNotBlank())
         tap(196,798)
         hold("paused",7)

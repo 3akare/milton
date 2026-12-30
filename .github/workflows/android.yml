@@ -99,6 +99,37 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  # Drives the signed APK on an accelerated emulator. Results appear as annotations.
+  device:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: Milton-*, path: dist, merge-multiple: true }
+      - name: Start an emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          image="system-images;android-34;google_apis;x86_64"
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager emulator platform-tools "$image" >/dev/null
+          echo no | avdmanager create avd -n milton -k "$image" -d pixel_6 --force
+          nohup emulator -avd milton -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 >emulator.log 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          adb shell svc power stayon true
+          adb shell wm dismiss-keyguard
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Open, swipe, listen
+        run: python3 checks/device.py "$(ls ../dist/*.apk motion/dist/*.apk dist/*.apk 2>/dev/null | head -1)" device
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: device-review
+          path: motion/device
+          if-no-files-found: ignore
+
   # Pushes refresh one rolling test release, so its download link never changes.
   # "[release]" in the commit message, or the manual tick box, also publishes v<version>.
   release:

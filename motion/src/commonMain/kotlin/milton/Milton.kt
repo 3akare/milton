@@ -123,6 +123,8 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
     }
 }
 @Composable internal fun Milton(s:State,import:()->Unit){
+    val dark=androidx.compose.foundation.isSystemInDarkTheme()
+    if(s.systemDark!=dark)s.systemDark=dark
     val dest=palettes[s.theme]
     @Composable fun tone(c:Color)=animateColorAsState(c,if(s.motion)tween(210) else snap()).value
     val palette=Palette(tone(dest.bg),tone(dest.ink),tone(dest.accent),tone(dest.glass),tone(dest.field))

@@ -58,6 +58,7 @@ import milton.assets.*
     }
 }
 @Composable private fun Appearance(s:State){
+    Toggle("Use system theme",s.auto){val now=s.theme;if(s.auto)s.theme=now else s.auto=true;s.preferences()}
     Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         listOf("Light","Sepia","Dark","OLED").forEachIndexed{i,name->
             val bg=listOf(Color.White,Color(0xFFF7EBD1),Color(0xFF292B30),Color.Black)[i]
@@ -161,11 +162,12 @@ import milton.assets.*
                         Box(Modifier.size(36.dp,4.dp).background(muted.copy(.32f),CircleShape))
                     }
                     val title=when(panel){
-                        Panel.Appearance,Panel.LibrarySettings->"Appearance"
+                        Panel.Appearance->"Appearance"
+                        Panel.LibrarySettings->"Settings"
                         Panel.Options->b?.title.orEmpty()
                         Panel.Storage->"Files & storage"
                         Panel.Remove->"Remove local copy?"
-                        Panel.Sort->"Library options"
+                        Panel.Sort->"Sort books"
                         Panel.Shelves->"Add to collection"
                         Panel.History->"Reading history"
                         Panel.Find->"Find in book"
@@ -178,13 +180,13 @@ import milton.assets.*
                 key(panel){
                 Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()).padding(bottom=14.dp)){
                 when(panel){
-                    Panel.Appearance,Panel.LibrarySettings->Appearance(s)
-                    Panel.Sort->{
-                        Detail("Sort by")
-                        listOf("Recent","Title","Author").forEachIndexed{i,t->Line(t,checked=s.sort==i){s.sort=i;s.panel=null}}
-                        HorizontalDivider()
+                    Panel.Appearance->Appearance(s)
+                    Panel.LibrarySettings->{
+                        Appearance(s)
                         if(s.addFolder!=null)Line("Files & storage",Res.drawable.icfolder){s.panel=Panel.Storage}
-                        Line("Appearance & motion",Res.drawable.icslidershorizontal){s.panel=Panel.LibrarySettings}
+                    }
+                    Panel.Sort->{
+                        listOf("Recent","Title","Author").forEachIndexed{i,t->Line(t,checked=s.sort==i){s.sort=i;s.panel=null}}
                     }
                     Panel.Storage->{
                         val imported=s.books.count{it.cover==0}

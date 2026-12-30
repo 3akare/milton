@@ -42,7 +42,7 @@ import milton.assets.*
     val canBlur=remember{BlurEffect(1f,1f).isSupported()} && !s.batterySaver
     val names=listOf("Library","Collections","Search")
     val icons=listOf(Res.drawable.iclibrary,Res.drawable.iclayers,Res.drawable.icsearch)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(wash,p.bg),endY=with(androidx.compose.ui.platform.LocalDensity.current){365.dp.toPx()}))){
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)){
         val columns=(maxWidth.value/166f).toInt().coerceIn(2,8)
         // Keep each destination's list and scroll position independent of the title.
         val library=rememberLazyListState()
@@ -75,7 +75,7 @@ import milton.assets.*
                     }
                 }
                 Row(Modifier.frost()){
-                    Tap(Res.drawable.iclistfilter,"Library options"){s.panel=Panel.Sort}
+                    Tap(Res.drawable.icsettings,"Settings"){s.panel=Panel.LibrarySettings}
                     Tap(Res.drawable.icplus,"Import a file",fn=import)
                 }
             }

@@ -62,6 +62,7 @@ class MainActivity:ComponentActivity(){
     override fun onTrimMemory(level:Int){
         super.onTrimMemory(level)
         if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)engine.pool.clear()
+        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND&&state?.listening!=true)voice.rest()
     }
     private fun updatePower(){
         state?.batterySaver=getSystemService(PowerManager::class.java).isPowerSaveMode

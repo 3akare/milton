@@ -1,0 +1,150 @@
+"""Drive a release APK on a connected emulator: import, swipe, theme, search and speech.
+
+Usage: python3 checks/device.py Milton.apk [screenshots-folder]
+The emulator needs adb root. It clears nothing outside Milton and its two test files.
+"""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as tree
+from pathlib import Path
+
+APP = "app.readmilton.study"
+HERE = Path(__file__).parent
+shots = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+
+
+def adb(*args, raw=False):
+    out = subprocess.run(["adb", *args], capture_output=True, timeout=240)
+    return out.stdout if raw else out.stdout.decode(errors="replace")
+
+
+def shell(text):
+    return adb("shell", text)
+
+
+def note(text):
+    print("::notice title=Android check::" + text, flush=True)
+
+
+def shot(name):
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+        (shots / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p", raw=True))
+
+
+def nodes():
+    # Playback animates, and uiautomator can miss an idle moment.
+    for _ in range(6):
+        shell("uiautomator dump /sdcard/ui.xml")
+        text = shell("cat /sdcard/ui.xml")
+        if text.startswith("<?xml"):
+            return list(tree.fromstring(text).iter("node"))
+    return []
+
+
+def seen(want):
+    for node in nodes():
+        for key in ("content-desc", "text"):
+            if re.search(want, node.get(key, "")):
+                return node
+    return None
+
+
+def wait(want, seconds, label=None):
+    end = time.time() + seconds
+    while time.time() < end:
+        node = seen(want)
+        if node is not None:
+            return node
+    shot("failed")
+    alive = shell("pidof " + APP).strip()
+    crash = shell("logcat -d -b crash")[-600:]
+    sys.exit(f"::error::Did not see {label or want} in {seconds}s. Process {alive or 'gone'}. {crash!r}")
+
+
+def tap(want, seconds=20):
+    box = re.findall(r"\d+", wait(want, seconds).get("bounds"))
+    a, b, c, d = map(int, box)
+    shell(f"input tap {(a + c) // 2} {(b + d) // 2}")
+
+
+def send(path, kind):
+    # Only a shell identity can pass on read access. Root cannot.
+    name = Path(path).name
+    adb("push", str(path), "/sdcard/Download/" + name)
+    shell("content call --uri content://media --method scan_volume --arg external_primary")
+    rows = shell("content query --uri content://media/external/file --projection _id:_display_name")
+    ids = [re.search(r"_id=(\d+)", row).group(1) for row in rows.splitlines() if "=" + name in row]
+    shell(f"su 2000 am start -W -a android.intent.action.VIEW -d content://media/external/file/{ids[-1]} "
+          f"-t {kind} --grant-read-uri-permission -n {APP}/.MainActivity")
+
+
+def playing():
+    return any("state:started" in line and "SPEECH" in line for line in shell("dumpsys audio").splitlines())
+
+
+def clips():
+    return int(shell(f"ls /data/data/{APP}/cache/speech | grep -v part | wc -l").strip() or 0)
+
+
+adb("root")
+time.sleep(3)
+adb("wait-for-device")
+width, height = map(int, re.search(r"(\d+)x(\d+)", shell("wm size")).groups())
+mid = height // 2
+print(adb("install", "-r", sys.argv[1]).strip())
+
+shell("cmd uimode night yes")
+send(HERE / "fixtures/paper.pdf", "application/pdf")
+wait(r"^1\s*/\s*2$", 60, "the imported PDF")
+shot("1-pdf-dark")
+turns = 0
+for i in range(6):
+    ahead = i % 2 == 0
+    a, b = (.83, .2) if ahead else (.2, .83)
+    shell(f"input swipe {int(width * a)} {mid} {int(width * b)} {mid} 120")
+    wait(r"^2\s*/\s*2$" if ahead else r"^1\s*/\s*2$", 12, f"page turn {i + 1}")
+    turns += 1
+note(f"PDF opened from another app. {turns} of 6 quick swipes turned a page.")
+
+start = time.time()
+tap("^Listen$")
+first = None
+while time.time() - start < 240:
+    if playing():
+        first = time.time() - start
+        break
+    time.sleep(.3)
+shot("2-listening")
+if first is None:
+    said = [node.get("text") for node in nodes() if node.get("text")][-6:]
+    log = shell("logcat -d -s Milton:W")[-500:]
+    sys.exit(f"::error::No sound in 240s. {clips()} clips. {said} {log!r}")
+time.sleep(45)
+made = clips()
+if made < 2 or not shell("pidof " + APP).strip():
+    sys.exit(f"::error::Only {made} speech clips after playback began")
+note(f"First sound after {first:.1f}s, including one-time setup. {made} sentences saved 45s later.")
+
+shell("input keyevent BACK")
+wait("^Close book$", 20)
+start = time.time()
+tap("^Listen$")
+while not playing():
+    if time.time() - start > 60:
+        sys.exit("::error::Saved speech did not play again")
+    time.sleep(.1)
+note(f"Second listen started after {time.time() - start:.1f}s.")
+shell("input keyevent BACK; sleep 1; input keyevent BACK")
+
+send(HERE / "fixtures/reading.md", "text/markdown")
+wait("Reading a research note", 40, "the Markdown title")
+shot("3-markdown")
+shell("cmd uimode night no; sleep 3")
+shot("4-markdown-light")
+shell("input keyevent BACK")
+wait("^Settings$", 20)
+shot("5-library-light")
+note("Markdown opened, and the theme followed Android without a restart.")
