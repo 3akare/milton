@@ -37,7 +37,7 @@ def main():
         check(cert == signer(args.previous), "Signing certificate changed")
     run("zipalign", "-c", "-P", "16", "4", args.apk)
     info = run("aapt", "dump", "badging", args.apk)
-    for item in ("name='app.readmilton.study'", "versionCode='6'", "versionName='0.6'",
+    for item in ("name='app.readmilton.study'", "versionCode='7'", "versionName='0.7'",
                  "sdkVersion:'28'", "targetSdkVersion:'35'"):
         check(item in info, f"Incorrect package metadata for {item}")
     for item in ("application-debuggable", "android.permission.INTERNET",

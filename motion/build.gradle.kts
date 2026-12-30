@@ -23,6 +23,7 @@ kotlin {
         androidMain.dependencies {
             markdown.forEach{implementation(it)}
             implementation("androidx.activity:activity-compose:1.10.1")
+            implementation("androidx.core:core-splashscreen:1.0.1")
             implementation("androidx.profileinstaller:profileinstaller:1.4.0")
             implementation(files(".voices/sherpa.aar"))
             implementation("com.tom-roush:pdfbox-android:2.0.27.0")
@@ -40,7 +41,7 @@ android {
         excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
         useLegacyPackaging = true
     }
-    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=6; versionName="0.6" }
+    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=7; versionName="0.7" }
     buildTypes {
         getByName("release") {
             isMinifyEnabled=true

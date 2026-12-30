@@ -250,7 +250,8 @@ import androidx.compose.ui.platform.LocalDensity
             exit=fadeOut(tween(ms*125))+slideOutVertically(tween(ms*155)){it/5}){
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg)))
                 .padding(12.dp,12.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                Row(Modifier.padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Tap(Res.drawable.icarrowleft,"Previous page"){settle(-1)}
                     var target by remember(pos){mutableStateOf(pos.toFloat())}
                     var scrubbing by remember(pos){mutableStateOf(false)}
                     val progress by animateFloatAsState(target,if(s.motion&&!scrubbing)tween(210) else snap())
@@ -274,6 +275,7 @@ import androidx.compose.ui.platform.LocalDensity
                         })
                     }
                     Detail(if(b.pdf==null)"  "+b.label(target.toInt()) else " ${(target+.5f).toInt()+1}/${b.count}",12)
+                    Tap(Res.drawable.icarrowright,"Next page"){settle(1)}
                 }
                 Row(Modifier.frost().padding(6.dp,4.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.iclist,"Contents"){s.panel=Panel.Contents}

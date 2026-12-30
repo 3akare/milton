@@ -27,7 +27,21 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
     private val focus=AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
-        .setOnAudioFocusChangeListener({change->if(change<0)halt()},ui).build()
+        .setOnAudioFocusChangeListener({change->
+            when(change){
+                AudioManager.AUDIOFOCUS_GAIN->if(held){held=false;sound()}
+                // A call or a spoken direction borrows the speaker. Carry on when it is done.
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK->{
+                    held=true
+                    if(prepared)runCatching{player?.pause()}
+                }
+                AudioManager.AUDIOFOCUS_LOSS->{focused=false;halt()}
+            }
+        },ui).build()
+    private var held=false
+    /** Keeps synthesis going between sentences with the screen off. */
+    private val awake=app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"milton:speech")
+        .apply{setReferenceCounted(false)}
     private val unplugged=object:BroadcastReceiver(){
         override fun onReceive(context:Context,intent:Intent){if(playing)halt()}
     }
@@ -60,9 +74,12 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     }
     private fun halt(){
         playing=false
+        held=false
+        letSleep()
         if(prepared)runCatching{player?.pause()}
         interrupted()
     }
+    private fun letSleep(){if(awake.isHeld)awake.release()}
     private fun say(id:Int,text:String)=ui.post{if(id==generation)status=text}
 
     private fun unpack(id:Int):File {
@@ -251,6 +268,11 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
             }
         }
     }
+    override fun ahead(upcoming:List<String>,voice:Int){
+        val id=generation
+        worker.execute{for(text in upcoming){if(id!=generation||runCatching{make(text,voice,id)}.isFailure)return@execute}
+            ui.post{if(id==generation&&player!=null)status=""}}
+    }
     private fun fail(){stop();onFailed()}
     /** Start the next piece if it exists. The worker calls again when it arrives. */
     private fun advance(id:Int){
@@ -278,13 +300,15 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     override fun transport(playing:Boolean,speed:Float){
         this.playing=playing
         this.speed=speed
+        // Renewed for each sentence. The limit covers a stuck synthesis.
+        if(playing)awake.acquire(10*60_000L) else letSleep()
         sound()
     }
     private fun sound(){
         val mp=if(prepared)player else null
         try{
             if(playing){
-                if(mp==null)return
+                if(mp==null||held)return
                 if(!focused)focused=manager.requestAudioFocus(focus)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED
                 if(!focused){halt();return}
                 mp.playbackParams=PlaybackParams().setPitch(1f).setSpeed(speed)
@@ -298,8 +322,9 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     private fun abandon(){
         if(focused)manager.abandonAudioFocusRequest(focus)
         focused=false
+        held=false
     }
-    override fun stop(){cancel();playing=false;abandon()}
+    override fun stop(){cancel();playing=false;letSleep();abandon()}
     /** Give the model's memory back. It loads again when listening resumes. */
     fun rest(){
         generation++

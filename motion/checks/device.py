@@ -116,6 +116,10 @@ for i in range(6):
     shell(f"input swipe {int(width * a)} {mid} {int(width * b)} {mid} 120")
     wait(r"^\s*2\s*/\s*2$" if ahead else r"^\s*1\s*/\s*2$", 12, f"page turn {i + 1}")
     turns += 1
+tap("^Next page$")
+wait(r"^\s*2\s*/\s*2$", 12, "page 2 after the right arrow")
+tap("^Previous page$")
+wait(r"^\s*1\s*/\s*2$", 12, "page 1 after the left arrow")
 note(f"PDF opened from another app. {turns} of 6 quick swipes turned a page.")
 
 before = started()
@@ -137,6 +141,43 @@ made = clips()
 if made < 2 or not shell("pidof " + APP).strip():
     sys.exit(f"::error::Only {made} speech clips after playback began")
 note(f"First sound after {first:.1f}s, including one-time setup. {made} sentences saved 45s later.")
+
+# The screen goes dark. Speech must go on, and the lock screen must control it.
+def service():
+    return "isForeground=true" in shell(f"dumpsys activity services {APP}")
+
+
+def session():
+    parts = shell("dumpsys media_session").split("package=" + APP)
+    found = re.search(r"state=PlaybackState \{state=(\w+)", parts[1]) if len(parts) > 1 else None
+    return found.group(1) if found else "none"
+
+
+shell("input keyevent KEYCODE_SLEEP")
+time.sleep(4)
+heard = set()
+begin = time.time()
+while time.time() - begin < 40:
+    heard.add(started())
+    time.sleep(1)
+dark = "Awake" not in shell("dumpsys power | grep mWakefulness=")
+if len(heard) < 3 or not service() or not dark:
+    sys.exit(f"::error::Screen off: {len(heard)} sentences started, service {service()}, dark {dark}, session {session()}")
+shell("input keyevent KEYCODE_MEDIA_PAUSE")
+time.sleep(3)
+paused = started()
+time.sleep(12)
+if started() != paused or session() not in ("2", "PAUSED"):
+    sys.exit(f"::error::A headset pause did not hold. Session {session()}")
+shell("input keyevent KEYCODE_MEDIA_NEXT")
+end = time.time() + 60
+while started() == paused and time.time() < end:
+    time.sleep(1)
+if started() == paused:
+    sys.exit(f"::error::Next did not play from the dark screen. Session {session()}")
+shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+time.sleep(3)
+note(f"With the screen off, {len(heard)} sentences started in 40s. Headset pause and next worked.")
 
 shell("input keyevent BACK")
 wait("^Close book$", 20)

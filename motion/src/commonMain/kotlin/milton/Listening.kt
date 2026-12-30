@@ -23,6 +23,8 @@ internal interface Narrator {
     val slow:Boolean get()=false
     /** Load [text] now, then make [upcoming] in order while it plays. */
     fun prepare(text:String,upcoming:List<String>,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit)
+    /** Make [upcoming] without touching what is playing. */
+    fun ahead(upcoming:List<String>,voice:Int){}
     fun transport(playing:Boolean,speed:Float)
     fun stop()
 }
@@ -109,93 +111,155 @@ internal fun passage(list:List<Cue>,label:String):Int? {
         ?:list.indexOfFirst{plain(it.words).contains(want.take(18))}.takeIf{it>=0}
 }
 
-@Composable internal fun Listening(s:State,b:Book){
-    val p=colors.current
-    val engine=s.narrator
-    var voice by remember{mutableIntStateOf(s.item("voice").toIntOrNull()?.coerceIn(voices.indices)?:0)}
-    val speeds=listOf(1f,1.5f,2f)
-    var rate by remember{mutableIntStateOf(s.item("speed").toIntOrNull()?.coerceIn(0,2)?:0)}
-    var page by remember{mutableIntStateOf(if(b.pdf==null)0 else s.position)}
-    var requested by remember{mutableIntStateOf(s.speakFrom)}
-    var index by remember(page){mutableIntStateOf(-1)}
-    var serial by remember{mutableIntStateOf(0)}
-    var error by remember(page){mutableStateOf("")}
-    var follow by remember{mutableIntStateOf(0)}
-    var ready by remember{mutableStateOf(false)}
-    var lines by remember(page){mutableStateOf<List<Cue>?>(null)}
+/** What the lock screen and the notification show. */
+internal data class Now(val book:Book,val passage:String,val place:String,val playing:Boolean,val speed:Float)
+/** Reads a book aloud. It runs on [scope] and never waits for a frame, because Android stops
+ * drawing and recomposing when the screen turns off. */
+internal class Talk(private val s:State,private val b:Book,private val engine:Narrator?,private val scope:CoroutineScope){
+    var voice by mutableIntStateOf(s.item("voice").toIntOrNull()?.coerceIn(voices.indices)?:0)
+        private set
+    var rate by mutableIntStateOf(s.item("speed").toIntOrNull()?.coerceIn(speeds.indices)?:0)
+        private set
+    var page by mutableIntStateOf(if(b.pdf==null)0 else s.position)
+        private set
+    var index by mutableIntStateOf(-1)
+        private set
+    /** Changes on every request, even one for the same sentence. */
+    var serial by mutableIntStateOf(0)
+        private set
+    var error by mutableStateOf("")
+        private set
+    var ready by mutableStateOf(false)
+        private set
+    var lines by mutableStateOf<List<Cue>?>(null)
+        private set
     /** The following page, read early so speech can run on across the turn. */
-    val after=remember(page){mutableStateOf<List<Cue>>(emptyList())}
-    val scroll=rememberLazyListState()
-    val list=lines.orEmpty()
-    val current=list.getOrNull(index)
-    val at=if(b.pdf==null)current?.at?:s.position else page
-    val pinned=current!=null&&s.pins(b).any{it.at==at&&it.start==current.at}
-    DisposableEffect(engine){onDispose{engine?.stop()}}
-    LaunchedEffect(page){
-        engine?.stop()
-        if(b.pdf!=null)s.jump(page)
-        try{
-            val from=requested
-            val (data,layered)=transcript(b,page,from)
-            lines=data
-            index=data.indexOfLast{it.at<=requested}.coerceAtLeast(0)
-            if(layered && requested in 1 until PageAnchor && s.speakHint.isNotEmpty()){
-                // A 0.5 pin counted characters in differently ordered text. Trust its words.
-                val match=passage(data,s.speakHint)
-                index=match?:0
-                if(match==null)s.playing=false
-            }
-            s.speakHint=""
-            if(data.isEmpty() && layered && page+1<b.count){
-                // Only figures, code or references here. Carry on without an empty pause.
-                requested=0
-                page++
-            }else if(data.isEmpty()){
-                error="No readable text here. Scanned pages need OCR."
-                s.playing=false
-            }else scroll.scrollToItem(index)
-        }catch(e:CancellationException){throw e}
-        catch(_:Exception){error="Couldn’t extract text from this page.";s.playing=false}
+    private var after=emptyList<Cue>()
+    private var loading:Job?=null
+    val list get()=lines.orEmpty()
+    val current get()=list.getOrNull(index)
+    val at get()=if(b.pdf==null)current?.at?:s.position else page
+    init{
+        load(page,s.speakFrom,false)
+        scope.launch{snapshotFlow{s.playing to rate}.collect{drive()}}
+        scope.launch{
+            snapshotFlow{if(!s.listening)null else Now(b,current?.words.orEmpty(),b.label(at),s.playing,speeds[rate])}.collect{s.announce(it)}
+        }
+    }
+    private fun drive(){engine?.transport(s.playing,speeds[rate])}
+    private fun load(to:Int,from:Int,following:Boolean){
+        if(!following)engine?.stop()
+        loading?.cancel()
+        page=to
+        index=-1
+        lines=null
+        after=emptyList()
+        error=""
+        ready=false
+        if(b.pdf!=null)s.jump(to)
+        loading=scope.launch{
+            try{
+                val (data,layered)=transcript(b,to,from)
+                var start=data.indexOfLast{it.at<=from}.coerceAtLeast(0)
+                if(layered && from in 1 until PageAnchor && s.speakHint.isNotEmpty()){
+                    // A 0.5 pin counted characters in differently ordered text. Trust its words.
+                    val match=passage(data,s.speakHint)
+                    start=match?:0
+                    if(match==null)s.playing=false
+                }
+                s.speakHint=""
+                if(data.isEmpty() && layered && to+1<b.count){
+                    // Only figures, code or references here. Carry on without an empty pause.
+                    load(to+1,0,following)
+                    return@launch
+                }
+                lines=data
+                index=start
+                if(data.isEmpty()){
+                    error="No readable text here. Scanned pages need OCR."
+                    s.playing=false
+                    engine?.stop()
+                    return@launch
+                }
+                speak()
+                if(b.pdf!=null&&to+1<b.count){
+                    delay(400)
+                    after=transcript(b,to+1,0).first
+                    if(list.drop(index+1).sumOf{it.say.length}<900)speakAhead()
+                }
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){if(lines==null){error="Couldn’t extract text from this page.";s.playing=false;engine?.stop()}}
+        }
+    }
+    private fun upcoming():List<String> {
+        // Keep about three minutes in hand. Finished speech stays on the phone.
+        val room=if(s.batterySaver)450 else 2700
+        var used=0
+        return (list.asSequence().drop(index+1)+after.asSequence()).map{it.say}.takeWhile{used+=it.length;used<=room}.toList()
+    }
+    private fun speakAhead(){engine?.ahead(upcoming(),voice)}
+    private fun speak(){
+        val cue=current?:return
+        serial++
+        if(b.pdf==null)s.jump(cue.at) else s.put("speech:"+b.id,"$page:${cue.at}")
+        ready=false
+        error=""
+        if(engine==null){error="Audio is unavailable in this preview.";s.playing=false;return}
+        engine.prepare(cue.say,upcoming(),voice,
+            ready={ready=true},
+            ended={seek(index+1,following=true)},
+            failed={error=if(voice==2)"The phone’s voice is unavailable. Check Text-to-speech in Android settings." else "Audio unavailable. Check free space and tap play to retry.";s.playing=false})
+        drive()
     }
     fun seek(to:Int,play:Boolean=true,following:Boolean=false){
         // Running on to the next sentence keeps the audio session.
         if(!following)engine?.stop()
-        ready=false
         when {
-            to in list.indices -> {index=to;serial++;error=""}
-            to<0&&page>0 -> {requested=Int.MAX_VALUE;page--}
-            to>=list.size&&b.pdf!=null&&page+1<b.count -> {requested=0;page++}
-            else -> {s.playing=false;serial++;return}
+            to in list.indices -> {s.playing=play;index=to;speak()}
+            to<0&&page>0 -> {s.playing=play;load(page-1,Int.MAX_VALUE,following)}
+            to>=list.size&&b.pdf!=null&&page+1<b.count -> {s.playing=play;load(page+1,0,following)}
+            to<0 -> {s.playing=play;speak()}
+            else -> {s.playing=false;speak()}
         }
-        s.playing=play
     }
-    LaunchedEffect(current,page,serial,voice){
-        val cue=current?:return@LaunchedEffect
-        if(b.pdf==null)s.jump(cue.at) else s.put("speech:"+b.id,"$page:${cue.at}")
-        ready=false
-        if(engine==null){error="Audio is unavailable in this preview.";s.playing=false;return@LaunchedEffect}
-        // Keep about three minutes in hand. Finished speech stays on the phone.
-        val room=if(s.batterySaver)450 else 2700
-        var used=0
-        val upcoming=(list.asSequence().drop(index+1)+after.value.asSequence()).map{it.say}.takeWhile{used+=it.length;used<=room}.toList()
-        engine.prepare(cue.say,upcoming,voice,
-            ready={ready=true},
-            ended={seek(index+1,following=true)},
-            failed={error=if(voice==2)"The phone’s voice is unavailable. Check Text-to-speech in Android settings." else "Audio unavailable. Check free space and tap play to retry.";s.playing=false})
+    fun previous(){if(lines!=null)seek(index-1)}
+    fun next(){if(lines!=null)seek(index+1)}
+    fun play(on:Boolean){
+        if(current==null)return
+        if(on&&error.isNotEmpty())seek(index) else s.playing=on
     }
-    LaunchedEffect(index,serial,page,follow){
+    fun speak(with:Int){
+        engine?.stop()
+        voice=with
+        s.put("voice",with.toString())
+        speak()
+    }
+    fun faster(){rate=(rate+1)%speeds.size;s.put("speed",rate.toString())}
+    fun close(){engine?.stop();s.announce(null)}
+    companion object{val speeds=listOf(1f,1.5f,2f)}
+}
+
+@Composable internal fun Listening(s:State,b:Book){
+    val p=colors.current
+    val engine=s.narrator
+    val scope=rememberCoroutineScope()
+    val talk=remember(b,engine){Talk(s,b,engine,scope).also{s.talk=it}}
+    DisposableEffect(talk){onDispose{talk.close();if(s.talk===talk)s.talk=null}}
+    var follow by remember{mutableIntStateOf(0)}
+    val scroll=rememberLazyListState()
+    val list=talk.list
+    val index=talk.index
+    val current=talk.current
+    val error=talk.error
+    val ready=talk.ready
+    val voice=talk.voice
+    val at=talk.at
+    val pinned=current!=null&&s.pins(b).any{it.at==at&&it.start==current.at}
+    LaunchedEffect(talk.lines){if(talk.index>0)scroll.scrollToItem(talk.index)}
+    LaunchedEffect(index,talk.serial,follow){
         if(index>=0){
             if(s.motion)scroll.animateScrollToItem(index) else scroll.scrollToItem(index)
         }
-    }
-    LaunchedEffect(page,lines){
-        if(b.pdf!=null&&lines!=null&&page+1<b.count){
-            delay(400)
-            after.value=runCatching{transcript(b,page+1,0).first}.getOrDefault(emptyList())
-        }
-    }
-    LaunchedEffect(ready,s.playing,rate,s.active){
-        engine?.transport(s.playing&&s.active,speeds[rate])
     }
     Column(Modifier.fillMaxSize().background(p.bg).padding(horizontal=16.dp),horizontalAlignment=Alignment.CenterHorizontally){
         Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -212,7 +276,7 @@ internal fun passage(list:List<Cue>,label:String):Int? {
                     val active=index==i
                     Text(cue.words,Modifier.fillMaxWidth().heightIn(min=48.dp)
                         .background(if(active)p.accent.copy(.12f) else Color.Transparent,RoundedCornerShape(16.dp))
-                        .semantics{selected=active}.clickable(onClickLabel="Read from here"){seek(i)}
+                        .semantics{selected=active}.clickable(onClickLabel="Read from here"){talk.seek(i)}
                         .padding(14.dp,10.dp),fontFamily=if(s.sans)androidx.compose.ui.text.font.FontFamily.SansSerif else prose.current,
                         fontSize=s.size.sp,lineHeight=(s.size*1.45).sp,color=if(active)p.ink else muted)
                 }
@@ -220,30 +284,22 @@ internal fun passage(list:List<Cue>,label:String):Int? {
         }
         if(error.isNotEmpty()&&list.isNotEmpty())Detail(error)
         else if(engine?.slow==true&&voice<2)Text("This voice is slow on your phone. Use the phone’s own voice",
-            Modifier.press("Use the phone’s own voice"){
-                engine.stop();ready=false;voice=2;s.put("voice","2");error=""
-            }.padding(12.dp),color=p.accent,fontSize=14.sp,textAlign=TextAlign.Center)
+            Modifier.press("Use the phone’s own voice"){talk.speak(2)}.padding(12.dp),color=p.accent,fontSize=14.sp,textAlign=TextAlign.Center)
         Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-            Text(voices[voice]+"  ⇄",Modifier.press("Switch voice"){
-                engine?.stop();ready=false;voice=(voice+1)%voices.size;s.put("voice",voice.toString());error=""
-            }.padding(vertical=14.dp))
+            Text(voices[voice]+"  ⇄",Modifier.press("Switch voice"){talk.speak((voice+1)%voices.size)}.padding(vertical=14.dp))
             Detail(if(!ready&&error.isEmpty())engine?.status?.ifEmpty{null}?:"Preparing speech…" else b.label(at))
         }
         Row(Modifier.padding(bottom=14.dp).frost().padding(8.dp,6.dp),verticalAlignment=Alignment.CenterVertically){
-            Box(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Change speed"){rate=(rate+1)%3;s.put("speed",rate.toString())},contentAlignment=Alignment.Center){
-                Text(listOf("1×","1.5×","2×")[rate],softWrap=false)
+            Box(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Change speed"){talk.faster()},contentAlignment=Alignment.Center){
+                Text(listOf("1×","1.5×","2×")[talk.rate],softWrap=false)
             }
-            Tap(Res.drawable.icprev,"Previous sentence"){if(index>0||page>0)seek(index-1)}
+            Tap(Res.drawable.icprev,"Previous sentence"){talk.previous()}
             Box(Modifier.background(p.accent,CircleShape)){
                 CompositionLocalProvider(colors provides p.copy(ink=p.bg)){
-                    Tap(if(s.playing)Res.drawable.icpause else Res.drawable.icplay,if(s.playing)"Pause" else "Play"){
-                        if(current!=null){
-                            if(error.isNotEmpty())seek(index) else s.playing=!s.playing
-                        }
-                    }
+                    Tap(if(s.playing)Res.drawable.icpause else Res.drawable.icplay,if(s.playing)"Pause" else "Play"){talk.play(!s.playing)}
                 }
             }
-            Tap(Res.drawable.icnext,"Next sentence"){seek(index+1)}
+            Tap(Res.drawable.icnext,"Next sentence"){talk.next()}
             Tap(Res.drawable.iclist,"Follow current sentence"){follow++}
         }
     }

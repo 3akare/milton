@@ -19,6 +19,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.*
 import milton.*
@@ -51,8 +52,7 @@ class MainActivity:ComponentActivity(){
         }
     }
     override fun onPause(){
-        state?.playing=false
-        voice.transport(false,1f)
+        // Listening carries on. Playback keeps the process alive and offers the controls.
         state?.active=false
         handler.removeCallbacks(flush)
         flush.run()
@@ -82,6 +82,7 @@ class MainActivity:ComponentActivity(){
         cleanup.launch{engine.release()}
     }
     override fun onDestroy(){
+        Playback.show(applicationContext,null,null)
         voice.dispose()
         handler.removeCallbacks(flush)
         flush.run()
@@ -288,6 +289,7 @@ class MainActivity:ComponentActivity(){
         state?.systemReduce=!android.animation.ValueAnimator.areAnimatorsEnabled()
     }
     override fun onCreate(savedInstanceState:Bundle?){
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val s=State({pending[it]?:prefs.getString(it,null)},::save){
@@ -306,6 +308,7 @@ class MainActivity:ComponentActivity(){
         state=s
         if(savedInstanceState==null)accept(intent)
         s.narrator=voice
+        s.announce={now->Playback.show(applicationContext,now,s)}
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(applicationContext)
         setContent {
             val scope=rememberCoroutineScope()
@@ -403,12 +406,12 @@ class MainActivity:ComponentActivity(){
                     if(b.cover==0&&!b.stub&&b.id !in keep && s.reader!==b)s.books[i]=compact(b)
                 }
             }
-            LaunchedEffect(s.reader,s.position,s.playing,s.active){
+            LaunchedEffect(s.reader,s.position,s.listening,s.active){
                 // Long pages outlast the screen timeout. Let go after ten idle minutes.
-                val on=s.active&&(s.reader!=null||s.playing)
+                val on=s.active&&s.reader!=null&&!s.listening
                 if(on)window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                if(on&&!s.playing)delay(600_000)
-                if(!on||!s.playing)window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if(on)delay(600_000)
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             PredictiveBackHandler(s.reader!=null||s.panel!=null||s.tab!=0){progress->
                 val peek=s.reader!=null&&s.panel==null&&!s.listening

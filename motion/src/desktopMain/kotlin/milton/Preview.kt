@@ -337,9 +337,18 @@ fun main(){
         tap(40,170)
         hold("night",15)
         check(s.panel==null)
-        drag(300,326,72,326)
+        tap(353,741)
         hold("turn",11)
         check(s.position>0)
+        if(!movie){
+            // The arrows, the swipe and the slider all turn pages.
+            tap(39,741)
+            hold("arrowBack")
+            check(s.position==0)
+            drag(300,326,72,326)
+            hold("swipeAhead")
+            check(s.position>0)
+        }
         if(!movie){
             // Three flicks, each starting before the last one has settled.
             s.size=34

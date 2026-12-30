@@ -122,6 +122,9 @@ internal class State(
     var hydrate:(Book,Boolean)->Unit={_,_->}
     var narrator:Narrator?=null
     var listening by mutableStateOf(false)
+    var talk:Talk?=null
+    /** Tells the platform what is being read, or null once listening ends. */
+    var announce:(Now?)->Unit={}
     var speakFrom by mutableIntStateOf(0)
     var playing by mutableStateOf(false)
     var speakHint=""
