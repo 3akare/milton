@@ -5,8 +5,8 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 ## Where things stand
 
 - **Latest numbered release:** [v0.7](https://github.com/3akare/milton/releases/tag/v0.7), commit [d20afa5](https://github.com/3akare/milton/commit/d20afa5). The owner tried 0.7 on their phone, and their feedback sets the work for 0.8.
-- **Next release:** v0.8. It is not published. 0.9 and 1.0 work has started alongside it.
-- **Focus:** the Android app running perfectly. [Books in the cloud](docs/cloud-sync.md) and the computer app are parked until about 3 January 2027; do not ask about them before then. Licences, upgrades, privacy and release checks belong to every release.
+- **Next release:** v0.8. It is not published, and the owner asked for it to be finished now. Work started on 0.9 and 1.0 is paused until then.
+- **Focus:** finish 0.8 now, and get the Android app running perfectly. Work for later versions is paused until 0.8 is out. [Books in the cloud](docs/cloud-sync.md) and the computer app are parked until about 3 January 2027; do not ask about them before then. Licences, upgrades, privacy and release checks belong to every release.
 - **The [rolling test link](https://github.com/3akare/milton/releases/download/test/Milton.apk) is not v0.8.** It holds an early 0.8 snapshot from [87f094b](https://github.com/3akare/milton/commit/87f094b) with none of the fixes from the 0.7 feedback. Its emulator check failed at the restore step.
 - **Integration branch:** `claude/pensive-faraday-812wfc`. At [7b3f2e3](https://github.com/3akare/milton/commit/7b3f2e3) no app build has completed since 87f094b’s. It holds a stopgap with two quick voices and a Heart and George file that was never published, so that file cannot be downloaded. `main` is behind and holds nothing after the 0.5 era plans.
 - **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms (REL-3). The chosen voice, not yet merged, is under Open RAIL-M, which restricts some uses and is not an open-source licence; the owner has to be told.
@@ -23,7 +23,7 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 | listen | `wt-listen` | Transcript of the whole document. No silently missing PDF text. |
 | marks | `wt-marks` | Highlights of exactly the selected words, and notes on them. |
 | speech | `wt-speech` | Narration that reads like a person: text cleanup before the voice. |
-| reliable | `wt-reliable` | 0.9: reliability, large libraries, battery, memory, device measurement. |
+| reliable | `wt-reliable` | 0.9: reliability, large libraries, battery, memory, device measurement. Paused until 0.8 is out. |
 | release | `wt-release` | 1.0: rights, signing, upgrades, release checks, privacy, distribution. |
 | docs | `wt-docs` | This handoff and the tracker. |
 
@@ -72,7 +72,7 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **Page turns must not flash.** In 0.7 the owner saw the page go dark, then bright, on every swipe, and wants a better transition.
 - **Use the best voice, and credit it.** Milton is open source and not for sale, so give full credit and include the licence wherever it is due. A voice marked “all rights reserved” (Piper’s Alan) still cannot ship, because credit alone does not grant permission. The owner wants it shipped and said “give me the best”.
 - **Working method:** run about three agents in parallel, each on Opus 5.6 at high effort, with one coordinator merging their work. Write down every preference the owner states here, on the day they state it. Do not waste time.
-- **0.9 and 1.0 run alongside 0.8:** three more agents, two that work and cross-check each other and one (the owner suggested Sonnet) that documents.
+- **0.9 and 1.0 ran alongside 0.8:** three more agents, two that work and cross-check each other and one (the owner suggested Sonnet) that documents. Paused later the same day until 0.8 is out (below).
 - Give builds as GitHub release links, never as files in the chat. Keep updates short and plain.
 - **2026-12-30:** “Pipelines must not keep failing: the owner gets an email for each failed or cancelled run.”
 - **2026-12-30:** “Narration must read like a person, as Google’s does. It read a full stop aloud as ‘dot’. Do not add an LLM unless it is the best approach.”
@@ -80,6 +80,11 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **2026-12-30:** Licensing, testing and publishing are not a version of their own. **The licence is MIT.** The owner tests on their phone and reports back if it is bad.
 - **2026-12-30:** **Books in the cloud,** the way Apple Books does it. “Save the book on the cloud, and then when I open the app I should be able to download it.” A book is imported and stays local; the reader can choose to upload it, and any other signed-in device sees it and can download it. **Books only:** no syncing of reading place, notes, highlights, bookmarks or collections; the reader will remember the page. The local database stays. Call the action “Upload to Cloud” or something as calm, not “Upload to Drive”. It goes to a folder for Milton in the reader's own Google Drive, with no server for the owner to run, and Milton goes online only to sign in, upload, list and download. Don't over-engineer it. ([Design](docs/cloud-sync.md).)
 - **2026-12-30:** Sync and the computer app are for later, within about four days. Until then, focus only on getting the Android app running perfectly.
+- **2026-12-30:** The owner heard a sample of the new voice (Supertonic 2, speaker 6) and approved it: “It sounds really good.” They have not heard it in the app.
+- **2026-12-30:** **Any phone must play speech well.** Do not answer with “if your phone can’t keep up”; solve it. Prepare speech before Play is pressed and keep it saved, so coming back plays at once without making it again. *(Being built, VOICE-1.)*
+- **2026-12-30:** **No status words on the listening screen.** “Preparing speech…” at the bottom left felt lame. The pause button curls into a circle, joins, spins while loading, then parts back into pause when sound starts. *(Being built, UX-9.)*
+- **2026-12-30:** Declutter the whole app: very minimalist, with features that feel fluid.
+- **2026-12-30:** Finish 0.8 now. Work for later versions is paused until it is out.
 - **2026-12-30:** Talk in plain, simple English, like a person. Be explicit and give the details; do not summarize them away or use jargon.
 - **2026-12-30:** Raise known gaps with the owner; do not leave them in a document. Do not narrow the owner's scope in the name of minimalism. Plans already discussed stay in the plan unless the owner drops them.
 - **2026-12-30:** Write up all findings and plans, and push them to GitHub where they belong.
