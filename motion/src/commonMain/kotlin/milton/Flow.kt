@@ -7,7 +7,13 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
 /** The next anchor is a source offset, independent of the page's visual line count. */
-internal data class Leaf(val content:AnnotatedString,val next:Int,val prefix:Int,val paragraphEnd:Int)
+internal data class Leaf(val content:AnnotatedString,val next:Int,val prefix:Int,val paragraphEnd:Int,
+    val offsets:IntArray,val pictures:List<Illustration>) {
+    fun local(at:Int):Int{
+        val i=offsets.binarySearch(at)
+        return (prefix+(if(i<0)-i-1 else i)).coerceAtMost(content.length)
+    }
+}
 
 internal class Layout(
     val book:Book, private val measurer:TextMeasurer, val style:TextStyle,
@@ -45,11 +51,15 @@ internal class Layout(
         val leaf=withContext(Dispatchers.Default){measure(from)}
         if(from !in cache)keep(from,leaf)
     }
-    private fun measure(from:Int,window:Int=lookahead):Leaf {
+    fun block(from:Int,stop:Int):Leaf=measure(from,stop-from,true)
+    private fun measure(from:Int,window:Int=lookahead,continuous:Boolean=false):Leaf {
         val heading=if(from in breaks)marks.firstOrNull{
             it.tag.startsWith("h") && from in it.start until it.end
         }else null
-        val nextHeading=breaks.firstOrNull{it>from}?:source.length
+        val art=book.source?.pictures.orEmpty()
+        val pictures=art.filter{it.at==from}
+        val available=if(pictures.isEmpty())height else (height*.66f).toInt()
+        val nextHeading=minOf(breaks.firstOrNull{it>from}?:source.length,art.firstOrNull{it.at>from}?.at?:source.length)
         var limit=minOf(from+window,nextHeading)
         if(limit<source.length && source[limit].isLowSurrogate())limit--
         // Compress source whitespace while retaining a map from each output boundary.
@@ -77,7 +87,7 @@ internal class Layout(
             }else chars.append(source[i++])
         }
         offsets[chars.length]=i
-        val title=from==0&&book.kind!="EPUB"
+        val title=from==0 && book.cover!=0
         val prefix=if(title)(if(book.cover==4)"CHAPTER 47" else book.title.uppercase().take(36))+"\n"+book.chapter.take(64)+"\n" else ""
         val start=prefix.length
         val text=buildAnnotatedString {
@@ -102,6 +112,11 @@ internal class Layout(
                 val span=when(mark.tag){
                     "strong","b" -> SpanStyle(fontWeight=FontWeight.Bold)
                     "em","i","blockquote" -> SpanStyle(fontStyle=FontStyle.Italic)
+                    "sup","sub" -> SpanStyle(fontSize=style.fontSize*.7f,
+                        baselineShift=if(mark.tag=="sup")BaselineShift.Superscript else BaselineShift.Subscript)
+                    "small" -> SpanStyle(fontSize=style.fontSize*.86f)
+                    "caps" -> SpanStyle(fontFeatureSettings="smcp")
+                    "s","strike" -> SpanStyle(textDecoration=TextDecoration.LineThrough)
                     "u" -> SpanStyle(textDecoration=TextDecoration.Underline)
                     else -> SpanStyle(fontFamily=news,fontSize=style.fontSize*1.32f,letterSpacing=(-.4).sp)
                 }
@@ -117,17 +132,20 @@ internal class Layout(
                 }
             }
         }
-        val measured=measurer.measure(text,style,constraints=Constraints(maxWidth=width))
-        // Most phone pages need only a fraction of the maximum input. Retry on
-        // unusually narrow glyphs or whitespace instead of ending a leaf early.
-        if(limit<nextHeading && window<5400 && measured.size.height<=height)
-            return measure(from,minOf(5400,window*2))
-        var line=measured.getLineForVerticalPosition(height.toFloat())
-        while(line>0&&measured.getLineBottom(line)>height)line--
-        var end=measured.getLineEnd(line).coerceIn(start,text.length)
-        if(end==start&&chars.isNotEmpty()){
-            // In very short windows keep a complete line and allow a vertical scroll.
-            end=measured.getLineEnd(measured.getLineForOffset(start))
+        var end=text.length
+        if(!continuous){
+            val measured=measurer.measure(text,style,constraints=Constraints(maxWidth=width))
+            // Most phone pages need only a fraction of the maximum input. Retry on
+            // unusually narrow glyphs or whitespace instead of ending a leaf early.
+            if(limit<nextHeading && window<5400 && measured.size.height<=available)
+                return measure(from,minOf(5400,window*2))
+            var line=measured.getLineForVerticalPosition(available.toFloat())
+            while(line>0&&measured.getLineBottom(line)>available)line--
+            end=measured.getLineEnd(line).coerceIn(start,text.length)
+            if(end==start&&chars.isNotEmpty()){
+                // In very short windows keep a complete line and allow a vertical scroll.
+                end=measured.getLineEnd(measured.getLineForOffset(start))
+            }
         }
         val cut=(end-start).coerceIn(0,chars.length)
         var next=if(cut==chars.length)limit else offsets[cut]
@@ -136,7 +154,7 @@ internal class Layout(
         while(end>start && text[end-1].isWhitespace())end--
         val visible=text.subSequence(0,end)
         val para=visible.text.indexOf("\n\n",start)
-        return Leaf(visible,next.coerceAtLeast(from+1),start,if(para<0)end else para)
+        return Leaf(visible,next.coerceAtLeast(from+1),start,if(para<0)end else para,offsets.copyOf(end-start+1),pictures)
     }
     // On a cold resume or after changing type, work forward from a nearby break.
     // A reflowed page can overlap the old anchor, but must never skip a passage.

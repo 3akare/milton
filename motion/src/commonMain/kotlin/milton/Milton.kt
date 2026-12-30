@@ -14,8 +14,9 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.*
+import androidx.compose.ui.layout.*
+import kotlin.time.TimeSource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
@@ -40,7 +41,9 @@ internal val muted:Color @Composable get()=colors.current.ink.copy(alpha=.68f)
 internal fun Modifier.frost(radius:Int=32):Modifier=composed{
     val shape=RoundedCornerShape(radius.dp)
     shadow(7.dp,shape,clip=false,ambientColor=Color(0x33172539),spotColor=Color(0x30172539))
-        .clip(shape).background(colors.current.glass).border(1.dp,Color.White.copy(alpha=.32f),shape)
+        .clip(shape).background(colors.current.glass)
+        .background(Brush.linearGradient(listOf(Color.White.copy(.095f),Color.Transparent,colors.current.accent.copy(.038f))))
+        .border(1.dp,Brush.linearGradient(listOf(Color.White.copy(.68f),Color.White.copy(.08f),Color.White.copy(.37f))),shape)
 }
 internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,action:()->Unit): Modifier=composed {
     val events=remember{MutableInteractionSource()}
@@ -120,13 +123,65 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
                 val book=s.reader?:s.books.firstOrNull{it.id==s.recent}
                 val layout=readingLayout(s,book)
                 val opening=updateTransition(s.reader!=null,label="Reading")
+                LaunchedEffect(s.reader,s.active,s.panel){
+                    val current=s.reader
+                    if(current!=null && s.active && s.panel==null){
+                        var start=TimeSource.Monotonic.markNow()
+                        try{
+                            while(true){
+                                delay(30000)
+                                s.recordTime(current,start.elapsedNow().inWholeSeconds.toInt())
+                                start=TimeSource.Monotonic.markNow()
+                            }
+                        }finally{s.recordTime(current,start.elapsedNow().inWholeSeconds.toInt())}
+                    }
+                }
+                var drag by remember { mutableFloatStateOf(0f) }
+                var tracking by remember { mutableStateOf(false) }
+                val pull by animateFloatAsState(drag,if(tracking||!s.motion)snap() else spring(.88f,540f))
+                val travel by opening.animateFloat(transitionSpec={
+                    if(!s.motion)snap() else if(targetState)tween(270,easing=LinearOutSlowInEasing)
+                    else tween(205,easing=FastOutLinearInEasing)
+                },label="Cover expansion"){if(it)1f else 0f}
+                val screenHeight=constraints.maxHeight.coerceAtLeast(1).toFloat()
+                val screenWidth=constraints.maxWidth.coerceAtLeast(1).toFloat()
+                val root=remember{mutableStateOf(Offset.Zero)}
+                val swipe=Modifier.pointerInput(book,s.motion){
+                    awaitEachGesture{
+                        val down=awaitFirstDown(false,PointerEventPass.Initial)
+                        val edge=down.position.y<64.dp.toPx()
+                        if(s.panel!=null||s.reader==null||s.selection!=null||
+                            (!edge && (s.continuous||s.zoom>1f||book?.pdf!=null)))return@awaitEachGesture
+                        try{
+                            while(true){
+                                val event=awaitPointerEvent(PointerEventPass.Initial)
+                                if(event.changes.size!=1)break
+                                val c=event.changes.first()
+                                val d=c.position-down.position
+                                if(!tracking){
+                                    if(kotlin.math.abs(d.x)>viewConfiguration.touchSlop || d.y < -viewConfiguration.touchSlop ||
+                                        c.uptimeMillis-down.uptimeMillis>300)break
+                                    if(d.y>viewConfiguration.touchSlop)tracking=true
+                                }
+                                if(tracking){
+                                    c.consume()
+                                    drag=d.y.coerceAtLeast(0f)
+                                }
+                                if(!c.pressed){
+                                    if(tracking && drag>minOf(94.dp.toPx(),screenHeight*.17f)){s.tick();s.back()}
+                                    break
+                                }
+                            }
+                        }finally{tracking=false;drag=0f}
+                    }
+                }
                 var shelfBook by remember { mutableStateOf(s.recent) }
                 LaunchedEffect(opening.currentState,opening.targetState,s.recent){
                     // Never reorder the visible covers underneath an opening book.
                     if(opening.currentState==opening.targetState)shelfBook=s.recent
                 }
-                LaunchedEffect(s.reader,book,layout){
-                    if(s.reader==null && book!=null){
+                LaunchedEffect(s.reader,book,layout,s.batterySaver,s.active){
+                    if(s.reader==null && book!=null && !s.batterySaver && s.active){
                         delay(240)
                         val anchor=s.resume(book)
                         book.pdf?.warm(anchor)?:layout?.warm(anchor)
@@ -137,14 +192,40 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
                 val shelfAlpha by opening.animateFloat(transitionSpec={
                     if(!s.motion)snap() else if(targetState)tween(95) else tween(120,delayMillis=35)
                 },label="Shelf visibility"){if(it)0f else 1f}
-                Box(Modifier.fillMaxSize().graphicsLayer{alpha=shelfAlpha}
+                Box(Modifier.fillMaxSize().onGloballyPositioned{root.value=it.positionInRoot()}
+                    .graphicsLayer{alpha=maxOf(shelfAlpha,(pull/screenHeight*3f).coerceIn(0f,1f))}
                     .then(if(s.reader!=null)Modifier.clearAndSetSemantics{} else Modifier)){
                     Library(s,shelfBook,import)
                 }
-                opening.AnimatedVisibility(visible={it},
-                    enter=fadeIn(tween(if(s.motion)150 else 0,delayMillis=if(s.motion)38 else 0))+scaleIn(tween(if(s.motion)200 else 0),initialScale=.983f),
-                    exit=fadeOut(tween(if(s.motion)105 else 0))+scaleOut(tween(if(s.motion)155 else 0),targetScale=.989f)){
-                    if(book!=null)key(book.id){Reader(s,book,layout)}
+                // Keep the outgoing reader mounted until its return to the shelf finishes.
+                if(opening.targetState || opening.currentState || travel>0f){
+                    if(book!=null)key(book.id){
+                        val rect=if(s.reader==null)s.coverBounds[book.id]?:s.origin else s.origin
+                        val hasCover=rect!=null && rect.width>1 && rect.height>1
+                        val painter=if(hasCover&&s.motion)artwork(book) else null
+                        Box(Modifier.fillMaxSize().then(swipe).graphicsLayer{
+                            val t=travel.coerceIn(0f,1f)
+                            val shrink=if(s.motion)(pull/screenHeight).coerceIn(0f,.28f) else 0f
+                            val partial=1f-t
+                            val start=if(hasCover)rect!! else null
+                            scaleX=(1f-(1f-(start?.width?.div(screenWidth)?:.95f))*partial)*(1f-shrink)
+                            scaleY=(1f-(1f-(start?.height?.div(screenHeight)?:.95f))*partial)*(1f-shrink)
+                            translationX=if(start==null)0f else (start.center.x-root.value.x-screenWidth/2)*partial
+                            translationY=(if(start==null)0f else (start.center.y-root.value.y-screenHeight/2)*partial)+shrink*screenHeight*.78f
+                            alpha=if(hasCover)1f else t
+                            clip=true
+                            shape=RoundedCornerShape((partial*16+shrink*100).dp)
+                        }.background(palette.bg)){
+                            Box(Modifier.matchParentSize().graphicsLayer{
+                                alpha=if(painter==null)1f else ((travel-.68f)/.28f).coerceIn(0f,1f)
+                            }){Reader(s,book,layout)}
+                            if(painter!=null && travel<.76f){
+                                Image(painter,null,Modifier.matchParentSize().graphicsLayer{
+                                    alpha=((.76f-travel)/.32f).coerceIn(0f,1f)
+                                },contentScale=ContentScale.Crop)
+                            }
+                        }
+                    }
                 }
                 Sheets(s)
                 if(s.message!=""){

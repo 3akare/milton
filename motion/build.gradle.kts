@@ -17,14 +17,26 @@ kotlin {
         }
         androidMain { kotlin.srcDir("src/jvmShared/kotlin") }
         getByName("desktopMain").kotlin.srcDir("src/jvmShared/kotlin")
-        androidMain.dependencies { implementation("androidx.activity:activity-compose:1.10.1") }
+        androidMain.dependencies {
+            implementation("androidx.activity:activity-compose:1.10.1")
+            implementation("androidx.profileinstaller:profileinstaller:1.4.0")
+            implementation("com.github.junrar:junrar:8.1.2")
+            implementation("org.slf4j:slf4j-api:2.0.17")
+        }
         val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs) } }
     }
 }
 android {
     namespace="app.readmilton.study"
     compileSdk=35
-    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=3; versionName="0.3" }
+    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=4; versionName="0.4" }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled=true
+            isShrinkResources=true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"),"proguard-rules.pro")
+        }
+    }
     compileOptions { sourceCompatibility=JavaVersion.VERSION_21; targetCompatibility=JavaVersion.VERSION_21 }
 }
 compose.resources { packageOfResClass="milton.assets" }

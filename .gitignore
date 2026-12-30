@@ -1,0 +1,16 @@
+# Local Android tooling and credentials
+.idea/
+*.iml
+*.keystore
+*.jks
+*.p12
+*.pem
+.env
+.env.*
+local.properties
+keystore.properties
+*.apk
+*.aab
+*.apks
+*.idsig
+__pycache__/

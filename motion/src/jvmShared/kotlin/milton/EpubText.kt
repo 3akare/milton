@@ -2,6 +2,7 @@ package app.readmilton.study
 
 import milton.Emphasis
 import milton.Heading
+import milton.Illustration
 import milton.TextSource
 import java.io.File
 import java.io.StringReader
@@ -19,6 +20,19 @@ internal fun epubText(file: File): String = edition(file).source.text
 internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
     val marks=mutableListOf<Emphasis>()
     val headings=mutableListOf<Heading>()
+    val illustrations=mutableListOf<Illustration>()
+    val css=mutableMapOf<String,Set<String>>()
+    val sheets=mutableListOf<String>()
+    fun styles(rules:String):Set<String>{
+        val fields=rules.lowercase().replace(Regex("\\s+"),"")
+        return buildSet{
+            if("font-style:italic" in fields || "font-style:oblique" in fields)add("i")
+            if("font-weight:bold" in fields || "font-weight:700" in fields)add("b")
+            if("text-decoration:underline" in fields)add("u")
+            if("text-decoration:line-through" in fields)add("strike")
+            if("font-variant:small-caps" in fields)add("caps")
+        }
+    }
     val meta=mutableMapOf<String,String>()
     fun localPath(base:String,relative:String):String? {
         val ref=URI(relative.replace(" ","%20"))
@@ -46,6 +60,7 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
             var field:String?=null
             val value=StringBuilder()
             val spans=mutableMapOf<Int,Int>()
+            val styledRuns=mutableMapOf<Int,Pair<Int,Set<String>>>()
             var body=false
             var skip=0
             override fun resolveEntity(publicId:String?,systemId:String?)=InputSource(StringReader(""))
@@ -59,6 +74,18 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
                 if(local=="body")body=true
                 if(local=="style"||local=="script")skip++
                 if(output!=null&&body&&skip==0&&local in styled)spans[depth]=output.length
+                if(output!=null&&body&&skip==0){
+                    if(local=="img" && illustrations.size<2500){
+                        a.getValue("src")?.let{src->runCatching{localPath(path,src)}.getOrNull()}?.let{ref->
+                            if(zip.getEntry(ref)!=null)illustrations.add(Illustration(output.length,ref,a.getValue("alt").orEmpty().take(200)))
+                        }
+                    }
+                    val rules=mutableSetOf<String>()
+                    a.getValue("class")?.split(' ')?.forEach{rules.addAll(css[it].orEmpty())}
+                    a.getValue("style")?.let{rules.addAll(styles(it.take(2048)))}
+                    if(local in setOf("sup","sub","s","small"))rules.add(local)
+                    if(rules.isNotEmpty())styledRuns[depth]=output.length to rules
+                }
                 if(local=="br"&&body)output?.append('\n')
             }
             override fun characters(ch:CharArray,start:Int,length:Int){
@@ -69,6 +96,12 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
                 if(local==field){
                     meta[local]=value.toString().trim().take(300)
                     field=null
+                }
+                styledRuns.remove(depth)?.let{(lo,tags)->
+                    if(output!=null && output.length>lo)for(tag in tags){
+                        require(marks.size<100000)
+                        marks.add(Emphasis(lo,output.length,tag))
+                    }
                 }
                 val start=spans.remove(depth)
                 if(start!=null&&output!=null&&output.length>start){
@@ -99,6 +132,7 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
             val path=localPath(packagePath,a.getValue("href"))
             if(path!=null)when(a.getValue("media-type")){
                 "application/xhtml+xml","text/html" -> manifest[id]=path
+                "text/css"->sheets.add(path)
                 "image/jpeg","image/png","image/webp" -> {
                     images[id]=path
                     if(a.getValue("properties").orEmpty().split(" ").contains("cover-image"))coverId=id
@@ -107,6 +141,12 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
         }
         if(tag=="itemref"&&a.getValue("linear")!="no")spine.add(a.getValue("idref"))
     })
+    for(path in sheets.take(12)){
+        val rules=runCatching{zip.readBounded(path,128000).decodeToString()}.getOrNull()?:continue
+        Regex("""[.]([a-zA-Z0-9_-]+)\s*\{([^{}]{1,1024})}""").findAll(rules).take(500).forEach{rule->
+            css[rule.groupValues[1]]=styles(rule.groupValues[2])
+        }
+    }
     val text=StringBuilder()
     for(id in spine){
         val path=manifest[id]?:continue
@@ -127,7 +167,12 @@ internal fun edition(file: File): Edition = ZipFile(file).use { zip ->
         while(n<raw.lastIndex&&raw[n].isWhitespace())n++
         Heading(n,h.title)
     }.distinctBy{it.start}.sortedBy{it.start}
-    Edition(TextSource(raw,styles,chapters),meta["title"].orEmpty(),meta["creator"].orEmpty(),images[coverId])
+    val pics=illustrations.filter{it.path!=images[coverId]}.map{pic->
+        var at=(pic.at-first).coerceIn(0,raw.lastIndex)
+        while(at<raw.lastIndex&&raw[at].isWhitespace())at++
+        pic.copy(at=at)
+    }
+    Edition(TextSource(raw,styles,chapters,pics),meta["title"].orEmpty(),meta["creator"].orEmpty(),images[coverId])
 }
 private val blocks=setOf("p","div","h1","h2","h3","h4","h5","h6","li","blockquote","section","tr")
 

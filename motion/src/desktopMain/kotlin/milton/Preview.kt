@@ -6,6 +6,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.geometry.Offset
 import java.io.File
+import java.util.zip.ZipFile
+import app.readmilton.study.readBounded
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 
@@ -73,6 +77,17 @@ private fun checkAnchors(){
     restored.toggle("bookmark"+b.key(precise))
     restored.recordAnchor()
     check(restored.saved(b)==listOf(old))
+    restored.addShelf("Weekend",b)
+    restored.recordTime(b,79)
+    restored.continuous=true
+    restored.preferences()
+    restored.selection=Passage(3,28)
+    restored.savePassage()
+    val next=fresh()
+    check(next.shelves==listOf("Weekend") && next.item("shelf:Weekend:"+b.id)=="1")
+    check(next.continuous && next.seconds(b)==79 && next.history.first()==b.id)
+    check(next.passages(b)==listOf(Passage(3,28)) && 3 in next.saved(b))
+    println("Collection membership, reading history, scrolling preference and highlights persisted")
     println("Legacy locations and precise bookmarks survived a restart")
 }
 
@@ -96,6 +111,11 @@ private fun checkFlow(book:Book,measurer:TextMeasurer,font:FontFamily){
             pos=leaf.next
         }
         check(read.toString().filterNot{it.isWhitespace()}==source)
+        val continuous=book.starts.mapIndexed{i,at->
+            val part=layout.block(at,book.starts.getOrNull(i+1)?:book.length)
+            part.content.text.drop(part.prefix)
+        }.joinToString("").filterNot{it.isWhitespace()}
+        check(continuous==source)
         val first=layout.page(0)
         check(layout.previous(first.next)==0)
         repeat(100){check(layout.page(0)===first)}
@@ -133,18 +153,25 @@ fun main(){
     var clock=0L
     var index=0
     val movie=System.getenv("MILTON_REEL")=="1"
+    val fps=if(movie)60 else 24
+    fun ticks(at24:Int)=(at24*fps+12)/24
     fun frame(save:Boolean=true){
-        clock+=41666667L
+        clock+=1000000000L/fps
         scene.render(clock).use{ img->
-            if(movie&&save)img.encodeToData()!!.use{File(out,"f${index++}.png").writeBytes(it.bytes)}
+            if(movie&&save)img.encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG,97)!!.use{
+                File(out,"f${index++}.jpg").writeBytes(it.bytes)
+            }
         }
     }
     fun hold(name:String,frames:Int=15){
         if(!movie)repeat(3){clock+=180000000;frame(false)}
         scene.render(clock).use{img->img.encodeToData()!!.use{File(out,"$name.png").writeBytes(it.bytes)}}
         println("$name  panel=${s.panel} page=${s.page} theme=${s.theme} chrome=${s.chrome}")
-        if(movie)repeat(frames){
-            File(out,"$name.png").copyTo(File(out,"f${index++}.png"),true)
+        if(movie)scene.render(clock).use{img->
+            img.encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG,97)!!.use{jpeg->
+                val data=jpeg.bytes
+                repeat(ticks(frames)){ File(out,"f${index++}.jpg").writeBytes(data) }
+            }
         }
     }
     fun tap(x:Int,y:Int,settle:Int=12,quick:Boolean=false){
@@ -153,9 +180,9 @@ fun main(){
         }
         touch(PointerEventType.Press)
         // Encode time is wall time for long-press detection. Never encode while holding the page.
-        if (!quick) repeat(if(movie)3 else 1){frame()}
+        if (!quick) repeat(if(movie)ticks(3) else 1){frame()}
         touch(PointerEventType.Release)
-        repeat(if(movie)settle else 2){frame()}
+        repeat(if(movie)ticks(settle) else 2){frame()}
     }
     try{
         repeat(4){frame(false)}
@@ -181,17 +208,17 @@ fun main(){
         tap(196,805)
         check(s.panel==Panel.Appearance)
         hold("settings",18)
-        tap(195,682)
+        tap(195,626)
         hold("type",8)
         check(s.sans)
-        tap(300,680)
-        tap(149,445)
+        tap(300,624)
+        tap(149,389)
         hold("paper",10)
         check(s.theme==1)
-        tap(320,443)
+        tap(320,387)
         hold("nightSettings",10)
         check(s.theme==3)
-        tap(335,371)
+        tap(335,315)
         hold("night",15)
         check(s.panel==null)
         tap(353,741)
@@ -220,6 +247,64 @@ fun main(){
             check(s.reader?.id=="64317" && s.position==0)
             s.back()
             hold("switched")
+            s.panel=Panel.History
+            hold("history")
+            s.open(s.books.first())
+            s.jump(0)
+            s.selection=Passage(0,36)
+            s.savePassage()
+            s.message=""
+            hold("highlight")
+            s.continuous=true
+            hold("scroll")
+            s.continuous=false
+            s.back()
+            hold("back")
+            val pdf=object:Pdf{
+                override val count=4
+                override suspend fun render(index:Int,width:Int)=ImageBitmap(100,140)
+            }
+            val fixed=Book("test.pdf","Fixed page","Test",0,"",emptyList(),pdf)
+            s.books.add(fixed)
+            s.open(fixed)
+            hold("fixed")
+            fun pointer(type:PointerEventType,x:Int,y:Int){
+                scene.sendPointerEvent(type,Offset(x*density,y*density),type=PointerType.Touch,timeMillis=clock/1000000)
+                clock+=52000000
+            }
+            repeat(2){
+                pointer(PointerEventType.Press,170,300)
+                pointer(PointerEventType.Release,170,300)
+            }
+            hold("zoom")
+            check(s.zoom>1f)
+            s.jump(1)
+            s.continuous=true
+            hold("fixedScroll")
+            check(s.zoom==1f && s.position==1)
+            s.continuous=false
+            hold("beforeDrag")
+            pointer(PointerEventType.Press,188,34)
+            pointer(PointerEventType.Move,188,150)
+            frame(false)
+            pointer(PointerEventType.Release,188,169)
+            hold("afterDrag")
+            check(s.reader==null)
+            s.books.remove(fixed)
+            println("Double tap, continuous fixed pages and drag to close passed")
+            System.getenv("MILTON_ART_EPUB")?.let{path->
+                val file=File(path)
+                val e=edition(file)
+                val pic=e.source.pictures.first{it.at>e.source.text.length/5}
+                val illustrated=Book("illustrated.epub",e.title,e.author,0,e.title,splitPages(e.source.text),source=e.source,
+                    illustrate={src->ZipFile(file).use{org.jetbrains.skia.Image.makeFromEncoded(it.readBounded(src)).toComposeImageBitmap()}})
+                s.books.add(illustrated)
+                s.open(illustrated)
+                s.jump(pic.at)
+                hold("illustration")
+                s.back()
+                hold("afterArt")
+            }
             if(epub!=null){
                 s.books.add(0,epub)
                 s.open(epub)

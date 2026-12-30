@@ -80,21 +80,28 @@ import androidx.compose.ui.platform.LocalDensity
     val id=b.key(s.position)
     val saved=s.item("bookmark$id")=="1"
     val marked=s.item("highlight$id")=="1"
-    val density=LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)){
-        val viewport=with(density){maxWidth.toPx()}
-        val columnWidth=with(density){layout?.width?.toDp()?:maxWidth}
+        val viewport=maxWidth
         DisposableEffect(layout){s.turns.clear();onDispose{}}
         val pos=s.position.coerceIn(0,b.length-1)
-        val next=layout?.page(pos)?.next ?: pos+1
-        LaunchedEffect(b,pos,layout,s.reader,s.zoom){
-            if(s.reader!==b || s.zoom>1f)return@LaunchedEffect
+        val next=if(s.continuous && layout!=null){
+            if(s.page+1<b.count)b.offset(s.page+1) else b.length
+        }else layout?.page(pos)?.next ?: pos+1
+        LaunchedEffect(b,pos,layout,s.reader,s.zoom,s.active,s.batterySaver){
+            if(s.reader!==b || s.zoom>1f || !s.active || s.batterySaver)return@LaunchedEffect
             // A quick swipe or scrub cancels the old neighborhood before doing work.
             delay(90)
             if(b.pdf!=null){
-                b.pdf.warm(next)
-                if(b.pdf.cached(pos,b.pdf.baseWidth)!=null)b.pdf.warm(pos-1)
-            }else layout?.warm(next)
+                val direction=s.direction
+                b.pdf.warm(pos+direction)
+                if(b.pdf.cached(pos,b.pdf.baseWidth)!=null){
+                    b.pdf.warm(pos-direction)
+                    if(b.pdf.cached(pos,b.pdf.baseWidth)!=null && b.pdf.cached(pos+direction,b.pdf.baseWidth)!=null){
+                        delay(220)
+                        b.pdf.warm(pos+2*direction)
+                    }
+                }
+            }else if(!s.continuous)layout?.warm(next)
         }
         fun turn(direction:Int){
             if(direction>0){
@@ -106,7 +113,8 @@ import androidx.compose.ui.platform.LocalDensity
                 s.turns.add(pos)
                 s.jump(next,true)
             }else if(pos>0){
-                val previous=s.turns.removeLastOrNull() ?: layout?.previous(pos) ?: pos-1
+                val previous=if(s.continuous)b.offset((s.page-1).coerceAtLeast(0))
+                    else s.turns.removeLastOrNull() ?: layout?.previous(pos) ?: pos-1
                 s.jump(previous,true)
             }
         }
@@ -118,40 +126,21 @@ import androidx.compose.ui.platform.LocalDensity
                 }){_,d->dx+=d}
             }
         }
-        AnimatedContent(pos,modifier=gesture,transitionSpec={
+        if(s.continuous)Continuous(s,b,layout,viewport)
+        else AnimatedContent(pos,modifier=gesture.then(if(b.pdf!=null)Modifier.pinch(s) else Modifier),transitionSpec={
             val sign=if(targetState>initialState)1 else -1
             (fadeIn(tween(ms*190))+slideInHorizontally(tween(ms*240)){it*sign/7})
                 .togetherWith(fadeOut(tween(ms*140))+slideOutHorizontally(tween(ms*185)){-it*sign/8})
         }){n->
-            val scroller=rememberScrollState()
-            val clickArea=Modifier.fillMaxSize().combinedClickable(
-                interactionSource=remember{MutableInteractionSource()},indication=null,
-                onClick={s.chrome=!s.chrome},onLongClick={s.panel=Panel.Notes})
             if(layout!=null){
-                val leaf=layout.page(n)
-                val highlighted=s.item("highlight"+b.key(n))=="1"
-                val marker by animateColorAsState(if(highlighted) Color(0x69EDA824) else Color.Transparent,tween(ms*180))
-                val styled=if(!highlighted && marker.alpha==0f && s.match.isEmpty())leaf.content else buildAnnotatedString{
-                    append(leaf.content)
-                    if(leaf.paragraphEnd>leaf.prefix)addStyle(SpanStyle(background=marker),leaf.prefix,leaf.paragraphEnd)
-                    if(s.match.isNotEmpty()){
-                        val hit=leaf.content.text.indexOf(s.match,leaf.prefix,true)
-                        if(hit>=0)addStyle(SpanStyle(background=Color(0x6676ACFF)),hit,hit+s.match.length)
-                    }
-                }
-                Column(clickArea.verticalScroll(scroller).padding(top=72.dp,bottom=128.dp),
+                Column(Modifier.fillMaxSize().pageTaps(s).verticalScroll(rememberScrollState()).padding(top=72.dp,bottom=128.dp),
                     horizontalAlignment=Alignment.CenterHorizontally){
-                    Text(styled,Modifier.width(columnWidth),style=layout.style,color=p.ink)
+                    ReadText(s,b,layout.page(n),layout,n)
                 }
-            }else if(b.pdf!=null){
-                Box(clickArea.verticalScroll(scroller).horizontalScroll(rememberScrollState()).padding(vertical=70.dp)){
-                    val width=androidx.compose.ui.platform.LocalDensity.current
-                    PdfView(b.pdf,n,if(s.zoom>1)minOf(1850,b.pdf.baseWidth*2) else b.pdf.baseWidth,Modifier.width(with(width){(viewport*s.zoom).toDp()}))
-                }
-            }
+            }else if(b.pdf!=null)FixedPage(s,b.pdf,n,viewport,false)
         }
         AnimatedVisibility(!s.chrome,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(ms*140)),exit=fadeOut(tween(ms*110))){
-            Box(Modifier.background(p.bg).padding(12.dp)){Detail(if(b.pdf==null)b.label(pos) else "${pos+1}  /  ${b.count}",12)}
+            Box(Modifier.background(p.bg).padding(12.dp)){Detail(if(b.pdf==null)b.label(pos)+"  ·  "+b.remaining(pos) else "${pos+1}  /  ${b.count}",12)}
         }
         AnimatedVisibility(s.chrome,Modifier.align(Alignment.TopCenter),enter=fadeIn(tween(ms*140))+slideInVertically(tween(ms*210)){-it/4},exit=fadeOut(tween(ms*130))){
             Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg,p.bg.copy(.0f)))).padding(16.dp,10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -163,7 +152,7 @@ import androidx.compose.ui.platform.LocalDensity
                     else bump.snapTo(1f)
                 }
                 Box(Modifier.scale(bump.value)){
-                    Tap(if(saved)Res.drawable.icbookmarkfilled else Res.drawable.icbookmark,"Bookmark page",true){s.toggle("bookmark$id");s.recordAnchor()}
+                    Tap(if(saved)Res.drawable.icbookmarkfilled else Res.drawable.icbookmark,if(saved)"Remove bookmark" else "Bookmark page",true){s.toggle("bookmark$id");s.recordAnchor()}
                 }
             }
         }
@@ -205,16 +194,33 @@ import androidx.compose.ui.platform.LocalDensity
                         Tap(Res.drawable.icsearch,"Find text"){s.panel=Panel.Find}
                         Box(Modifier.size(48.dp).press("Appearance"){s.panel=Panel.Appearance},contentAlignment=Alignment.Center){H("Aa",21)}
                         Box(Modifier.background(if(marked)Color(0x58FCB430) else Color.Transparent,CircleShape)){
-                            Tap(Res.drawable.ichighlighter,"Highlight first paragraph"){
-                                s.toggle("highlight$id");s.recordAnchor();s.message=if(!marked)"First paragraph highlighted" else "Highlight removed"
+                            Tap(Res.drawable.ichighlighter,"Highlight text"){
+                                if(s.selection!=null)s.savePassage()
+                                else if(s.passages(b).any{it.at==pos}){
+                                    s.selection=s.passages(b).first{it.at==pos};s.savePassage()
+                                }else {
+                                    s.toggle("highlight$id");s.recordAnchor()
+                                    s.message=if(!marked)"First paragraph highlighted" else "Highlight removed"
+                                }
                             }
                         }
                     }else{
+                        Tap(Res.drawable.icsettings,"Appearance"){s.panel=Panel.Appearance}
                         Tap(Res.drawable.iczoomout,"Zoom out"){s.zoom=(s.zoom-.5f).coerceAtLeast(1f)}
                         Tap(Res.drawable.iczoomin,"Zoom in"){s.zoom=(s.zoom+.5f).coerceAtMost(3f)}
                     }
                     Tap(Res.drawable.icnotebookpen,"Notes"){s.panel=Panel.Notes}
                 }
+            }
+        }
+        s.selection?.let{selection->
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom=138.dp).frost().padding(horizontal=12.dp),
+                horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
+                Text(if(selection in s.passages(b))"Remove" else "Highlight",Modifier.press("Highlight selection"){s.savePassage()}.padding(12.dp))
+                Text("Define",Modifier.press("Define selected word"){
+                    s.define(b.text.substring(selection.at,selection.end).trim().take(120))
+                }.padding(12.dp))
+                Tap(Res.drawable.icx,"Clear selection"){s.clearSelection()}
             }
         }
     }

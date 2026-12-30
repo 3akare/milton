@@ -1,0 +1,10 @@
+Lapp/readmilton/study/MainActivity;
+HSPLapp/readmilton/study/MainActivity;->onCreate(Landroid/os/Bundle;)V
+Lmilton/State;
+Lmilton/Book;
+Lmilton/MiltonKt;
+HSPLmilton/MiltonKt;->Milton(**)**
+HSPLmilton/LibraryKt;->Library(**)**
+HSPLmilton/SamplesKt;->samples()Ljava/util/List;
+HPLmilton/ReaderKt;->Reader(**)**
+HPLmilton/Layout;->page(I)Lmilton/Leaf;

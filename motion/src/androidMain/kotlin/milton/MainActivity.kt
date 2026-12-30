@@ -1,6 +1,11 @@
 package app.readmilton.study
 
-import android.graphics.BitmapFactory
+import android.content.*
+import java.security.MessageDigest
+import java.io.FileInputStream
+import android.util.Base64
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.zip.ZipFile
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
@@ -87,15 +92,29 @@ class MainActivity:ComponentActivity(){
         }
     }
     override fun onPause(){
+        state?.active=false
         handler.removeCallbacks(flush)
         flush.run()
         super.onPause()
     }
+    @Suppress("DEPRECATION")
     override fun onTrimMemory(level:Int){
         super.onTrimMemory(level)
         if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)engine.pool.clear()
     }
+    private fun updatePower(){
+        state?.batterySaver=getSystemService(PowerManager::class.java).isPowerSaveMode
+    }
+    private val powerChanges=object:BroadcastReceiver(){
+        override fun onReceive(context:Context,intent:Intent){updatePower()}
+    }
+    override fun onStart(){
+        super.onStart()
+        updatePower()
+        registerReceiver(powerChanges,IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+    }
     override fun onStop(){
+        unregisterReceiver(powerChanges)
         super.onStop()
         engine.pool.clear()
         cleanup.launch{engine.pool.releaseRenderer(engine::close)}
@@ -109,34 +128,62 @@ class MainActivity:ComponentActivity(){
     }
     private val prefs by lazy{getSharedPreferences("milton",MODE_PRIVATE)}
     private val shelf by lazy{File(filesDir,"books").apply{mkdirs()}}
-    private fun cover(f:File,path:String):androidx.compose.ui.graphics.ImageBitmap? = runCatching {
-        ZipFile(f).use { zip->
-            val entry=requireNotNull(zip.getEntry(path))
-            require(entry.size in 1..5_000_000L)
-            val data=ByteArray(entry.size.toInt())
-            java.io.DataInputStream(zip.getInputStream(entry)).use{it.readFully(data)}
-            val options=BitmapFactory.Options().apply{inJustDecodeBounds=true;inSampleSize=1}
-            BitmapFactory.decodeByteArray(data,0,data.size,options)
-            require(options.outWidth in 1..12000 && options.outHeight in 1..12000)
-            options.inJustDecodeBounds=false
-            while(maxOf(options.outWidth,options.outHeight)/options.inSampleSize>560)options.inSampleSize*=2
-            BitmapFactory.decodeByteArray(data,0,data.size,options)?.asImageBitmap()
+    private val imports=Mutex()
+    private fun digest(f:File):String{
+        val md=MessageDigest.getInstance("SHA-256")
+        FileInputStream(f).use{input->
+            val block=ByteArray(65536)
+            while(true){
+                val n=input.read(block)
+                if(n<0)break
+                md.update(block,0,n)
+            }
         }
-    }.getOrNull()
-    private fun decode(f:File,title:String):Book {
-        val pdf=if(f.extension=="pdf")Pages(f,engine) else null
-        val epub=if(f.extension=="epub")edition(f) else null
-        val source=epub?.source ?: if(pdf==null) TextSource(f.readText().replace("\r","").trim()) else null
+        return Base64.encodeToString(md.digest(),Base64.NO_WRAP)
+    }
+    private fun duplicate(f:File):File? {
+        val hash=digest(f)
+        for(other in shelf.listFiles().orEmpty()){
+            if(other==f||other.length()!=f.length()||!prefs.contains("title:"+other.name))continue
+            val key="sha:"+other.name
+            val saved=prefs.getString(key,null)?:digest(other).also{prefs.edit().putString(key,it).apply()}
+            if(saved==hash)return other
+        }
+        prefs.edit().putString("sha:"+f.name,hash).apply()
+        return null
+    }
+    private suspend fun decode(f:File,title:String):Book {
+        val pdf=when(f.extension){
+            "pdf"->Pages(f,engine)
+            "cbz","cbr"->Comics(f,engine.pool)
+            else->null
+        }
+        val edition=when(f.extension){"epub"->edition(f);"fb2"->fiction(f);else->null}
+        val source=edition?.source ?: if(pdf==null) TextSource(f.readText().replace("\r","").trim()) else null
         val pages=if(source==null)emptyList() else splitPages(source.text)
-        val b=Book(f.name,epub?.title.orEmpty().ifBlank{title},epub?.author.orEmpty().ifBlank{"On this device"},
-            0,title,pages,pdf,source,epub?.cover?.let{cover(f,it)})
+        val cover=try {
+            when {
+                pdf is Comics->pdf.cover()
+                pdf!=null->pdf.render(0,260)
+                edition?.cover==null->null
+                f.extension=="fb2"->decodePicture(Base64.decode(edition.cover,Base64.DEFAULT),300)
+                else->ZipFile(f).use{decodePicture(it.readBounded(edition.cover,5000000),300)}
+            }
+        }catch(e:CancellationException){throw e}catch(_:Exception){null}
+        val imageLoader:(suspend (String)->androidx.compose.ui.graphics.ImageBitmap)?=
+            if(f.extension!="epub")null else {path->withContext(Dispatchers.IO) {
+                ZipFile(f).use{decodePicture(it.readBounded(path),800)}
+            }}
+        val b=Book(f.name,edition?.title.orEmpty().ifBlank{title},edition?.author.orEmpty().ifBlank{"On this device"},
+            0,title,pages,pdf,source,cover,imageLoader)
         require(b.count in 1..5000)
-        if(pdf==null)b.starts // Resolve legacy anchor offsets on the import worker.
+        if(pdf==null){b.starts;b.wordCount}
         return b
     }
     private var state:State?=null
     override fun onResume(){
         super.onResume()
+        state?.active=true
         state?.systemReduce=!android.animation.ValueAnimator.areAnimatorsEnabled()
     }
     override fun onCreate(savedInstanceState:Bundle?){
@@ -144,6 +191,16 @@ class MainActivity:ComponentActivity(){
         enableEdgeToEdge()
         val s=State({pending[it]?:prefs.getString(it,null)},::save){
             window.decorView.performHapticFeedback(if(Build.VERSION.SDK_INT>=30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CLOCK_TICK)
+        }
+        s.define={word->
+            try{
+                startActivity(Intent(Intent.ACTION_DEFINE).putExtra(Intent.EXTRA_TEXT,word))
+            }catch(_:android.content.ActivityNotFoundException){
+                try{
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
+                        .putExtra(Intent.EXTRA_PROCESS_TEXT,word).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY,true),"Look up"))
+                }catch(_:android.content.ActivityNotFoundException){s.message="No dictionary available"}
+            }
         }
         state=s
         setContent {
@@ -155,27 +212,35 @@ class MainActivity:ComponentActivity(){
                 }
             }
             LaunchedEffect(Unit){
-                val stored=withContext(Dispatchers.IO){
+                val stored=withContext(Dispatchers.IO){imports.withLock{
                     shelf.listFiles().orEmpty().sortedByDescending{it.lastModified()}.mapNotNull{f->
                         val title=prefs.getString("title:"+f.name,null)?:return@mapNotNull null
                         runCatching{decode(f,title)}.getOrNull()
                     }
-                }
-                s.books.addAll(0,stored)
+                }}
+                s.books.addAll(0,stored.filter{book->s.books.none{it.id==book.id}})
                 savedInstanceState?.getString("book")?.let{id->s.books.find{it.id==id}?.let{s.open(it)}}
             }
             val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
                 if(uri!=null)scope.launch {
                     s.message="Opening file…"
                     try {
-                        val b=withContext(Dispatchers.IO){
+                        var existing=false
+                        val b=withContext(Dispatchers.IO){imports.withLock{
                             val name=contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{
                                 if(it.moveToFirst())it.getString(0) else null
                             }?:"Imported book"
-                            val pdf=contentResolver.getType(uri)=="application/pdf"||name.endsWith(".pdf",true)
-                            val epub=contentResolver.getType(uri)=="application/epub+zip"||name.endsWith(".epub",true)
-                            val limit=if(pdf||epub)32*1024*1024 else 1024*1024
-                            val f=File(shelf,UUID.randomUUID().toString()+if(pdf)".pdf" else if(epub)".epub" else ".txt")
+                            val ext=when(val suffix=name.substringAfterLast('.',"").lowercase()){
+                                "pdf","epub","fb2","cbz","cbr","txt"->suffix
+                                else->when(contentResolver.getType(uri)){
+                                    "application/pdf"->"pdf"
+                                    "application/epub+zip"->"epub"
+                                    "text/plain"->"txt"
+                                    else->error("Unknown file")
+                                }
+                            }
+                            val limit=when(ext){"txt"->1;"fb2"->11;"pdf","cbz","cbr"->128;else->32}*1024*1024
+                            val f=File(shelf,UUID.randomUUID().toString()+"."+ext)
                             try{
                                 contentResolver.openInputStream(uri)!!.use{input->
                                     f.outputStream().use{output->
@@ -190,18 +255,24 @@ class MainActivity:ComponentActivity(){
                                         }
                                     }
                                 }
+                                val prior=duplicate(f)
+                                if(prior!=null){
+                                    existing=true
+                                    f.delete()
+                                    return@withLock decode(prior,prefs.getString("title:"+prior.name,null)?:name)
+                                }
                                 decode(f,name.substringBeforeLast('.')).also{prefs.edit().putString("title:"+f.name,it.title).apply()}
                             }catch(e:Exception){f.delete();throw e}
-                        }
-                        s.books.add(0,b)
-                        s.message=""
-                        s.open(b)
+                        }}
+                        val chosen=s.books.firstOrNull{it.id==b.id}?:b.also{s.books.add(0,it)}
+                        s.message=if(existing)"Already in your library" else ""
+                        s.open(chosen)
                     }catch(e:CancellationException){throw e}
-                    catch(e:Exception){s.message="Try an unlocked PDF or text EPUB under 32 MB, or TXT under 1 MB."}
+                    catch(e:Exception){s.message="Couldn’t open this file. Check its format, size or encryption."}
                 }
             }
             BackHandler(s.reader!=null||s.panel!=null||s.tab!=0){s.back()}
-            Milton(s){picker.launch(arrayOf("application/pdf","text/plain","application/epub+zip"))}
+            Milton(s){picker.launch(arrayOf("*/*"))}
         }
     }
     override fun onSaveInstanceState(outState:Bundle){

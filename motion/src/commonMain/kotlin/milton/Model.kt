@@ -30,12 +30,14 @@ internal interface Pdf {
 
 internal data class Emphasis(val start:Int,val end:Int,val tag:String)
 internal data class Heading(val start:Int,val title:String)
-internal class TextSource(val text:String,val marks:List<Emphasis> = emptyList(),val chapters:List<Heading> = emptyList())
+internal data class Illustration(val at:Int,val path:String,val description:String)
+internal class TextSource(val text:String,val marks:List<Emphasis> = emptyList(),val chapters:List<Heading> = emptyList(),val pictures:List<Illustration> = emptyList())
 
 internal data class Book(
     val id:String, val title:String, val author:String, val cover:Int, val chapter:String,
     val pages:List<String>, val pdf:Pdf?=null,
-    val source:TextSource?=null, val artwork:ImageBitmap?=null
+    val source:TextSource?=null, val artwork:ImageBitmap?=null,
+    val illustrate:(suspend (String)->ImageBitmap)?=null
 ) {
     val count get()=pdf?.count ?: pages.size
     val text by lazy { source?.text ?: pages.joinToString(" ") }
@@ -62,10 +64,26 @@ internal data class Book(
     }
     fun label(position:Int)=if(pdf!=null)"Page ${position+1}" else "${position*100/length}%"
 
-    val kind get()=when {pdf!=null->"PDF"; id.endsWith(".epub")->"EPUB"; cover==0->"TXT";else->"Sample"}
+    val kind get()=if(cover==0)id.substringAfterLast('.', "txt").uppercase() else "Sample"
+    val wordCount by lazy{
+        var words=0
+        var gap=true
+        for(c in text){
+            if(gap&&!c.isWhitespace())words++
+            gap=c.isWhitespace()
+        }
+        words
+    }
+    fun remaining(at:Int):String {
+        if(pdf!=null)return "${count-at} pages left"
+        val end=source?.chapters?.firstOrNull{it.start>at}?.start?:length
+        val minutes=kotlin.math.ceil(wordCount*(end-at).toDouble()/length/220).toInt().coerceAtLeast(1)
+        return "≈ $minutes min left"+if(end!=length)" in chapter" else ""
+    }
 }
 
-internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings }
+internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings, Shelves, History }
+internal data class Passage(val at:Int,val end:Int)
 internal class State(
     val load:(String)->String?={null},
     val save:(String,String)->Unit={_,_->},
@@ -95,8 +113,48 @@ internal class State(
     var sans by mutableStateOf(load("sans")=="true")
     var reduce by mutableStateOf(load("reduce")=="true")
     var feedback by mutableStateOf(load("feedback")!="false")
+    var batterySaver by mutableStateOf(false)
     var systemReduce by mutableStateOf(false)
     var zoom by mutableStateOf(1f)
+    var continuous by mutableStateOf(load("continuous")=="true")
+    var direction by mutableIntStateOf(1)
+    var active by mutableStateOf(true)
+    var define:(String)->Unit={message="No dictionary available"}
+    val coverBounds=mutableMapOf<String,androidx.compose.ui.geometry.Rect>()
+    var origin:androidx.compose.ui.geometry.Rect?=null
+    var selection by mutableStateOf<Passage?>(null)
+    var resetSelection by mutableIntStateOf(0)
+    var requestScroll by mutableIntStateOf(0)
+    fun clearSelection(){selection=null;resetSelection++}
+    fun savePassage(){
+        val b=reader?:return
+        val range=selection?:return
+        val key="ranges:"+b.id
+        val entries=passages(b)
+        val next=if(range in entries)entries-range else entries+range
+        put(key,next.joinToString(","){"${it.at}-${it.end}"})
+        message=if(range in entries)"Highlight removed" else "Highlighted"
+        clearSelection()
+        tick()
+    }
+    fun passages(b:Book)=item("ranges:"+b.id).split(',').mapNotNull{entry->
+        val at=entry.substringBefore('-').toIntOrNull()
+        val end=entry.substringAfter('-').toIntOrNull()
+        if(at!=null&&end!=null&&at>=0&&end in at+1..b.length)Passage(at,end) else null
+    }
+    val shelves get()=item("shelves").lines().filter{it.isNotBlank()}
+    fun addShelf(name:String,b:Book){
+        val label=name.trim().replace("\\s+".toRegex()," ").take(40)
+        if(label.isEmpty())return
+        if(label !in shelves)put("shelves",(shelves+label).joinToString("\n"))
+        put("shelf:$label:"+b.id,"1")
+        tick()
+    }
+    val history get()=item("history").split(',').filter{it.isNotEmpty()}
+    fun recordTime(book:Book,elapsed:Int){
+        if(elapsed>0)put("seconds:"+book.id,(seconds(book)+elapsed).toString())
+    }
+    fun seconds(book:Book)=item("seconds:"+book.id).toIntOrNull()?:0
     val motion get()=!reduce&&!systemReduce
     var editing by mutableStateOf("")
     private val cache=mutableStateMapOf<String,String>()
@@ -125,27 +183,32 @@ internal class State(
         val b=reader?:return
         jump(b.offset(n.coerceIn(0,b.count-1)))
     }
-    fun jump(pos:Int,viaTurn:Boolean=false,query:String=""){
+    fun jump(pos:Int,viaTurn:Boolean=false,query:String="",fromScroll:Boolean=false){
         val b=reader?:return
         if(!viaTurn)turns.clear()
+        if(pos!=position)direction=if(pos>position)1 else -1
+        if(!fromScroll){requestScroll++;clearSelection()}
         position=pos.coerceIn(0,b.length-1)
         match=query
-        zoom=1f
+        if(!fromScroll)zoom=1f
         put("pos:"+b.id,position.toString())
         put("p"+b.id,page.toString())
         if(position==0)put("done:"+b.id,"")
     }
     fun open(b:Book) {
         panel=null
+        origin=coverBounds[b.id]
+        put("history",(listOf(b.id)+(history-b.id)).take(500).joinToString(","))
         recent=b.id
         save("recent",recent)
         reader=b
         chrome=true
         jump(resume(b))
+        direction=1
     }
     fun saved(b:Book):List<Int> {
         val legacy=(0 until b.count).asSequence().filter{n->annotated("${b.id}:$n")}.map{b.offset(it)}
-        return (legacy+item("anchors:"+b.id).split(',').asSequence().mapNotNull{it.toIntOrNull()}
+        return (legacy+passages(b).map{it.at}+item("anchors:"+b.id).split(',').asSequence().mapNotNull{it.toIntOrNull()}
             .filter{it in 0 until b.length && annotated(b.key(it))}).distinct().sorted().toList()
     }
     fun recordAnchor(){
@@ -166,7 +229,7 @@ internal class State(
     }
     fun preferences(){
         mapOf("theme" to theme,"size" to size,"margin" to margin,"spacing" to spacing,
-            "feedback" to feedback,"reduce" to reduce,"sans" to sans).forEach{(k,v)->save(k,v.toString())}
+            "continuous" to continuous,"feedback" to feedback,"reduce" to reduce,"sans" to sans).forEach{(k,v)->save(k,v.toString())}
     }
     fun annotated(key:String)=item("note$key").isNotEmpty()||item("highlight$key")=="1"||item("bookmark$key")=="1"
 }

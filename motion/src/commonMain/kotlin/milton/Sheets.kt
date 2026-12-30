@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
@@ -34,7 +35,7 @@ import milton.assets.*
 @Composable private fun Toggle(label:String,value:Boolean,fn:()->Unit){
     val p=colors.current
     val t by animateFloatAsState(if(value)1f else 0f,if(moving.current)spring(.84f,710f) else snap())
-    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).semantics { stateDescription=if(value)"On" else "Off" }.press(label,.986f,action=fn),
+    Row(Modifier.fillMaxWidth().heightIn(min=56.dp).semantics { role=Role.Switch;toggleableState=ToggleableState(value);stateDescription=if(value)"On" else "Off" }.press(label,.986f,action=fn),
         verticalAlignment=Alignment.CenterVertically){
         Text(label,Modifier.weight(1f),fontSize=16.sp)
         Box(Modifier.size(52.dp,31.dp).clip(CircleShape).background(lerp(p.ink.copy(.22f),Color(0xFF268765),t.coerceIn(0f,1f)))){
@@ -59,7 +60,7 @@ import milton.assets.*
         listOf("Light","Sepia","Dark","OLED").forEachIndexed{i,name->
             val bg=listOf(Color.White,Color(0xFFF7EBD1),Color(0xFF292B30),Color.Black)[i]
             val size by animateFloatAsState(if(i==s.theme)1f else .935f,if(s.motion)spring(.78f,530f) else snap())
-            Column(Modifier.weight(1f).scale(size).press(name){s.theme=i;s.preferences()}
+            Column(Modifier.weight(1f).scale(size).semantics{selected=i==s.theme}.press(name){s.theme=i;s.preferences()}
                 .border(if(s.theme==i)2.dp else 1.dp,if(s.theme==i)colors.current.accent else muted.copy(.25f),RoundedCornerShape(17.dp))
                 .padding(4.dp).clip(RoundedCornerShape(13.dp)).background(bg).padding(vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 val ink=if(i<2)Color(0xFF17191C) else Color.White
@@ -73,6 +74,9 @@ import milton.assets.*
         Step("Line spacing",s.spacing){s.spacing=(s.spacing+it).coerceIn(1,6);s.preferences()}
         Step("Margins",s.margin){s.margin=(s.margin+4*it).coerceIn(12,48);s.preferences()}
         Toggle("Sans serif",s.sans){s.sans=!s.sans;s.preferences()}
+    }
+    if(s.reader!=null)Toggle("Continuous scrolling",s.continuous){
+        s.continuous=!s.continuous;s.zoom=1f;s.clearSelection();s.preferences();s.tick()
     }
     Toggle("Reduce motion",s.reduce||s.systemReduce){if(!s.systemReduce){s.reduce=!s.reduce;s.preferences()}}
     if(s.systemReduce)Detail("Animations are disabled in system settings.")
@@ -89,7 +93,7 @@ import milton.assets.*
     AnimatedVisibility(show,enter=slideInVertically(tween(300*ms, easing=LinearOutSlowInEasing)){it},
         exit=slideOutVertically(tween(195*ms,easing=FastOutLinearInEasing)){it}){
         val panel=s.panel?:held.value?:return@AnimatedVisibility
-        val b=if(panel==Panel.Options)s.selected else s.reader
+        val b=if(panel==Panel.Options||panel==Panel.Shelves)s.selected else s.reader
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
             Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(.78f).wrapContentHeight(Alignment.Bottom)
                 .padding(10.dp).frost(28).pointerInput(Unit){detectTapGestures{}}
@@ -102,6 +106,8 @@ import milton.assets.*
                         Panel.Appearance,Panel.LibrarySettings->"Appearance"
                         Panel.Options->b?.title.orEmpty()
                         Panel.Sort->"Library options"
+                        Panel.Shelves->"Add to collection"
+                        Panel.History->"Reading history"
                         Panel.Find->"Find in book"
                         Panel.Contents->if(b?.pdf!=null)"Pages" else "Contents"
                         Panel.Edit->"Page note"
@@ -118,9 +124,41 @@ import milton.assets.*
                         HorizontalDivider()
                         Line("Appearance & motion",Res.drawable.icslidershorizontal){s.panel=Panel.LibrarySettings}
                     }
+                    Panel.History->{
+                        val lookup=s.books.associateBy{it.id}
+                        val list=s.history.mapNotNull{lookup[it]}
+                        val seconds=list.sumOf{s.seconds(it)}
+                        Detail("${list.size} books  ·  ${seconds/3600} hr ${seconds/60%60} min read")
+                        if(list.isEmpty())Detail("Books will appear here when you open them.")
+                        list.take(100).forEach{book->
+                            Row(Modifier.fillMaxWidth().press(book.title){s.open(book)}.padding(vertical=10.dp),
+                                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+                                Cover(book,Modifier.width(42.dp))
+                                Column(Modifier.weight(1f)){
+                                    H(book.title,19)
+                                    val time=s.seconds(book)
+                                    Detail("${s.progress(book)}%  ·  "+if(time<60)"$time sec" else "${time/60} min")
+                                }
+                                Glyph(Res.drawable.icchevronright,18)
+                            }
+                        }
+                    }
+                    Panel.Shelves->if(b!=null){
+                        var name by remember(b){mutableStateOf("")}
+                        OutlinedTextField(name,{name=it.take(40)},Modifier.fillMaxWidth(),singleLine=true,
+                            placeholder={Text("New collection name")})
+                        if(name.isNotBlank())Line("Create and add book",Res.drawable.icplus){
+                            s.addShelf(name,b);name="";s.message="Added to collection";s.panel=null
+                        }
+                        s.shelves.forEach{label->
+                            val key="shelf:$label:"+b.id
+                            Line(label,Res.drawable.icfolder,s.item(key)=="1"){s.toggle(key)}
+                        }
+                    }
                     Panel.Options->if(b!=null){
                         Detail(b.author+"  ·  "+b.kind)
                         Line("Read",Res.drawable.icbookopen){s.open(b)}
+                        Line("Add to collection",Res.drawable.icfolder){s.panel=Panel.Shelves}
                         val key="favorite"+b.id
                         val on=s.item(key)=="1"
                         Line(if(on)"Remove from favorites" else "Add to favorites",if(on)Res.drawable.icheartfilled else Res.drawable.icheart){s.toggle(key)}

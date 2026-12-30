@@ -1,6 +1,21 @@
 # Milton
 
-Android design research and identity assets. Open Milton.pdf or the editable Milton.html. The links in the study lead to the original sources. No app or APK is included.
+Milton is a local Android reader for PDF, EPUB, TXT, FB2 and comic archives. It uses Kotlin and Compose Multiplatform. The mobile app targets Android 9 or newer.
+
+## Build the app
+
+Open [motion](motion/) in Android Studio. See [the build and reading guide](motion/README.md) for format limits, performance checks and test commands. For a command-line build, set ANDROID_HOME and use JDK 21 with Android SDK platform 35.
+
+```sh
+cd motion
+./gradlew assembleDebug
+```
+
+The debug APK is written to `motion/build/outputs/apk/debug/Milton-debug.apk`. Run `./gradlew assembleRelease` for the optimized unsigned APK. Keep distribution keys outside the repository.
+
+## Design studies
+
+[Milton.pdf](Milton.pdf) and the editable [Milton.html](Milton.html) contain the initial research and sources. See [concepts](concepts/) for the visual explorations. The desktop Kotlin target exercises the shared reader UI for development.
 
 ## Identity
 
@@ -12,7 +27,7 @@ Use the middle Newsreader M in Milton-comparison.png. Its visible bounds are cen
 
 ## Android assets
 
-The icons/Newsreader folder contains an unmasked 512 px Google Play PNG, an outlined store SVG, a transparent foreground SVG, a mask preview and adaptive resources. Copy only the mipmap directories into a future Android resource tree and reference @mipmap/milton. The v26 XML provides the default layers, and v33 adds monochrome for themed icons. A launcher may change the mask or colors. A separate legacy icon would be needed for API levels below 26.
+The icons/Newsreader folder contains an unmasked 512 px Google Play PNG, an outlined store SVG, a transparent foreground SVG, a mask preview and adaptive resources. The Android project uses the adaptive launcher resources at @mipmap/milton. The v26 XML provides the default layers, and v33 adds monochrome for themed icons. A launcher may change the mask or colors. A separate legacy icon would be needed for API levels below 26.
 
 The M is 50 dp wide on the 108 dp layer. All nontransparent foreground pixels fall within the 33 dp safe radius at five densities. AAPT2 resource compilation and document layout were checked. Physical launcher testing remains open.
 

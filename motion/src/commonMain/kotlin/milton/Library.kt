@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
@@ -39,11 +39,11 @@ import milton.assets.*
     }
     val wash by animateColorAsState(if(s.theme==0)tint else p.field,if(s.motion)tween(280) else snap())
     val shelf=rememberGraphicsLayer()
-    val canBlur=remember{BlurEffect(1f,1f).isSupported()}
+    val canBlur=remember{BlurEffect(1f,1f).isSupported()} && !s.batterySaver
     val names=listOf("Library","Collections","Search")
     val icons=listOf(Res.drawable.iclibrary,Res.drawable.iclayers,Res.drawable.icsearch)
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(wash,p.bg),endY=with(androidx.compose.ui.platform.LocalDensity.current){365.dp.toPx()}))){
-        val columns=if(maxWidth<500.dp)2 else if(maxWidth<790.dp)3 else 5
+        val columns=(maxWidth.value/166f).toInt().coerceIn(2,8)
         val scroll=rememberLazyListState()
         LaunchedEffect(s.tab,s.filter){scroll.scrollToItem(0)}
         val capture=if(canBlur)Modifier.drawWithContent{
@@ -74,7 +74,7 @@ import milton.assets.*
                         Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
                             0f to p.glass,.43f to wash,.66f to wash.copy(.84f),1f to wash.copy(.02f))))
                         Row(Modifier.fillMaxWidth().padding(15.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
-                            Cover(current,Modifier.width(63.dp))
+                            Cover(current,Modifier.width(63.dp).onGloballyPositioned{s.coverBounds[current.id]=it.boundsInRoot()})
                             Column(Modifier.weight(1f)){
                                 Detail("Continue reading",13)
                                 Spacer(Modifier.height(5.dp))
@@ -90,15 +90,21 @@ import milton.assets.*
             }
             if(s.tab==1&&s.filter==""){
                 item("collections"){
+                    Line("Reading history",Res.drawable.icbookopen){s.panel=Panel.History}
                     listOf("Favorites","In progress","Bookmarks & notes","My imports").forEachIndexed { i,t->
                         Line(t,listOf(Res.drawable.icheart,Res.drawable.icbookopen,Res.drawable.icbookmark,Res.drawable.icfiletext)[i]){s.filter=t}
                     }
+                    HorizontalDivider()
+                    Spacer(Modifier.height(16.dp))
+                    H("My collections",23)
+                    if(s.shelves.isEmpty())Detail("Hold a book cover to create a collection.")
+                    s.shelves.forEach{name->Line(name,Res.drawable.icfolder){s.filter="folder:"+name}}
                 }
             }else{
                 item("sort"){
                     Row(Modifier.fillMaxWidth().padding(top=13.dp,bottom=6.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
                         if(s.filter!="") Tap(Res.drawable.icarrowleft,"Back"){s.filter=""}
-                        Box(Modifier.weight(1f)){H(when(s.tab){0->"More books";1->s.filter;else->"Results"},if(s.tab==1)20 else 25)}
+                        Box(Modifier.weight(1f)){H(when(s.tab){0->"More books";1->s.filter.removePrefix("folder:");else->"Results"},if(s.tab==1)20 else 25)}
                         Row(Modifier.height(48.dp).press("Sort"){s.panel=Panel.Sort},verticalAlignment=Alignment.CenterVertically){
                             Text(listOf("Recent","Title","Author")[s.sort],fontSize=14.sp)
                             Glyph(Res.drawable.icchevrondown,17)
@@ -111,11 +117,15 @@ import milton.assets.*
                         "Favorites"->s.item("favorite"+b.id)=="1"
                         "In progress"->s.progress(b) in 1..99
                         "My imports"->b.cover==0
-                        else->s.saved(b).isNotEmpty()
+                        else->if(s.filter.startsWith("folder:"))s.item("shelf:"+s.filter.removePrefix("folder:")+":"+b.id)=="1"
+                            else s.saved(b).isNotEmpty()
                     }
                     else->"${b.title} ${b.author} ${b.kind}".contains(s.query.trim(),true)
                 }}
-                val sorted=when(s.sort){1->matches.sortedBy{it.title};2->matches.sortedBy{it.author};else->matches}
+                val sorted=when(s.sort){1->matches.sortedBy{it.title};2->matches.sortedBy{it.author};else->{
+                    val recent=s.history.withIndex().associate{it.value to it.index}
+                    matches.sortedBy{recent[it.id]?:Int.MAX_VALUE}
+                }}
                 if(matches.isEmpty())item("empty"){
                     Detail(if(s.tab==1)"Books in this collection will appear here." else "No matching books")
                 }
@@ -126,7 +136,7 @@ import milton.assets.*
                             Column(Modifier.weight(1f)){
                                 if(b!=null){
                                     fun options(){s.selected=b;s.panel=Panel.Options}
-                                    Cover(b,Modifier.fillMaxWidth().press(b.title,.969f,::options){
+                                    Cover(b,Modifier.fillMaxWidth().onGloballyPositioned{s.coverBounds[b.id]=it.boundsInRoot()}.press(b.title,.969f,::options){
                                         s.open(b)
                                         if(s.filter=="Bookmarks & notes")s.panel=Panel.Notes
                                     })
