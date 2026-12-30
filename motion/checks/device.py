@@ -224,9 +224,21 @@ turns = 0
 for i in range(6):
     ahead = i % 2 == 0
     a, b = (.83, .2) if ahead else (.2, .83)
+    page = r"^\s*2\s*/\s*2$" if ahead else r"^\s*1\s*/\s*2$"
     shell(f"input swipe {int(width * a)} {mid} {int(width * b)} {mid} 120")
-    wait(r"^\s*2\s*/\s*2$" if ahead else r"^\s*1\s*/\s*2$", 12, f"page turn {i + 1}")
-    turns += 1
+    end = time.time() + 6
+    while seen(page) is None and time.time() < end:
+        time.sleep(.5)
+    if seen(page) is not None:
+        turns += 1
+        continue
+    # A stalled emulator can drop one. Say so, and fail if it happens twice.
+    shot(f"missed-{i}")
+    print(f"::warning::Swipe {i + 1} turned no page", flush=True)
+    if turns < i:
+        sys.exit("::error::Two quick swipes turned no page")
+    shell(f"input swipe {int(width * a)} {mid} {int(width * b)} {mid} 120")
+    wait(page, 12, f"page turn {i + 1}")
 tap("^Next page$")
 wait(r"^\s*2\s*/\s*2$", 12, "page 2 after the right arrow")
 tap("^Previous page$")

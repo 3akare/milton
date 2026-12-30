@@ -33,7 +33,6 @@ internal fun checkTurns(){
         val turns=OneThread()
         val scene=ImageComposeScene(392,800,density=Density(1f),coroutineContext=turns){Milton(s){}}
         var clock=0L
-        s.clock={clock/1000000}
         var low=1f
         var high=0f
         var watch=false

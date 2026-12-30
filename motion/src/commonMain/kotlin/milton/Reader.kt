@@ -13,7 +13,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
@@ -163,7 +163,9 @@ import androidx.compose.ui.platform.LocalDensity
             var held=false
             var from=0f
             var last=0f
-            var began=0L
+            /** How far the finger went, and for how long, by the screen's own clock. */
+            var stroke=0f
+            var ms=1L
         }}
         // Land the turn that is still settling. The page keeps its place under the
         // finger, so quick swipes flow into each other and none is lost.
@@ -209,22 +211,31 @@ import androidx.compose.ui.platform.LocalDensity
             }
         }
         val rtl=s.rtl(b)
-        val gesture=Modifier.draggable(rememberDraggableState{dx->
+        // A busy phone hands over a whole swipe late and at once. Only the touches themselves know how quick it was.
+        val gesture=Modifier.pointerInput(slide){
+            awaitEachGesture{
+                val down=awaitFirstDown(false,PointerEventPass.Initial)
+                do{
+                    val c=awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull{it.id==down.id}?:break
+                    slide.stroke=c.position.x-down.position.x
+                    slide.ms=(c.uptimeMillis-down.uptimeMillis).coerceAtLeast(16)
+                }while(c.pressed)
+            }
+        }.draggable(rememberDraggableState{dx->
             val d=delta.floatValue
             if(dx!=0f)slide.last=dx
             // Past the first or last page the sheet follows with resistance.
             val stuck=if(d+dx>0)s.position<=0 else after(s.position)>=b.length
             delta.floatValue=if(stuck)(d+dx*(.42f*(1-kotlin.math.abs(d)/(span*.3f)).coerceIn(0f,1f))) else (d+dx).coerceIn(-span,span)
         },Orientation.Horizontal,reverseDirection=rtl,enabled=s.selection==null&&s.grab==null,
-            onDragStarted={slide.held=true;land();slide.from=delta.floatValue;slide.last=0f;slide.began=s.clock()},
+            onDragStarted={slide.held=true;land();slide.from=delta.floatValue;slide.last=0f},
             onDragStopped={velocity->
                 slide.held=false
                 val d=delta.floatValue
                 // A dropped frame leaves too few samples for a sound estimate. Trust the
                 // finger's last movement for direction, and the whole stroke for speed.
-                val ms=(s.clock()-slide.began).coerceAtLeast(16)
-                val stroke=(d-slide.from)*1000f/ms
-                val v=if(velocity*slide.last>0f)velocity else if(stroke*slide.last>0f&&ms<350)stroke else 0f
+                val stroke=if(slide.ms<350)slide.stroke*(if(rtl)-1000f else 1000f)/slide.ms else 0f
+                val v=listOf(velocity,stroke).filter{it*slide.last>0f}.maxByOrNull{kotlin.math.abs(it)}?:0f
                 val speed=v/density
                 val flick=-speed.compareTo(0f)
                 val way=-d.compareTo(0f)

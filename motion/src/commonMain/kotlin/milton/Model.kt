@@ -128,8 +128,6 @@ internal class State(
     var narrator:Narrator?=null
     var listening by mutableStateOf(false)
     var talk:Talk?=null
-    /** Milliseconds for gestures. The checks replace it with their simulated time. */
-    var clock:()->Long=kotlin.time.TimeSource.Monotonic.markNow().let{start->{start.elapsedNow().inWholeMilliseconds}}
     /** Tells the platform what is being read, or null once listening ends. */
     var announce:(Now?)->Unit={}
     var speakFrom by mutableIntStateOf(0)

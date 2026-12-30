@@ -26,6 +26,8 @@ The notebook in the reading bar opens **Highlights & notes**. It lists the words
 - **Scanned pages** are read aloud, searched and highlighted like any other page. The phone reads the picture itself, in the Latin alphabet.
 - **RTF and OpenDocument files** open. FictionBook files show their notes and pictures, and may be zipped.
 - **Markdown** can show its source, and pictures beside a file in a linked folder. **Text files** in more old encodings read correctly, and Milton says when it guessed.
+- **Quick swipes** turn the page even while the phone is busy.
+- **Less battery.** A paused book, or one you only read, no longer has minutes of speech made for it.
 - **Safer imports.** A closed app, a full phone or a damaged file no longer leaves half a book behind.
 
 ## What changed in 0.8

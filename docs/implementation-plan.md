@@ -58,6 +58,7 @@ No row is Device verified.
 | UX-13 | Host verified | **PDF tools:** no zoom buttons, Aa instead of the gear. Zoom stays as pinch, double tap and two screen reader actions. | TalkBack on a phone. |
 | UX-15 | Host verified | **Settings is a page of its own** ([Settings.kt](../motion/src/commonMain/kotlin/milton/Settings.kt)), asked for on 30 December 2026. Linked folders come first, and the cloud drive will join them there. Aa in a book stays a pop-up. Licences can now be read in the app. | The CI emulator, then the owner’s phone. |
 | UX-16 | Host verified | **The notification icon is the Newsreader M.** It was a blocky M drawn by hand. The notification is also redrawn only when it changes, not for each sentence, because a tap during a redraw was lost: the CI emulator missed Pause on 75db3bb. | The emulator’s notification check, then the owner’s phone. |
+| UX-17 | Host verified | **A quick swipe counts on a busy phone.** The swipe was timed by when Milton handled it. The CI emulator lost one on bb82e6f, just after a book opened. It is now timed by the touches themselves. A host check hands a 90 ms swipe over late: the old code failed it and the new code passes. | The emulator’s six swipes, then the owner’s phone. |
 | REL-7 | In progress | **Publish v0.9.** The version is 0.9 (9). Lint, the release rules and the stress parts run in CI and must pass before anything is published. | Every CI job passes, then the owner’s phone. |
 
 ### 0.9: reliability, scanned pages and formats

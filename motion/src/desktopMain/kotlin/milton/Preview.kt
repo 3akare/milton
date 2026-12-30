@@ -237,7 +237,6 @@ fun main(){
         Milton(s){}
     }
     var clock=0L
-    s.clock={clock/1000000}
     var index=0
     val movie=System.getenv("MILTON_REEL")=="1"
     val fps=if(movie)60 else 24
@@ -444,6 +443,21 @@ fun main(){
             hold("flicks")
             check(s.turns.size==start+3){"Quick swipes turned ${s.turns.size-start} of 3 pages at ${s.position} of ${s.reader?.length}"}
             repeat(3){drag(80,326,313,326);hold("unflick")}
+            // A quick swipe on a busy phone: 90 ms of touch, handled over most of a second.
+            run{
+                val before=s.turns.size
+                val began=clock/1000000
+                fun late(t:PointerEventType,x:Int,ms:Long)=scene.sendPointerEvent(t,Offset(x*density,400*density),type=PointerType.Touch,timeMillis=began+ms)
+                late(PointerEventType.Press,320,0)
+                clock+=300000000;frame(false)
+                late(PointerEventType.Move,190,80)
+                clock+=300000000;frame(false)
+                late(PointerEventType.Release,190,90)
+                hold("lateSwipe")
+                check(s.turns.size==before+1){"A swipe that was handled late did not turn the page"}
+                drag(80,326,313,326)
+                hold("lateBack")
+            }
             check(s.turns.size==start)
             // A short nudge returns, and the start of the book resists.
             val rest=s.position
