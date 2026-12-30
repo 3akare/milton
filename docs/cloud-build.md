@@ -101,6 +101,28 @@ python3 checks/verify_package.py "$CURRENT_APK" "$PREVIOUS_APK"
 
 On a disposable device with matching signatures, use `adb install -r "$CURRENT_APK"`. Follow the [device checklist](../motion/README.md#release-checks). Measure cold and warm runs with [frames.py](../motion/checks/frames.py) and the [performance procedure](../motion/README.md#device-performance-checks). Record device, Android version, refresh rate, document characteristics and p95 frame duration. Exercise TalkBack, larger type, battery saver, low memory and repeated app switching.
 
+## CI builds and releases
+
+[The Android workflow](../.github/workflows/android.yml) runs on pushes to `main` and `claude/**`, on pull requests and by hand. One job runs the catalog and shared UI checks. The other builds the optimized APK, including vital lint, then signs it with [sign.sh](../motion/sign.sh) and runs the package checks. A green run says nothing about behavior on a phone.
+
+**Download a build.** Open [Actions](https://github.com/3akare/milton/actions/workflows/android.yml), choose a run and take the `Milton-…apk` artifact. GitHub wraps it in a ZIP, requires sign-in and deletes it after 30 days. [Releases](https://github.com/3akare/milton/releases) hold APKs that stay available and download directly.
+
+**Signing.** Add these under repository Settings → Secrets and variables → Actions. Keep a private backup of the key. Losing it means later builds cannot update installed copies.
+
+| Secret | Value |
+| --- | --- |
+| `MILTON_KEYSTORE_BASE64` | The keystore file, base64 encoded on one line |
+| `MILTON_KEYSTORE_PASSWORD` | Its password. The key entry must use the same one. |
+| `MILTON_KEY_ALIAS` | Optional. Defaults to `milton`. An Android debug keystore uses `androiddebugkey`. |
+
+Without the secrets, for example on a pull request from a fork, the APK name ends in `-temporary-key`. Such a build cannot update any other Milton install. The release job refuses it.
+
+**Publish a version.**
+
+1. Raise `versionCode` and `versionName` in `motion/build.gradle.kts` and the matching values in `motion/checks/verify_package.py`. Merge to `main`.
+2. In Actions → Android → Run workflow, select `main` and tick the release option. Manual runs appear only once the workflow is on `main`.
+3. Review the draft under Releases, then publish it. Publishing creates the `v…` tag. A draft is visible only to people with write access. The repository is public, so publishing distributes the APK to anyone. Resolve the rights review listed below first.
+
 ## Verification record for 0.5
 
 The following results apply to application revision `811eb31`. Later documentation commits do not change that code.

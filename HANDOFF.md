@@ -7,6 +7,7 @@
 | Choose the next task and record progress | [Delivery tracker and UX review](docs/implementation-plan.md#delivery-tracker) |
 | Handle Markdown, TXT and Android defaults | [Format coverage and opening behavior](docs/documents.md) |
 | Avoid downloading the whole speech model with every APK | [Optional voice packs and upgrade tests](docs/voice-packs.md) |
+| Download a CI build or publish a release | [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) |
 | Build or test on a fresh cloud machine | [Cloud build and verification](docs/cloud-build.md) |
 | Trace an import, page turn, annotation or narration callback | [Architecture and persisted data](docs/architecture.md) |
 | Find the actual controls, file limits or device checklist | [Android reading guide](motion/README.md) |

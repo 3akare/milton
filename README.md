@@ -12,6 +12,10 @@ The reader supports offline English narration, saved passages, Open with, sharin
 
 The [Android implementation plan](docs/implementation-plan.md) tracks the next work and actual review findings. Read the [document coverage and defaults guide](docs/documents.md), [optional voice pack design](docs/voice-packs.md) and [research-paper narration plan](docs/research-paper-listening.md). The 0.5 APK still bundles the model and has no dedicated Markdown reader.
 
+## Download
+
+Get published APKs from [Releases](https://github.com/3akare/milton/releases). Builds of recent commits are attached to [Android workflow runs](https://github.com/3akare/milton/actions/workflows/android.yml) for 30 days. See [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) for signing and publishing.
+
 ## Build the app
 
 Open [motion](motion/) in Android Studio. See [the build and reading guide](motion/README.md) for format limits, performance checks and test commands. For a command-line build, set ANDROID_HOME and use JDK 21 with Android SDK platform 35.

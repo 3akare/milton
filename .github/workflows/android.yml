@@ -1,0 +1,131 @@
+name: Android
+
+# Every push builds an installable APK (run page > Artifacts).
+# Run workflow on main with "release" ticked drafts a GitHub release.
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Draft a GitHub release from this build
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}-${{ inputs.release || false }}
+  cancel-in-progress: ${{ !inputs.release }}
+
+defaults:
+  run:
+    working-directory: motion
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - run: python3 checks/catalog.py
+      - run: sudo apt-get update -q && sudo apt-get install -yq fonts-dejavu-core
+      - run: ./gradlew --max-workers=2 previewMotion
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: ui-review
+          path: motion/build/review/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      stable: ${{ steps.package.outputs.stable }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - name: Android SDK
+        run: |
+          yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            motion/.voices/sherpa.aar
+            motion/.voices/kokoro.tbz
+          key: voices-${{ hashFiles('motion/prepare-voices.py') }}
+      - run: python3 prepare-voices.py
+      - run: ./gradlew --max-workers=2 assembleRelease
+      - name: Sign and verify
+        id: package
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MILTON_KEYSTORE_BASE64 }}
+          MILTON_KEYSTORE_PASSWORD: ${{ secrets.MILTON_KEYSTORE_PASSWORD }}
+          MILTON_KEY_ALIAS: ${{ secrets.MILTON_KEY_ALIAS || 'milton' }}
+        run: |
+          export MILTON_KEYSTORE="$RUNNER_TEMP/milton.keystore"
+          trap 'rm -f "$MILTON_KEYSTORE"' EXIT
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            stable=true; suffix=
+            printf %s "$KEYSTORE_BASE64" | base64 -d > "$MILTON_KEYSTORE"
+          else
+            stable=false; suffix=-temporary-key
+            echo "::warning::No signing secrets. This APK has a one-off key and cannot update another Milton install."
+            export MILTON_KEYSTORE_PASSWORD=temporary MILTON_KEY_ALIAS=milton
+            keytool -genkeypair -keystore "$MILTON_KEYSTORE" -storetype PKCS12 -storepass temporary \
+              -alias milton -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Milton temporary build'
+          fi
+          version=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/outputs/apk/release/Milton-release-unsigned.apk \
+            | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+          apk="Milton-$version-${GITHUB_SHA::7}$suffix.apk"
+          mkdir -p build/dist
+          ./sign.sh "build/dist/$apk"
+          python3 checks/verify_package.py "build/dist/$apk"
+          (cd build/dist && sha256sum "$apk" > "$apk.sha256")
+          { echo "version=$version"; echo "stable=$stable"; echo "apk=$apk"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.package.outputs.apk }}
+          path: motion/build/dist/
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    if: inputs.release && github.ref == 'refs/heads/main'
+    needs: [checks, apk]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Require the permanent signing key
+        if: needs.apk.outputs.stable != 'true'
+        run: |
+          echo "::error::Add the MILTON_KEYSTORE_BASE64 and MILTON_KEYSTORE_PASSWORD secrets before releasing."
+          exit 1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: Milton-*, path: dist, merge-multiple: true }
+      - name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.apk.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::v$VERSION already exists. Raise versionCode and versionName first."
+            exit 1
+          fi
+          gh release create "v$VERSION" dist/* --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Milton $VERSION" --generate-notes
