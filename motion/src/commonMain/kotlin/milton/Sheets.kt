@@ -77,6 +77,10 @@ import milton.assets.*
         Step("Margins",s.margin){s.margin=(s.margin+4*it).coerceIn(12,48);s.preferences()}
         Toggle("Sans serif",s.sans){s.sans=!s.sans;s.preferences()}
     }
+    if(s.reader?.pdf?.printed==true){
+        Toggle("Match pages to theme",s.tint){s.tint=!s.tint;s.preferences()}
+        if(s.theme==0)Detail("Choose Sepia, Dark or OLED to see tinted pages.")
+    }
     if(s.reader!=null)Toggle("Continuous scrolling",s.continuous){
         s.continuous=!s.continuous;s.zoom=1f;s.clearSelection();s.preferences();s.tick()
     }
@@ -248,17 +252,22 @@ import milton.assets.*
                         Line("Bookmarks & notes",Res.drawable.icbookmark){s.open(b,true)}
                         if(b.cover==0)Line("Remove from Milton",Res.drawable.ictrash2){s.panel=Panel.Remove}
                     }
-                    Panel.Notes,Panel.Contents,Panel.Find->if(b!=null){
+                    Panel.Notes,Panel.Contents,Panel.Find->if(b!=null&&b.pdf!=null&&panel==Panel.Find)PdfFind(s,b,b.pdf)
+                    else if(b!=null&&b.pdf!=null&&panel==Panel.Contents){
+                        Line("Bookmarks & notes",Res.drawable.icbookmark){s.panel=Panel.Notes}
+                        PdfContents(s,b,b.pdf)
+                    }else if(b!=null){
                         var term by remember(panel){mutableStateOf("")}
                         if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
                         if(panel==Panel.Notes){
                             Line("Edit note for ${b.label(s.position)}",Res.drawable.icpencil){s.editing=s.item("note"+b.key(s.position));s.panel=Panel.Edit}
+                            QuadList(s,b)
                             val pins=s.pins(b)
                             if(pins.isNotEmpty())Detail("Saved passages")
                             pins.forEach{pin->
                                 Row(verticalAlignment=Alignment.CenterVertically){
                                     Column(Modifier.weight(1f).press("Return to passage"){
-                                        s.listen(pin.at,pin.start,false)
+                                        s.listen(pin.at,pin.start,false,pin.label)
                                     }.padding(vertical=10.dp)){
                                         Text(pin.label,maxLines=2,overflow=TextOverflow.Ellipsis)
                                         Detail(b.label(pin.at),12)
@@ -285,26 +294,8 @@ import milton.assets.*
                                     else List(b.count){b.offset(it)}
                             }
                         }
-                        if(hits.isEmpty() && !(panel==Panel.Notes&&s.pins(b).isNotEmpty()))Detail(if(panel==Panel.Notes)"Bookmark a page or add a note to save it here." else if(term.isEmpty())"Enter a word or phrase." else "No matches")
-                        if(b.pdf!=null&&panel==Panel.Contents){
-                            val slice=remember(s.page){mutableStateOf(s.page/9)}
-                            val first=slice.value*9
-                            Row(verticalAlignment=Alignment.CenterVertically){
-                                Tap(Res.drawable.icarrowleft,"Earlier thumbnails"){slice.value=maxOf(slice.value-1,0)}
-                                Detail("${first+1} – ${minOf(first+9,b.count)} of ${b.count}")
-                                Tap(Res.drawable.icarrowright,"Later thumbnails"){slice.value=minOf(slice.value+1,(b.count-1)/9)}
-                            }
-                            hits.drop(first).take(9).chunked(3).forEach{row->
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                    row.forEach{n->
-                                        Column(Modifier.weight(1f).press("Page ${n+1}"){s.move(n);s.panel=null}){
-                                            PdfView(b.pdf,n,160,Modifier.fillMaxWidth().height(100.dp))
-                                            Detail("Page ${n+1}")
-                                        }
-                                    }
-                                }
-                            }
-                        }else {
+                        if(hits.isEmpty() && !(panel==Panel.Notes&&(s.pins(b).isNotEmpty()||s.quads(b).isNotEmpty())))Detail(if(panel==Panel.Notes)"Bookmark a page or add a note to save it here." else if(term.isEmpty())"Enter a word or phrase." else "No matches")
+                        run{
                             var batch by remember(panel,term){mutableStateOf(0)}
                             if(hits.size>40){
                                 Row(verticalAlignment=Alignment.CenterVertically){
@@ -322,7 +313,7 @@ import milton.assets.*
                                 val label=if(panel==Panel.Contents&&chapters.isNotEmpty())info
                                     else b.label(n)+"   "+info.take(65)
                                 Line(label,checked=n==s.position){
-                                    s.jump(n,query=if(panel==Panel.Find)term else "")
+                                    s.leap(n,if(panel==Panel.Find)term else "")
                                     s.panel=null
                                 }
                             }

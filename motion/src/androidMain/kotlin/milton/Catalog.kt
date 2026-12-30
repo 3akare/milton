@@ -26,8 +26,8 @@ internal class Catalog(context:Context):SQLiteOpenHelper(context,"catalog.db",nu
         writableDatabase.execSQL("INSERT OR REPLACE INTO library VALUES(?,?,?,?,?,?,?)",
             arrayOf<Any>(b.id,b.title,b.author,hash,f.length(),b.count,b.length))
     }
-    fun match(hash:String):String?=readableDatabase.rawQuery("SELECT id FROM library WHERE hash=?",arrayOf(hash)).use{
-        if(it.moveToFirst())it.getString(0) else null
+    fun matches(hash:String):List<String> =readableDatabase.rawQuery("SELECT id FROM library WHERE hash=?",arrayOf(hash)).use{
+        buildList{while(it.moveToNext())add(it.getString(0))}
     }
     fun forget(id:String){
         // Retain a tombstone for folder sync so removed copies stay removed.
@@ -60,7 +60,7 @@ internal suspend fun ContentResolver.findBooks(tree:Uri):List<Entry>{
                 val child=c.getString(0)
                 val name=c.getString(1).orEmpty()
                 if(c.getString(2)==Document.MIME_TYPE_DIR)dirs.add(child)
-                else if(name.substringAfterLast('.',"").lowercase() in setOf("pdf","txt","epub","fb2","cbz","cbr")){
+                else if(BookType.named(name)!=null){
                     all.add(Entry(DocumentsContract.buildDocumentUriUsingTree(tree,child),"$name|${c.getLong(3)}|${c.getLong(4)}"))
                 }
             }

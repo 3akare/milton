@@ -86,7 +86,7 @@ import milton.assets.*
                 val filter=if(destination==1)s.filter else ""
                 val scroll=when(destination){0->library;1->if(filter.isEmpty())collections else folder;else->results}
                 LazyColumn(Modifier.fillMaxSize(),state=scroll,
-                    contentPadding=PaddingValues(start=20.dp,end=20.dp,top=10.dp,bottom=110.dp)){
+                    contentPadding=PaddingValues(start=20.dp,end=20.dp,top=10.dp,bottom=(94+17*androidx.compose.ui.platform.LocalDensity.current.fontScale).dp)){
                     item("header"){
                         if(destination==0){
                             Box(Modifier.fillMaxWidth().press("Continue reading "+current.title,.982f){s.open(current)}
@@ -189,15 +189,19 @@ import milton.assets.*
             })
             BoxWithConstraints(Modifier.fillMaxWidth().background(p.glass.copy(if(canBlur).79f else .98f)).padding(5.dp)){
                 val width=maxWidth/3
+                // Whole words or none. The title above still names the open tab.
+                val scale=androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val labels=width.value-10f>=11*6.7f*scale
+                val high=if(labels)(42+17*scale).dp else 56.dp
                 val position by animateDpAsState(width*s.tab,if(s.motion)spring(.82f,470f) else snap())
-                Box(Modifier.offset(x=position).width(width).height(59.dp).clip(CircleShape).background(p.accent.copy(alpha=.12f)))
+                Box(Modifier.offset(x=position).width(width).height(high).clip(CircleShape).background(p.accent.copy(alpha=.12f)))
                 Row{
                     names.forEachIndexed{i,t->
                         val active=i==s.tab
                         val selection by animateFloatAsState(if(active)1f else 0f,if(s.motion)tween(160) else snap())
                         // Follow the animated palette directly, without a second delayed color transition.
                         val ink=lerp(p.ink,p.accent,selection)
-                        Column(Modifier.width(width).height(59.dp).semantics{selected=active}.press(t){
+                        Column(Modifier.width(width).height(high).semantics{selected=active}.press(t){
                             focus.clearFocus()
                             if(i!=s.tab){
                                 s.tab=i
@@ -207,7 +211,7 @@ import milton.assets.*
                             }
                         },verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                             Glyph(icons[i],22,ink)
-                            Text(t,fontSize=12.sp,lineHeight=17.sp,color=ink,fontWeight=FontWeight.Medium)
+                            if(labels)Text(t,softWrap=false,fontSize=12.sp,lineHeight=17.sp,color=ink,fontWeight=FontWeight.Medium)
                         }
                     }
                 }

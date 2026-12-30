@@ -31,6 +31,24 @@ internal class Comics(private val file:File,private val pool:PagePool):Pdf {
         imageOrder(zip.entries().asSequence().map{it.name}.toList())
     }
     override val count=names.size.also{require(it in 1..5000)}
+    override val printed get()=false
+    @Volatile private var last=1.5f
+    override fun ratio(index:Int)=last
+    override suspend fun tile(index:Int,box:androidx.compose.ui.geometry.Rect,width:Int):ImageBitmap?=pool.direct{
+        val data=bytes(index)
+        val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        BitmapFactory.decodeByteArray(data,0,data.size,opts)
+        // The shared rendering may already hold every pixel in the scan.
+        if(opts.outWidth<=0||opts.outWidth<=baseWidth)return@direct null
+        val region=android.graphics.Rect((box.left*opts.outWidth).toInt(),(box.top*opts.outHeight).toInt(),
+            (box.right*opts.outWidth).toInt().coerceAtMost(opts.outWidth),(box.bottom*opts.outHeight).toInt().coerceAtMost(opts.outHeight))
+        @Suppress("DEPRECATION") val decoder=android.graphics.BitmapRegionDecoder.newInstance(data,0,data.size,false)?:return@direct null
+        try{
+            var sample=1
+            while(region.width()/(sample*2)>=box.width*width||region.width().toLong()*region.height()/(sample*sample)>12_000_000)sample*=2
+            decoder.decodeRegion(region,BitmapFactory.Options().apply{inSampleSize=sample})?.asImageBitmap()
+        }finally{decoder.recycle()}
+    }
     override val baseWidth=if(pool.budget<20L*1024*1024)760 else 1080
     private fun bytes(n:Int)=if(!rar)ZipFile(file).use{it.readBounded(names[n])}else Archive(file).use{archive->
         val header=archive.fileHeaders.first{it.fileName==names[n]}
@@ -51,6 +69,6 @@ internal class Comics(private val file:File,private val pool:PagePool):Pdf {
     fun cover()=decodePicture(bytes(0),300)
     override fun cached(index:Int,width:Int)=pool.peek(PageKey(file.name,index,width))
     override suspend fun render(index:Int,width:Int)=pool.load(PageKey(file.name,index,width)){
-        decodePicture(bytes(index),width)
+        decodePicture(bytes(index),width).also{last=it.height.toFloat()/it.width}
     }
 }

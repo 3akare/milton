@@ -94,40 +94,8 @@ internal fun Modifier.pageTaps(s:State)=pointerInput(s){
     }
 }
 
-internal fun Modifier.pinch(s:State)=pointerInput(s){
-    awaitEachGesture{
-        awaitFirstDown(false)
-        do{
-            val event=awaitPointerEvent(PointerEventPass.Initial)
-            if(event.changes.count{it.pressed}>=2){
-                val scale=event.calculateZoom()
-                if(scale.isFinite())s.zoom=(s.zoom*scale).coerceIn(1f,3f)
-                event.changes.forEach{it.consume()}
-            }
-        }while(event.changes.any{it.pressed})
-    }
-}
-
-@Composable internal fun FixedPage(s:State,pdf:Pdf,n:Int,viewport:Dp,continuous:Boolean){
-    val horizontal=rememberScrollState()
-    val vertical=rememberScrollState()
-    val zoom=s.zoom
-    val actions=Modifier.pointerInput(s,n){
-        detectTapGestures(onTap={s.chrome=!s.chrome},onDoubleTap={
-            s.zoom=if(s.zoom>1f)1f else 2f
-            s.tick()
-        },onLongPress={s.panel=Panel.Notes})
-    }
-    Box((if(continuous)Modifier.fillMaxWidth() else Modifier.fillMaxSize().verticalScroll(vertical).padding(vertical=70.dp))
-        .then(actions).horizontalScroll(horizontal),contentAlignment=Alignment.Center){
-        PdfView(pdf,n,if(zoom>1.18f)minOf(1850,pdf.baseWidth*2) else pdf.baseWidth,
-            Modifier.width(viewport*zoom).then(if(continuous)Modifier.heightIn(min=viewport*.85f) else Modifier))
-    }
-}
-
-@Composable internal fun Continuous(s:State,b:Book,layout:Layout?,viewport:Dp){
+@Composable internal fun Continuous(s:State,b:Book,layout:Layout){
     val positions=remember(b,s.requestScroll,layout){
-        if(b.pdf!=null)IntArray(b.count){it} else
             (b.starts.toList()+b.source?.chapters.orEmpty().map{it.start}+
                 b.source?.pictures.orEmpty().map{it.at}+s.position).distinct().sorted().toIntArray()
     }
@@ -145,15 +113,13 @@ internal fun Modifier.pinch(s:State)=pointerInput(s){
                 if(i!=null && s.reader===b && positions[i]!=s.position)s.jump(positions[i],fromScroll=true)
             }
         }
-        LazyColumn(state=state,modifier=Modifier.fillMaxSize().then(if(layout==null)Modifier.pinch(s) else Modifier.pageTaps(s)),
+        LazyColumn(state=state,modifier=Modifier.fillMaxSize().pageTaps(s),
             contentPadding=PaddingValues(top=76.dp,bottom=148.dp),horizontalAlignment=Alignment.CenterHorizontally,
-            verticalArrangement=Arrangement.spacedBy(if(layout!=null)8.dp else 4.dp)){
+            verticalArrangement=Arrangement.spacedBy(8.dp)){
             items(positions.size,key={positions[it]}){i->
                 val n=positions[i]
-                if(layout!=null){
-                    val leaf=remember(n,positions){layout.block(n,positions.getOrNull(i+1)?:b.length)}
-                    ReadText(s,b,leaf,layout,n)
-                }else FixedPage(s,checkNotNull(b.pdf),n,viewport,true)
+                val leaf=remember(n,positions){layout.block(n,positions.getOrNull(i+1)?:b.length)}
+                ReadText(s,b,leaf,layout,n)
             }
         }
     }

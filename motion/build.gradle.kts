@@ -15,9 +15,13 @@ kotlin {
             implementation(compose.material3)
             implementation(compose.components.resources)
         }
+        // Parses CommonMark on both JVM targets. BSD 2-Clause.
+        val markdown=listOf("commonmark","commonmark-ext-gfm-tables","commonmark-ext-gfm-strikethrough","commonmark-ext-task-list-items")
+            .map{"org.commonmark:$it:0.24.0"}
         androidMain { kotlin.srcDir("src/jvmShared/kotlin") }
         getByName("desktopMain").kotlin.srcDir("src/jvmShared/kotlin")
         androidMain.dependencies {
+            markdown.forEach{implementation(it)}
             implementation("androidx.activity:activity-compose:1.10.1")
             implementation("androidx.profileinstaller:profileinstaller:1.4.0")
             implementation(files(".voices/sherpa.aar"))
@@ -25,7 +29,7 @@ kotlin {
             implementation("com.github.junrar:junrar:8.1.2")
             implementation("org.slf4j:slf4j-api:2.0.17")
         }
-        val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs) } }
+        val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs);markdown.forEach{implementation(it)} } }
     }
 }
 android {

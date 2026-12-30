@@ -25,23 +25,6 @@ import milton.assets.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.platform.LocalDensity
 
-@Composable internal fun PdfView(pdf:Pdf,index:Int,width:Int,mod:Modifier){
-    var image by remember(pdf,index,width){mutableStateOf(pdf.cached(index,width))}
-    val fallback=remember(pdf,index,width){
-        if(width>pdf.baseWidth)pdf.cached(index,pdf.baseWidth) else if(width>160)pdf.cached(index,160) else null
-    }
-    var waiting by remember(pdf,index,width){mutableStateOf(false)}
-    if(image==null && fallback==null)LaunchedEffect(pdf,index,width){delay(160);waiting=true}
-    var failed by remember(pdf,index,width){mutableStateOf(false)}
-    LaunchedEffect(pdf,index,width){
-        try {if(image==null)image=pdf.render(index,width)}catch(e:CancellationException){throw e}catch(e:Exception){failed=true}
-    }
-    Box(mod,contentAlignment=Alignment.Center){
-        val ready=image?:fallback
-        if(ready!=null) Image(ready,"Page ${index+1}",Modifier.fillMaxWidth(),contentScale=ContentScale.FillWidth)
-        else if(failed) Detail("Page unavailable") else if(waiting)CircularProgressIndicator(Modifier.size(28.dp))
-    }
-}
 /** Reuse measured pages on a return trip to the library, including a quick
  * switch between books. A geometry or typography change invalidates the set. */
 @Composable internal fun BoxWithConstraintsScope.readingLayout(s:State,b:Book?):Layout?{
@@ -82,14 +65,14 @@ import androidx.compose.ui.platform.LocalDensity
     val saved=s.item("bookmark$id")=="1"
     val marked=s.item("highlight$id")=="1"
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)){
-        val viewport=maxWidth
         DisposableEffect(layout){s.turns.clear();onDispose{}}
         val pos=s.position.coerceIn(0,b.length-1)
+        val zoomed by remember(s){derivedStateOf{s.zoom>1.001f}}
         val next=if(s.continuous && layout!=null){
             if(s.page+1<b.count)b.offset(s.page+1) else b.length
         }else layout?.page(pos)?.next ?: pos+1
-        LaunchedEffect(b,pos,layout,s.reader,s.zoom,s.active,s.batterySaver){
-            if(s.reader!==b || s.zoom>1f || !s.active || s.batterySaver)return@LaunchedEffect
+        LaunchedEffect(b,pos,layout,s.reader,zoomed,s.active,s.batterySaver){
+            if(s.reader!==b || zoomed || !s.active || s.batterySaver)return@LaunchedEffect
             // A quick swipe or scrub cancels the old neighborhood before doing work.
             delay(90)
             if(b.pdf!=null){
@@ -102,74 +85,136 @@ import androidx.compose.ui.platform.LocalDensity
                         b.pdf.warm(pos+2*direction)
                     }
                 }
+                // Have the words ready for selection and column zoom.
+                if(b.pdf.printed)try{b.pdf.layer(pos)}catch(e:CancellationException){throw e}catch(_:Exception){}
             }else if(!s.continuous)layout?.warm(next)
         }
-        fun turn(direction:Int){
+        fun after(at:Int)=if(s.continuous && layout!=null){
+            b.section(at).let{if(it+1<b.count)b.offset(it+1) else b.length}
+        }else layout?.page(at)?.next?:at+1
+        fun before(at:Int)=if(s.continuous)b.offset((b.section(at)-1).coerceAtLeast(0))
+            else s.turns.lastOrNull()?:layout?.previous(at)?:at-1
+        // Gestures outrun recomposition, so always work from the live position.
+        fun turn(direction:Int):Boolean {
+            val at=s.position
             if(direction>0){
-                if(next>=b.length){
+                val to=after(at)
+                if(to>=b.length){
                     s.put("done:"+b.id,"1")
                     s.message=if(b.cover==0)"End of book" else "End of sample"
-                    return
+                    return false
                 }
-                s.turns.add(pos)
-                s.jump(next,true)
-            }else if(pos>0){
-                val previous=if(s.continuous)b.offset((s.page-1).coerceAtLeast(0))
-                    else s.turns.removeLastOrNull() ?: layout?.previous(pos) ?: pos-1
-                s.jump(previous,true)
+                s.turns.add(at)
+                s.jump(to,true)
+            }else {
+                if(at<=0)return false
+                val to=before(at)
+                s.turns.removeLastOrNull()
+                s.jump(to,true)
+            }
+            return true
+        }
+        val density=LocalDensity.current.density
+        // A sliver of background separates two white pages in motion.
+        val span=constraints.maxWidth.toFloat().coerceAtLeast(1f)+14*density
+        val scope=rememberCoroutineScope()
+        val delta=remember(layout,s.continuous){mutableFloatStateOf(0f)}
+        val slide=remember(b,layout,s.continuous){object{
+            var job:Job?=null
+            var pending=0
+            var revision=-1
+            var held=false
+            var from=0f
+        }}
+        // Land the turn that is still settling. The page keeps its place under the
+        // finger, so quick swipes flow into each other and none is lost.
+        fun land(){
+            slide.job?.cancel()
+            slide.job=null
+            val way=slide.pending
+            slide.pending=0
+            if(way!=0 && s.requestScroll==slide.revision && s.reader===b && turn(way)){
+                slide.revision=s.requestScroll
+                delta.floatValue+=way*span
             }
         }
-        val width=constraints.maxWidth.toFloat().coerceAtLeast(1f)
-        val density=LocalDensity.current.density
-        val scope=rememberCoroutineScope()
-        var delta by remember(pos,layout,s.continuous){mutableFloatStateOf(0f)}
-        var settling by remember{mutableStateOf<Job?>(null)}
-        val side by remember(pos,layout,s.continuous){derivedStateOf{delta.compareTo(0f)}}
-        fun settle(direction:Int){
-            settling?.cancel()
-            val revision=s.requestScroll
-            val target=if(direction>0&&next<b.length || direction<0&&pos>0)-direction*width else 0f
-            if(s.continuous||!s.motion||target==delta){
-                delta=0f
+        fun settle(direction:Int,velocity:Float=0f){
+            land()
+            val can=if(direction>0)after(s.position)<b.length else direction<0&&s.position>0
+            if(s.continuous||!s.motion){
+                delta.floatValue=0f
                 if(direction!=0)turn(direction)
                 return
             }
-            settling=scope.launch{
-                val fraction=(kotlin.math.abs(target-delta)/width).coerceAtMost(1f)
-                animate(delta,target,animationSpec=tween(90+(130*fraction).toInt(),easing=LinearOutSlowInEasing)){x,_->delta=x}
-                if(s.requestScroll==revision && s.reader===b && direction!=0)turn(direction)
-                delta=0f
+            if(direction!=0&&!can)turn(direction)
+            val way=if(can)direction else 0
+            slide.pending=way
+            slide.revision=s.requestScroll
+            slide.job=scope.launch{
+                // Carry the finger's speed into a spring that never overshoots the page.
+                animate(delta.floatValue,-way*span,velocity,spring(1f,if(way==0)520f else 340f,1f)){x,_->
+                    delta.floatValue=if(way==0)x else x.coerceIn(-span,span)
+                }
+                slide.job=null
+                land()
+                delta.floatValue=0f
+            }
+        }
+        LaunchedEffect(s.requestScroll){
+            // Contents, search or a bookmark moved the book during a turn.
+            if(slide.revision!=s.requestScroll && !slide.held){
+                slide.job?.cancel()
+                slide.job=null
+                slide.pending=0
+                delta.floatValue=0f
             }
         }
         val gesture=Modifier.draggable(rememberDraggableState{dx->
-            val d=delta+dx
-            delta=d.coerceIn(if(next>=b.length)0f else -width,if(pos==0)0f else width)
-        },Orientation.Horizontal,enabled=s.zoom==1f&&s.selection==null,
-            onDragStarted={settling?.cancel()},
+            val d=delta.floatValue
+            // Past the first or last page the sheet follows with resistance.
+            val stuck=if(d+dx>0)s.position<=0 else after(s.position)>=b.length
+            delta.floatValue=if(stuck)(d+dx*(.42f*(1-kotlin.math.abs(d)/(span*.3f)).coerceIn(0f,1f))) else (d+dx).coerceIn(-span,span)
+        },Orientation.Horizontal,enabled=s.selection==null&&s.grab==null,
+            onDragStarted={slide.held=true;land();slide.from=delta.floatValue},
             onDragStopped={velocity->
+                slide.held=false
+                val d=delta.floatValue
                 val speed=velocity/density
+                val flick=-speed.compareTo(0f)
+                val way=-d.compareTo(0f)
                 settle(when{
-                    kotlin.math.abs(speed)>630 && kotlin.math.abs(delta)>6*density && speed*delta>0 -> -delta.compareTo(0f)
-                    kotlin.math.abs(delta)>width*.23f && speed*delta.compareTo(0f)>-320 -> -delta.compareTo(0f)
+                    // A flick counts from where the finger landed, even mid-turn.
+                    kotlin.math.abs(speed)>280 && (slide.from-d)*flick>5*density ->
+                        if(way==0||way==flick||slide.from*way<0)flick else 0
+                    kotlin.math.abs(d)>span*.3f && way==flick || kotlin.math.abs(d)>span*.45f&&kotlin.math.abs(speed)<280 -> way
                     else->0
-                })
+                },velocity)
             })
-        if(s.continuous)Continuous(s,b,layout,viewport)
-        else Box(Modifier.fillMaxSize().clipToBounds().then(gesture).then(if(b.pdf!=null)Modifier.pinch(s) else Modifier)){
-            val adjacent=when {
-                side<0 && next<b.length -> next
-                side>0 && pos>0 -> remember(pos,layout){s.turns.lastOrNull() ?: layout?.previous(pos) ?: pos-1}
-                else -> null
+        val pageActions=Modifier.semantics{customActions=listOf(
+            CustomAccessibilityAction("Next page"){settle(1);true},
+            CustomAccessibilityAction("Previous page"){settle(-1);true})}
+        if(s.continuous){if(b.pdf!=null)FixedColumn(s,b,b.pdf) else if(layout!=null)Continuous(s,b,layout)}
+        else Box(Modifier.fillMaxSize().clipToBounds().then(pageActions).then(gesture)){
+            // Both neighbors are laid out while the page is still, so the first
+            // frame of a swipe only moves layers.
+            var idle by remember(layout){mutableIntStateOf(-1)}
+            LaunchedEffect(pos,layout){
+                if(!s.batterySaver){delay(140);layout?.warm(next);layout?.warmPrevious(pos,s.turns.lastOrNull())}
+                idle=pos
             }
-            for(n in listOfNotNull(pos,adjacent))key(n){
-                val origin=if(n==pos)0f else if(n>pos)width else -width
-                Box(Modifier.fillMaxSize().graphicsLayer{translationX=origin+delta}.clipToBounds()){
+            val side by remember(delta){derivedStateOf{delta.floatValue.compareTo(0f)}}
+            val previous=if(pos>0&&(side>0||idle==pos))remember(pos,layout){before(pos)} else null
+            val following=if(next<b.length&&(side<0||idle==pos))next else null
+            for(n in listOfNotNull(previous,pos,following))key(n){
+                val origin=if(n==pos)0f else if(n>pos)span else -span
+                Box(Modifier.fillMaxSize().graphicsLayer{translationX=origin+delta.floatValue}.clipToBounds()
+                    .then(if(n==pos)Modifier else Modifier.clearAndSetSemantics{})){
                     if(layout!=null){
                         Column(Modifier.fillMaxSize().pageTaps(s).verticalScroll(rememberScrollState()).padding(top=72.dp,bottom=128.dp),
                             horizontalAlignment=Alignment.CenterHorizontally){
                             ReadText(s,b,layout.page(n),layout,n)
                         }
-                    }else if(b.pdf!=null)FixedPage(s,b.pdf,n,viewport,false)
+                    }else if(b.pdf!=null)FixedPage(s,b,b.pdf,n,n==pos)
                 }
             }
         }
@@ -196,8 +241,7 @@ import androidx.compose.ui.platform.LocalDensity
             exit=fadeOut(tween(ms*125))+slideOutVertically(tween(ms*155)){it/5}){
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg)))
                 .padding(12.dp,12.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    Tap(Res.drawable.icarrowleft,"Previous page"){settle(-1)}
+                Row(Modifier.padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically){
                     var target by remember(pos){mutableStateOf(pos.toFloat())}
                     var scrubbing by remember(pos){mutableStateOf(false)}
                     val progress by animateFloatAsState(target,if(s.motion&&!scrubbing)tween(210) else snap())
@@ -211,17 +255,16 @@ import androidx.compose.ui.platform.LocalDensity
                         onValueChangeFinished={
                             scrubbing=false
                             val index=(target+.5f).toInt().coerceIn(0,b.length-1)
-                            if(b.pdf!=null)s.move(index)
+                            if(b.pdf!=null)s.leap(index)
                             else{
                                 var offset=index
                                 while(offset>0&&!b.text[offset-1].isWhitespace())offset--
-                                s.jump(offset)
+                                s.leap(offset)
                                 target=offset.toFloat()
                             }
                         })
                     }
                     Detail(if(b.pdf==null)"  "+b.label(target.toInt()) else " ${(target+.5f).toInt()+1}/${b.count}",12)
-                    Tap(Res.drawable.icarrowright,"Next page"){settle(1)}
                 }
                 Row(Modifier.frost().padding(6.dp,4.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.iclist,"Contents"){s.panel=Panel.Contents}
@@ -240,28 +283,25 @@ import androidx.compose.ui.platform.LocalDensity
                             }
                         }
                     }else{
+                        if(b.pdf.printed)Tap(Res.drawable.icsearch,"Find text"){s.panel=Panel.Find}
                         Tap(Res.drawable.icsettings,"Appearance"){s.panel=Panel.Appearance}
-                        Tap(Res.drawable.iczoomout,"Zoom out"){s.zoom=(s.zoom-.5f).coerceAtLeast(1f)}
-                        Tap(Res.drawable.iczoomin,"Zoom in"){s.zoom=(s.zoom+.5f).coerceAtMost(3f)}
+                        Tap(Res.drawable.iczoomout,"Zoom out"){s.zoomStep=-1}
+                        Tap(Res.drawable.iczoomin,"Zoom in"){s.zoomStep=1}
                     }
                     Tap(Res.drawable.icnotebookpen,"Notes"){s.panel=Panel.Notes}
                 }
             }
         }
-        s.selection?.let{selection->
-            Row(Modifier.align(Alignment.BottomCenter).padding(bottom=138.dp).frost().padding(horizontal=12.dp),
-                horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(if(selection in s.passages(b))"Remove" else "Highlight",Modifier.press("Highlight selection"){s.savePassage()}.padding(12.dp))
-                Text("Define",Modifier.press("Define selected word"){
-                    s.define(b.text.substring(selection.at,selection.end).trim().take(120))
-                }.padding(12.dp))
-                Tap(Res.drawable.icbookmark,"Save passage"){
-                    s.pin(b,selection.at,selection.at,b.text.substring(selection.at,selection.end))
-                    s.clearSelection()
-                }
-                Tap(Res.drawable.icheadphones,"Listen from selection"){s.listen(selection.at)}
-                Tap(Res.drawable.icx,"Clear selection"){s.clearSelection()}
-            }
+        val picked=s.selection!=null||s.grab!=null||s.held!=null
+        AnimatedVisibility(s.origins!=null&&s.chrome&&!picked,Modifier.align(Alignment.BottomCenter).padding(bottom=134.dp),
+            enter=fadeIn(tween(ms*160)),exit=fadeOut(tween(ms*120))){
+            val last=remember{mutableIntStateOf(0)}
+            s.origins?.let{last.intValue=it}
+            Text("Back to "+b.label(last.intValue).replaceFirstChar{it.lowercase()},Modifier.press("Go back"){
+                s.origins?.let{s.jump(it)}
+                s.origins=null
+            }.frost().padding(18.dp,12.dp),fontSize=14.sp)
         }
+        if(picked)SelectionBar(s,b,Modifier.align(Alignment.BottomCenter).padding(bottom=134.dp))
     }
 }

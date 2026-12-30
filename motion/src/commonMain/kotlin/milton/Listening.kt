@@ -15,13 +15,16 @@ import kotlinx.coroutines.*
 import milton.assets.*
 
 internal data class Pin(val at:Int,val start:Int,val label:String)
-internal data class Cue(val at:Int,val words:String)
+internal data class Cue(val at:Int,val words:String,val say:String=words)
 internal interface Narrator {
     fun prepare(text:String,next:String?,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit)
     fun transport(playing:Boolean,speed:Float)
     fun stop()
 }
 
+private val shortForms=setOf("Mr.","Mrs.","Ms.","Dr.","Prof.","St.","Fig.","Figs.","Eq.","Eqs.","Sec.","Ref.","Refs.","No.","Vol.",
+    "pp.","vs.","cf.","e.g.","i.e.","al.","approx.","ca.")
+private val captions=setOf("Figure","Fig.","Table","Algorithm","Listing","Section","Chapter")
 // Keep the original offsets. Bound the network's input even for unpunctuated OCR.
 internal fun cues(text:String):List<Cue> = buildList {
     var i=0
@@ -30,19 +33,28 @@ internal fun cues(text:String):List<Cue> = buildList {
         if(i>=text.length)break
         val start=i
         var space=-1
+        var comma=-1
         while(i<text.length){
             val c=text[i++]
-            if(c.isWhitespace())space=i
+            if(c.isWhitespace()){
+                if(i-2>start && text[i-2] in ",;:—")comma=i
+                space=i
+            }
             if(c in ".!?…"){
                 while(i<text.length && i-start<128 && text[i] in "”’\"')")i++
                 if(i==text.length||text[i].isWhitespace()){
-                    val last=text.substring(maxOf(start,space),i)
-                    if(last !in listOf("Mr.","Mrs.","Ms.","Dr.","Prof.","St.") && !(last.length==2 && last.first().isLetter()))break
+                    val last=text.substring(maxOf(start,space),i).trimStart('(','[')
+                    // "Figure 1." labels a caption. It does not end a sentence.
+                    val label=last.length<6 && last.dropLast(1).all{it.isDigit()} &&
+                        text.substring(start,maxOf(start,space)).trim() in captions
+                    if(!label && last !in shortForms && !(last.length==2 && last.first().isLetter()))break
                 }
             }
             if(c=='\n' && (i==text.length||text[i]=='\n'))break
             if(i-start>=128){
-                if(space>start)i=space
+                // A clause boundary sounds more natural than the last word that fits.
+                if(comma-start>56)i=comma
+                else if(space>start)i=space
                 else if(c.isHighSurrogate())i--
                 break
             }
@@ -50,6 +62,15 @@ internal fun cues(text:String):List<Cue> = buildList {
         val words=text.substring(start,i).trimEnd()
         if(words.any{it.isLetterOrDigit()})add(Cue(start,words))
     }
+}
+
+/** The cue that best matches words saved by an earlier version. */
+internal fun passage(list:List<Cue>,label:String):Int? {
+    fun plain(t:String)=t.filter{it.isLetterOrDigit()}.lowercase()
+    val want=plain(label)
+    if(want.length<4)return null
+    return list.indexOfFirst{plain(it.words).let{w->w.startsWith(want.take(28))||want.startsWith(w)&&w.length>12}}.takeIf{it>=0}
+        ?:list.indexOfFirst{plain(it.words).contains(want.take(18))}.takeIf{it>=0}
 }
 
 @Composable internal fun Listening(s:State,b:Book){
@@ -77,9 +98,16 @@ internal fun cues(text:String):List<Cue> = buildList {
         if(b.pdf!=null)s.jump(page)
         try{
             val from=requested
-            val data=withContext(Dispatchers.Default){
+            val (data,layered)=withContext(Dispatchers.Default){
+                val layer=b.pdf?.layer(page)
+                if(layer!=null){
+                    val flow=layer.spoken
+                    return@withContext cues(flow.text).map{Cue(PageAnchor+flow.map[it.at],it.words,speech(it.words))}
+                        .filter{cue->cue.say.any{it.isLetterOrDigit()}} to true
+                }
                 val source=b.pdf?.extract(page)?:b.text
-                val parts=cues(source)
+                val quiet=b.source?.quiet.orEmpty()
+                val parts=cues(source).filter{cue->quiet.none{cue.at in it.at until it.end}}
                 // A selection or saved line may start inside a longer sentence.
                 val hit=parts.indexOfLast{it.at<=from}
                 val cue=parts.getOrNull(hit)
@@ -89,12 +117,23 @@ internal fun cues(text:String):List<Cue> = buildList {
                     parts.toMutableList().apply{
                         set(hit,Cue(cue.at,cue.words.take(split).trimEnd()))
                         add(hit+1,Cue(from,cue.words.drop(split)))
-                    }
-                }else parts
+                    } to false
+                }else parts to false
             }
             lines=data
             index=data.indexOfLast{it.at<=requested}.coerceAtLeast(0)
-            if(data.isEmpty()){
+            if(layered && requested in 1 until PageAnchor && s.speakHint.isNotEmpty()){
+                // A 0.5 pin counted characters in differently ordered text. Trust its words.
+                val match=passage(data,s.speakHint)
+                index=match?:0
+                if(match==null)s.playing=false
+            }
+            s.speakHint=""
+            if(data.isEmpty() && layered && page+1<b.count){
+                // Only figures, code or references here. Carry on without an empty pause.
+                requested=0
+                page++
+            }else if(data.isEmpty()){
                 error="No readable text here. Scanned pages need OCR."
                 s.playing=false
             }else scroll.scrollToItem(index)
@@ -117,7 +156,7 @@ internal fun cues(text:String):List<Cue> = buildList {
         if(b.pdf==null)s.jump(cue.at) else s.put("speech:"+b.id,"$page:${cue.at}")
         ready=false
         if(engine==null){error="Audio is unavailable in this preview.";s.playing=false;return@LaunchedEffect}
-        engine.prepare(cue.words,list.getOrNull(index+1)?.words,voice,
+        engine.prepare(cue.say,list.getOrNull(index+1)?.say,voice,
             ready={ready=true},
             ended={seek(index+1)},
             failed={error="Audio unavailable. Check free space and tap play to retry.";s.playing=false})
@@ -159,8 +198,8 @@ internal fun cues(text:String):List<Cue> = buildList {
             Detail(if(!ready&&error.isEmpty())"Preparing audio…" else b.label(at))
         }
         Row(Modifier.padding(bottom=14.dp).frost().padding(8.dp,6.dp),verticalAlignment=Alignment.CenterVertically){
-            Box(Modifier.size(48.dp).press("Change speed"){rate=(rate+1)%3;s.put("speed",rate.toString())},contentAlignment=Alignment.Center){
-                Text(listOf("1×","1.5×","2×")[rate])
+            Box(Modifier.heightIn(min=48.dp).widthIn(min=48.dp).press("Change speed"){rate=(rate+1)%3;s.put("speed",rate.toString())},contentAlignment=Alignment.Center){
+                Text(listOf("1×","1.5×","2×")[rate],softWrap=false)
             }
             Tap(Res.drawable.icprev,"Previous sentence"){if(index>0||page>0)seek(index-1)}
             Box(Modifier.background(p.accent,CircleShape)){

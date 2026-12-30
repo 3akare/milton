@@ -27,12 +27,29 @@ internal interface Pdf {
     fun cached(index:Int,width:Int):ImageBitmap?=null
     suspend fun extract(index:Int):String=""
     suspend fun render(index:Int,width:Int):ImageBitmap
+    /** Page height over width. A guess is fine until the page has been opened. */
+    fun ratio(index:Int):Float=1.414f
+    /** Redraw part of a page, given as fractions, as if the page were [width] pixels wide. */
+    suspend fun tile(index:Int,box:androidx.compose.ui.geometry.Rect,width:Int):ImageBitmap?=null
+    /** False for comics and photographs, which should keep their own colors. */
+    val printed:Boolean get()=true
+    /** Positioned text in reading order. Null when a page has none or extraction is denied. */
+    suspend fun layer(index:Int):PageText?=null
+    /** A page analyzed earlier, without waiting. */
+    fun known(index:Int):PageText?=null
+    /** Heading.start holds the page index. */
+    suspend fun outline():List<Heading> = emptyList()
 }
+/** Speech and pin offsets at or above this refer to [PageText]. Smaller values
+ * were saved by 0.5 against its flat page text and are matched by their words. */
+internal const val PageAnchor=1_000_000
 
 internal data class Emphasis(val start:Int,val end:Int,val tag:String)
 internal data class Heading(val start:Int,val title:String)
 internal data class Illustration(val at:Int,val path:String,val description:String)
-internal class TextSource(val text:String,val marks:List<Emphasis> = emptyList(),val chapters:List<Heading> = emptyList(),val pictures:List<Illustration> = emptyList())
+internal class TextSource(val text:String,val marks:List<Emphasis> = emptyList(),val chapters:List<Heading> = emptyList(),val pictures:List<Illustration> = emptyList(),
+    /** Shown but not read aloud, such as listings and tables. */
+    val quiet:List<Passage> = emptyList())
 
 internal data class Book(
     val id:String, val title:String, val author:String, val cover:Int, val chapter:String,
@@ -107,8 +124,12 @@ internal class State(
     var listening by mutableStateOf(false)
     var speakFrom by mutableIntStateOf(0)
     var playing by mutableStateOf(false)
-    fun listen(at:Int=position,line:Int?=null,autoplay:Boolean=true){
+    var speakHint=""
+    fun listen(at:Int=position,line:Int?=null,autoplay:Boolean=true,hint:String=""){
         val b=reader?:return
+        speakHint=hint
+        grab=null
+        held=null
         clearSelection()
         panel=null
         jump(at)
@@ -140,6 +161,42 @@ internal class State(
         message=if(adding)"Passage saved" else "Passage removed"
         tick()
     }
+    var grab by mutableStateOf<Grab?>(null)
+    var held by mutableStateOf<Quad?>(null)
+    var found by mutableStateOf<Found?>(null)
+    fun quads(b:Book)=item("quads:"+b.id).lines().mapNotNull{Quad.parse(it)}
+    fun addQuad(b:Book,g:Grab){
+        val label=g.words.replace(Regex("\\s+")," ").take(400)
+        val next=(quads(b)+Quad(g.page,g.rects,label)).sortedWith(compareBy({it.page},{it.rects.first().top}))
+        put("quads:"+b.id,next.joinToString("\n"))
+        message="Highlighted"
+        tick()
+    }
+    fun removeQuad(b:Book,q:Quad){
+        put("quads:"+b.id,quads(b).filterNot{it.toString()==q.toString()}.joinToString("\n"))
+        message="Highlight removed"
+        tick()
+    }
+    /** Where the reader was before a jump from Contents, search or the slider. */
+    var origins by mutableStateOf<Int?>(null)
+    fun leap(pos:Int,query:String=""){
+        val before=position
+        jump(pos,query=query)
+        origins=if(position==before)null else before
+    }
+    /** Changes with every open or back, so slow work can tell it is out of date. */
+    var visit=0
+        private set
+    var zoomStep by mutableIntStateOf(0)
+    var lastFind=""
+    private var words:Pair<String,MutableMap<Int,String>>?=null
+    /** Plain text of pages already searched, kept for the current book only. */
+    fun pageWords(b:Book)=words?.takeIf{it.first==b.id}?.second?:mutableMapOf<Int,String>().also{words=b.id to it}
+    var tint by mutableStateOf(load("tint")=="true")
+    var loadCover by mutableStateOf<(suspend (String)->ImageBitmap?)?>(null)
+    /** Progress of a system back gesture, so the page can lean out before it leaves. */
+    var leaving by mutableFloatStateOf(0f)
+    val covers=Covers()
     var selected by mutableStateOf<Book?>(null)
     var recent by mutableStateOf(load("recent")?:"2701")
     var reader by mutableStateOf<Book?>(null)
@@ -241,7 +298,7 @@ internal class State(
         val b=reader?:return
         if(!viaTurn)turns.clear()
         if(pos!=position)direction=if(pos>position)1 else -1
-        if(!fromScroll){requestScroll++;clearSelection()}
+        if(!fromScroll){requestScroll++;clearSelection();grab=null;held=null;found=null}
         position=pos.coerceIn(0,b.length-1)
         match=query
         if(!fromScroll)zoom=1f
@@ -250,6 +307,9 @@ internal class State(
         if(position==0)put("done:"+b.id,"")
     }
     fun open(b:Book,notes:Boolean=false) {
+        visit++
+        origins=null
+        if(b.id!=reader?.id&&b.id!=recent)lastFind=""
         if(b.stub){panel=null;hydrate(b,notes);return}
         if(listening)endListening()
         panel=null
@@ -264,7 +324,7 @@ internal class State(
         if(notes)panel=Panel.Notes
     }
     fun hasMarks(b:Book):Boolean{
-        if(item("pins:"+b.id).isNotEmpty()||item("ranges:"+b.id).isNotEmpty()||item("anchors:"+b.id).isNotEmpty())return true
+        if(item("quads:"+b.id).isNotEmpty()||item("pins:"+b.id).isNotEmpty()||item("ranges:"+b.id).isNotEmpty()||item("anchors:"+b.id).isNotEmpty())return true
         return (0 until b.count).any{annotated("${b.id}:$it")}
     }
     fun saved(b:Book):List<Int> {
@@ -281,7 +341,9 @@ internal class State(
         put(key,positions.joinToString(","))
     }
     fun back(){
+        visit++
         when {
+            panel==null&&(selection!=null||grab!=null||held!=null) -> {clearSelection();grab=null;held=null}
             panel!=null -> panel=null
             listening -> endListening()
             reader!=null -> reader=null
@@ -291,9 +353,21 @@ internal class State(
     }
     fun preferences(){
         mapOf("theme" to theme,"size" to size,"margin" to margin,"spacing" to spacing,
-            "continuous" to continuous,"feedback" to feedback,"reduce" to reduce,"sans" to sans).forEach{(k,v)->save(k,v.toString())}
+            "continuous" to continuous,"feedback" to feedback,"reduce" to reduce,"sans" to sans,"tint" to tint).forEach{(k,v)->save(k,v.toString())}
     }
     fun annotated(key:String)=item("note$key").isNotEmpty()||item("highlight$key")=="1"||item("bookmark$key")=="1"
+}
+
+/** Decoded cover thumbnails. Bounded, so a large shelf costs no more than a small one. */
+internal class Covers(private val limit:Int=60){
+    private val images=LinkedHashMap<String,ImageBitmap>()
+    fun peek(id:String)=images[id]
+    fun keep(id:String,image:ImageBitmap){
+        images.remove(id)
+        while(images.size>=limit)images.remove(images.keys.first())
+        images[id]=image
+    }
+    fun drop(id:String){images.remove(id)}
 }
 
 internal suspend fun Pdf.warm(index:Int){

@@ -26,60 +26,9 @@ import milton.State
 import java.io.File
 import java.util.UUID
 
-private class PdfEngine {
-    val pool=PagePool((Runtime.getRuntime().maxMemory()/8).coerceAtMost(36L*1024*1024))
-    private var active:File?=null
-    private var renderer:PdfRenderer?=null
+/** A refusal with a reason worth showing. */
+private class Refused(message:String):Exception(message)
 
-    fun open(file:File):PdfRenderer {
-        val fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)
-        return try { PdfRenderer(fd) } catch(e:Exception){fd.close();throw e}
-    }
-    // Called only under the pool's renderer mutex, never on the UI thread.
-    fun document(file:File):PdfRenderer {
-        if(active!=file || renderer==null){
-            close()
-            renderer=open(file)
-            active=file
-        }
-        return checkNotNull(renderer)
-    }
-    fun close(){
-        renderer?.close()
-        renderer=null
-        active=null
-    }
-}
-
-private class Pages(val file:File,val engine:PdfEngine):Pdf {
-    override val count=engine.open(file).use{it.pageCount}
-    // Leave room for the current page, its neighbors and small thumbnails.
-    override val baseWidth=when {
-        engine.pool.budget<14L*1024*1024->720
-        engine.pool.budget<22L*1024*1024->900
-        else->1080
-    }
-    override suspend fun extract(index:Int)=withContext(Dispatchers.IO){
-        com.tom_roush.pdfbox.pdmodel.PDDocument.load(file).use{doc->
-            check(doc.currentAccessPermission.canExtractContent())
-            com.tom_roush.pdfbox.text.PDFTextStripper().apply{
-                startPage=index+1;endPage=index+1;sortByPosition=true
-            }.getText(doc).replace(Regex("-\\r?\\n(?=[a-z])"),"")
-        }
-    }
-    private fun key(index:Int,width:Int)=PageKey(file.name,index,width)
-    override fun cached(index:Int,width:Int)=engine.pool.peek(key(index,width))
-    override suspend fun render(index:Int,width:Int)=engine.pool.load(key(index,width)){
-        engine.document(file).openPage(index).use{page->
-            val h=(width.toLong()*page.height/page.width).coerceIn(1,4000).toInt()
-            val bitmap=Bitmap.createBitmap(width,h,Bitmap.Config.ARGB_8888)
-            bitmap.eraseColor(android.graphics.Color.WHITE)
-            page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            bitmap.prepareToDraw()
-            bitmap.asImageBitmap()
-        }
-    }
-}
 class MainActivity:ComponentActivity(){
     private val engine=PdfEngine()
     private val voice by lazy { Voice(applicationContext){state?.playing=false} }
@@ -129,14 +78,14 @@ class MainActivity:ComponentActivity(){
         unregisterReceiver(powerChanges)
         super.onStop()
         engine.pool.clear()
-        cleanup.launch{engine.pool.releaseRenderer(engine::close)}
+        cleanup.launch{engine.release()}
     }
     override fun onDestroy(){
         voice.dispose()
         handler.removeCallbacks(flush)
         flush.run()
         engine.pool.clear()
-        cleanup.launch{engine.pool.releaseRenderer(engine::close);imports.withLock{catalog.close()};cleanup.cancel()}
+        cleanup.launch{engine.release();imports.withLock{catalog.close()};cleanup.cancel()}
         super.onDestroy()
     }
     private val prefs by lazy{getSharedPreferences("milton",MODE_PRIVATE)}
@@ -157,9 +106,9 @@ class MainActivity:ComponentActivity(){
     }
     private fun duplicate(f:File):File? {
         val hash=digest(f)
-        catalog.match(hash)?.let{File(shelf,it)}?.takeIf{it.isFile}?.let{return it}
+        catalog.matches(hash).map{File(shelf,it)}.firstOrNull{it.isFile&&it.extension==f.extension}?.let{return it}
         for(other in shelf.listFiles().orEmpty()){
-            if(other==f||other.length()!=f.length()||!prefs.contains("title:"+other.name))continue
+            if(other==f||other.extension!=f.extension||other.length()!=f.length()||!prefs.contains("title:"+other.name))continue
             val key="sha:"+other.name
             val saved=prefs.getString(key,null)?:digest(other).also{prefs.edit().putString(key,it).apply()}
             if(saved==hash)return other
@@ -173,8 +122,8 @@ class MainActivity:ComponentActivity(){
             "cbz","cbr"->Comics(f,engine.pool)
             else->null
         }
-        val edition=when(f.extension){"epub"->edition(f);"fb2"->fiction(f);else->null}
-        val source=edition?.source ?: if(pdf==null) TextSource(f.readText().replace("\r","").trim()) else null
+        val edition=when(f.extension){"epub"->edition(f);"fb2"->fiction(f);"md"->markdown(decodeText(f.readBytes()));else->null}
+        val source=edition?.source ?: if(pdf==null) plainText(decodeText(f.readBytes())) else null
         val pages=if(source==null)emptyList() else splitPages(source.text)
         val cover=try {
             when {
@@ -196,7 +145,7 @@ class MainActivity:ComponentActivity(){
         return b
     }
     private val catalog by lazy{Catalog(applicationContext)}
-    private val incoming=kotlinx.coroutines.channels.Channel<List<android.net.Uri>>(16)
+    private val incoming=kotlinx.coroutines.channels.Channel<List<android.net.Uri>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     private val refreshed=kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
     @Suppress("DEPRECATION")
     private fun accept(intent:Intent){
@@ -222,33 +171,33 @@ class MainActivity:ComponentActivity(){
         val hash=prefs.getString("sha:"+f.name,null)?:digest(f)
         catalog.record(f,b,hash)
         prefs.edit().putString("title:"+f.name,b.title).putString("sha:"+f.name,hash).apply()
-        runCatching{
-            b.artwork?.let{picture->
-                coverFile(f).outputStream().use{out->picture.asAndroidBitmap().compress(Bitmap.CompressFormat.WEBP,85,out)}
-            }
-        }
+        b.artwork?.let{store(f,it)}
         return b
     }
-    private fun compact(b:Book)=Book(b.id,b.title,b.author,0,b.title,emptyList(),artwork=b.artwork,
+    /** Decode a shelf cover on demand. Android may clear the cache at any time, so rebuild from the book. */
+    private suspend fun cover(id:String):androidx.compose.ui.graphics.ImageBitmap?=withContext(Dispatchers.IO){
+        val f=File(shelf,id)
+        val saved=coverFile(f)
+        if(saved.isFile)runCatching{return@withContext decodePicture(saved.readBytes(),300)}
+        if(!f.isFile)return@withContext null
+        val picture=runCatching{decode(f,"").artwork}.getOrNull()?:return@withContext null
+        store(f,picture)
+        picture
+    }
+    private fun store(f:File,picture:androidx.compose.ui.graphics.ImageBitmap)=runCatching{
+        @Suppress("DEPRECATION")
+        coverFile(f).outputStream().use{out->picture.asAndroidBitmap().compress(Bitmap.CompressFormat.WEBP,85,out)}
+    }
+    private fun compact(b:Book)=Book(b.id,b.title,b.author,0,b.title,emptyList(),
         indexedCount=b.count,indexedLength=b.length)
     private suspend fun importFile(uri:android.net.Uri,folder:Entry?=null):Book?=withContext(Dispatchers.IO){imports.withLock{
         if(folder!=null && catalog.seen(folder,shelf))return@withLock null
         val name=contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{
             if(it.moveToFirst())it.getString(0) else null
         }?:"Imported book"
-        val ext=when(val suffix=name.substringAfterLast('.',"").lowercase()){
-            "pdf","epub","fb2","cbz","cbr","txt"->suffix
-            else->when(contentResolver.getType(uri)){
-                "application/pdf"->"pdf"
-                "application/epub+zip"->"epub"
-                "text/plain"->"txt"
-                "application/x-fictionbook+xml"->"fb2"
-                "application/vnd.comicbook+zip","application/x-cbz"->"cbz"
-                "application/vnd.comicbook-rar","application/x-cbr"->"cbr"
-                else->error("Unknown file")
-            }
-        }
-        val limit=when(ext){"txt"->1;"fb2"->11;"pdf","cbz","cbr"->128;else->32}*1024*1024
+        val type=BookType.of(name,contentResolver.getType(uri))?:throw Refused("Milton can’t read this type of file yet")
+        val ext=type.suffix
+        val limit=type.megabytes*1024*1024
         val f=File(shelf,UUID.randomUUID().toString()+"."+ext)
         try{
             contentResolver.openInputStream(uri)!!.use{input->
@@ -260,7 +209,7 @@ class MainActivity:ComponentActivity(){
                         val n=input.read(buf)
                         if(n<0)break
                         total+=n
-                        require(total<=limit)
+                        if(total>limit)throw Refused("This file is larger than the ${type.megabytes} MB limit for ${ext.uppercase()}")
                         output.write(buf,0,n)
                     }
                 }
@@ -312,6 +261,7 @@ class MainActivity:ComponentActivity(){
             val f=File(shelf,b.id)
             if(f.exists()&&!f.delete())return@withLock false
             coverFile(f).delete()
+            state?.covers?.drop(b.id)
             catalog.forget(b.id)
             true
         }}
@@ -376,6 +326,7 @@ class MainActivity:ComponentActivity(){
                 }catch(_:Exception){s.message="This provider didn’t grant folder access"}
             }
             LaunchedEffect(Unit){
+                s.loadCover=::cover
                 s.addFolder={folder.launch(null)}
                 s.scanFolder={refreshed.trySend(Unit)}
                 s.unlink={
@@ -388,15 +339,17 @@ class MainActivity:ComponentActivity(){
                 s.removeBook={b->scope.launch{remove(s,b)}}
                 s.hydrate={b,notes->
                     openJob?.cancel()
+                    val visit=s.visit
                     openJob=scope.launch{
                         s.message="Opening book…"
                         try{
-                            val full=withContext(Dispatchers.IO){imports.withLock{decode(File(shelf,b.id),b.title)}}
+                            val full=withContext(Dispatchers.IO){decode(File(shelf,b.id),b.title)}
                             val idx=s.books.indexOfFirst{it.id==b.id}
                             if(idx>=0){
                                 s.books[idx]=full
-                                s.message=""
-                                s.open(full,notes)
+                                if(s.message=="Opening book…")s.message=""
+                                // A newer open or Back wins over a slow one.
+                                if(s.visit==visit)s.open(full,notes)
                             }
                         }catch(e:CancellationException){throw e}
                         catch(_:Exception){s.message="Can’t open this copy. Try importing the original."}
@@ -411,7 +364,7 @@ class MainActivity:ComponentActivity(){
                         runCatching{
                             val entry=catalog.saved(f)
                             if(entry==null)compact(index(f,title))
-                            else entry.copy(artwork=runCatching{decodePicture(coverFile(f).readBytes(),300)}.getOrNull())
+                            else entry
                         }.getOrNull()
                     }
                 }}
@@ -436,7 +389,7 @@ class MainActivity:ComponentActivity(){
                                 s.open(existing?:b)
                             }
                         }catch(e:CancellationException){throw e}
-                        catch(_:Exception){errors++;s.message="Couldn’t open this file. Check its format, size or encryption."}
+                        catch(e:Exception){errors++;s.message=(e as? Refused)?.message?:"Couldn’t open this file. It may be damaged, protected or empty."}
                     }
                     if(batch.size>1)s.message="$added added · $errors skipped · ${batch.size-errors-added} already saved"
                     storage(s)
@@ -449,7 +402,20 @@ class MainActivity:ComponentActivity(){
                     if(b.cover==0&&!b.stub&&b.id !in keep && s.reader!==b)s.books[i]=compact(b)
                 }
             }
-            BackHandler(s.reader!=null||s.panel!=null||s.tab!=0){s.back()}
+            LaunchedEffect(s.reader,s.position,s.playing,s.active){
+                // Long pages outlast the screen timeout. Let go after ten idle minutes.
+                val on=s.active&&(s.reader!=null||s.playing)
+                if(on)window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                if(on&&!s.playing)delay(600_000)
+                if(!on||!s.playing)window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            PredictiveBackHandler(s.reader!=null||s.panel!=null||s.tab!=0){progress->
+                val peek=s.reader!=null&&s.panel==null&&!s.listening
+                try{
+                    progress.collect{if(peek)s.leaving=it.progress}
+                    s.back()
+                }finally{s.leaving=0f}
+            }
             Milton(s){picker.launch(arrayOf("*/*"))}
         }
     }

@@ -132,6 +132,8 @@ fun main(){
     val out=File("build/review").apply{mkdirs()}
     checkPool()
     checkAnchors()
+    checkPages()
+    checkFormats()
     val s=State()
     val cueTest="Dr. Milton walked. Then came rain! "+"unbroken".repeat(40)
     val pieces=cues(cueTest)
@@ -170,6 +172,7 @@ fun main(){
         val type=FontFamily(Font(Res.font.novel))
         remember(measurer){
             checkFlow(s.books.first(),measurer,type)
+            checkKept(measurer,type)
             if(epub!=null){
                 check(epub.source!!.chapters.isNotEmpty())
                 val start=epub.source.chapters.firstOrNull{it.title.startsWith("CHAPTER I")}?.start?:0
@@ -330,9 +333,39 @@ fun main(){
         tap(40,170)
         hold("night",15)
         check(s.panel==null)
-        tap(353,741)
+        drag(300,326,72,326)
         hold("turn",11)
         check(s.position>0)
+        if(!movie){
+            // Three flicks, each starting before the last one has settled.
+            s.size=34
+            hold("flickSize")
+            s.jump(0)
+            hold("flickStart")
+            val start=s.turns.size
+            repeat(3){
+                fun flick(t:PointerEventType,x:Int){
+                    scene.sendPointerEvent(t,Offset(x*density,400*density),type=PointerType.Touch,timeMillis=clock/1000000)
+                }
+                flick(PointerEventType.Press,320)
+                for(x in listOf(280,220,150)){clock+=16000000;flick(PointerEventType.Move,x);scene.render(clock).close()}
+                flick(PointerEventType.Release,150)
+                clock+=16000000;scene.render(clock).close()
+            }
+            hold("flicks")
+            check(s.turns.size==start+3){"Quick swipes turned ${s.turns.size-start} of 3 pages at ${s.position} of ${s.reader?.length}"}
+            repeat(3){drag(80,326,313,326);hold("unflick")}
+            check(s.turns.size==start)
+            // A short nudge returns, and the start of the book resists.
+            val rest=s.position
+            drag(200,326,160,326)
+            hold("nudge")
+            check(s.position==rest)
+            s.size=20
+            hold("normalSize")
+            drag(300,326,72,326)
+            hold("ahead")
+        }
         tap(182,350,quick=true)
         hold("quiet",25)
         check(!s.chrome)
@@ -425,6 +458,11 @@ fun main(){
             }
             hold("zoom")
             check(s.zoom>1f)
+            s.jump(1)
+            s.message=""
+            hold("zoomReset")
+            check(s.zoom==1f)
+            checkZoom(s,scene,density,{clock},{frame(false)},{hold(it)})
             s.jump(1)
             s.continuous=true
             hold("fixedScroll")
