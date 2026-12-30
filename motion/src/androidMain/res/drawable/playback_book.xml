@@ -1,3 +1,6 @@
+<!-- The Newsreader M of the app icon, for the status bar and the notification. The thin outline keeps its fine strokes visible this small. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
-<path android:fillColor="#FFFFFFFF" android:pathData="M4 18V6h3.2L12 13.5 16.8 6H20v12h-2.8v-7.4L13 17h-2l-4.2-6.4V18z"/>
+    <group android:scaleX="0.156" android:scaleY="0.156" android:translateX="-10.464" android:translateY="-10.464">
+        <path android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineJoin="round" android:pathData="M198.63 182.84 209.27 186.59V189.2H169.66V186.59L180.57 183.24L175.08 109.04L176.02 109.17L142.9 190H133.93L99.94 109.78L100.88 109.64L96.46 182.97L107.43 186.59V189.2H78.73V186.59L89.5 182.97L94.86 105.03L83.68 100.61V98H114.46L145.1 171.27H143.36L173.54 98H203.18V100.61L192.34 104.16Z"/>
+    </group>
 </vector>

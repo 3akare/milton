@@ -8,12 +8,12 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 ## Where things stand
 
 - **Branch:** `claude/pensive-faraday-812wfc`. `main` is far behind.
-- **Before publishing 0.9:** every CI job passes, with `[stress]` in the commit message at least once. Then remove the line “Test build, for the voice” from `Settings.kt`, and push with `[release]`.
+- **How fast a phone makes speech:** open Settings and tap “Milton 0.9” at the bottom. Ask the owner for that line when they report slow listening.
 - **Rolling test build:** [Milton.apk](https://github.com/3akare/milton/releases/download/test/Milton.apk), refreshed by each push whose checks pass.
 - **Parked:** [books in the cloud](docs/cloud-sync.md) and the computer app, until about 3 January 2027. Do not ask about them before then.
 - **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms. The voice is under Open RAIL-M, which restricts some uses.
 - **Signing:** CI signs with the owner's permanent key ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. The owner should keep an offline copy. Losing it ends updates for every installed copy.
-- **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks. The speed of the owner's phone is still unknown. The test build shows it in Settings.
+- **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks. The speed of the owner's phone is still unknown. Settings can show it.
 
 | If you need to… | Start here |
 | --- | --- |

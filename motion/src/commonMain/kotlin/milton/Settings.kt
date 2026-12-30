@@ -61,10 +61,10 @@ import milton.assets.*
                     if(s.audioBytes>1048576)Line("Clear saved audio  ·  ${s.audioBytes/1048576} MB",Res.drawable.ictrash2){s.clearAudio()}
                 }
                 if(s.version.isNotEmpty())Section("About"){
-                    Text("Milton ${s.version}",Modifier.padding(vertical=8.dp))
+                    // A tap tells how fast this phone makes speech, for when someone reports that listening is slow.
+                    val told="Milton ${s.version}"
+                    Text(told,Modifier.press(told,.98f){s.narrator?.report?.takeIf{it.isNotEmpty()}?.let{s.message=it}}.padding(vertical=8.dp))
                     Hint("Everything you hear is spoken by a machine, on this phone. The voice is Supertonic 2 by Supertone.")
-                    // Test builds only. Remove before a release.
-                    s.narrator?.report?.takeIf{it.isNotEmpty()}?.let{Hint("Test build, for the voice: $it")}
                     if(s.licences!=null)Line("Licences"){s.panel=Panel.Licences}
                 }
             }

@@ -202,7 +202,9 @@ internal fun passage(list:List<Cue>,label:String):Int? {
 }
 
 /** What the lock screen and the notification show. */
-internal data class Now(val book:Book,val passage:String,val place:String,val playing:Boolean,val speed:Float)
+/** What the notification and the lock screen show. Every change redraws their buttons, and a tap during that is lost,
+ * so it leaves out the sentence being read. */
+internal data class Now(val book:Book,val place:String,val playing:Boolean,val speed:Float)
 /** Reads a book aloud. It runs on [scope] and never waits for a frame, because Android stops
  * drawing and recomposing when the screen turns off. */
 internal class Talk(private val s:State,private val b:Book,private val engine:Narrator?,private val scope:CoroutineScope){
@@ -291,7 +293,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         reading=scope.launch{begin(s.speakFrom);while(step()){}}
         scope.launch{snapshotFlow{s.playing to rate}.collect{drive()}}
         scope.launch{
-            snapshotFlow{if(!s.listening)null else Now(b,current?.words.orEmpty(),b.label(at),s.playing,speeds[rate])}.collect{s.announce(it)}
+            snapshotFlow{if(!s.listening)null else Now(b,b.label(at),s.playing,speeds[rate])}.collect{s.announce(it)}
         }
     }
     // Between pages there is nothing to start. The next sentence calls again.

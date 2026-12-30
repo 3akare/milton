@@ -116,7 +116,7 @@ def launch():
 
 def reach(want):
     """Tap a row in a sheet or on the settings page, scrolling to it first."""
-    for _ in range(10):
+    for _ in range(14):
         if seen(want) is not None:
             break
         shell(f"input swipe {width // 2} {int(height * .82)} {width // 2} {int(height * .5)} 300")
@@ -290,171 +290,245 @@ shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 time.sleep(3)
 note(f"With the screen off, {len(heard)} recordings started in 90s. Headset pause and next worked.")
 
-# The same controls in the notification shade. Android's compact player shows the output
-# device, which Milton never does, and leaves out Stop.
-shell("cmd statusbar expand-notifications")
-wait("^Phone speaker$", 25, "the playback notification")
-time.sleep(2)  # The shade is still opening when its text first appears.
-shot("notification")
-tap("^Pause$")
-end = time.time() + 15
-while session() not in ("2", "PAUSED") and time.time() < end:
-    time.sleep(1)
-if session() not in ("2", "PAUSED"):
-    sys.exit(f"::error::Pause in the notification did nothing. Session {session()}")
-shell("cmd statusbar collapse")
-time.sleep(2)
-note("The playback notification appeared and its pause worked.")
+# From here each part starts from the library or an open book and can fail on its own. One run then shows every problem.
+problems = []
 
-shell("input keyevent BACK")
-wait("^Close book$", 20)
-before = started()
-start = time.time()
-tap("^Listen$")
-while started() == before:
-    if time.time() - start > 60:
-        sys.exit("::error::Saved speech did not play again")
-    time.sleep(.1)
-note(f"Second listen started after {time.time() - start:.1f}s.")
 
-shell("input keyevent BACK; sleep 1; input keyevent BACK")
+def library():
+    """Back to the library, wherever the app is. One Back too many would leave it."""
+    launch()
+    for _ in range(7):
+        if seen("^Settings$") is not None and seen("^Back to library$") is None:
+            return
+        shell("input keyevent BACK")
+        time.sleep(1.5)
+    wait("^Settings$", 10, "the library")
 
-send(HERE / "fixtures/reading.md", "text/markdown")
-wait("Reading a research note", 40, "the Markdown title")
-shot("3-markdown")
-shell("cmd uimode night no; sleep 3")
-shot("4-markdown-light")
-shell("input keyevent BACK")
-wait("^Settings$", 20)
-shot("5-library-light")
-note("Markdown opened, and the theme followed Android without a restart.")
 
-# A Word file and a saved web page, with a note that opens in place.
-word = Path("device-check.docx")
-with zipfile.ZipFile(word, "w") as z:
-    ns = "xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'"
-    z.writestr("word/document.xml", f"<w:document {ns}><w:body><w:p><w:pPr><w:pStyle w:val='Title'/></w:pPr><w:r><w:t>A Word file</w:t></w:r></w:p>"
-               "<w:p><w:r><w:t>Its first paragraph.</w:t></w:r></w:p></w:body></w:document>")
-    z.writestr("word/styles.xml", f"<w:styles {ns}><w:style w:styleId='Title'><w:name w:val='Title'/></w:style></w:styles>")
-send(word, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
-word.unlink()
-wait("Its first paragraph", 40, "the Word file")
-shell("input keyevent BACK")
-send(HERE / "fixtures/page.html", "text/html")
-wait("Web pages open as books", 40, "the web page")
-shot("5b-web")
-note("A Word file and a saved web page opened.")
-shell("input keyevent BACK")
+def part(body):
+    try:
+        body()
+    except SystemExit as problem:
+        print(problem.code, flush=True)
+        problems.append(body.__name__)
+        shell(f"cmd statusbar collapse; am force-stop {APP}")
+        try:
+            library()
+        except SystemExit as worse:
+            sys.exit(worse.code)
 
-# The formats new in 0.9.
-rtf = Path("device-check.rtf")
-rtf.write_text("{\\rtf1\\ansi{\\info{\\title A rich file}}\\pard Rich text opens too.\\par}")
-odt = Path("device-check.odt")
-with zipfile.ZipFile(odt, "w") as z:
-    ns = " ".join(f"xmlns:{k}='urn:oasis:names:tc:opendocument:xmlns:{k}:1.0'" for k in ("office", "text"))
-    z.writestr("content.xml", f"<office:document-content {ns}><office:body><office:text><text:p>An open document opens too.</text:p></office:text></office:body></office:document-content>")
-fb2 = Path("device-check.fb2")
-fb2.write_text("<?xml version='1.0' encoding='utf-8'?><FictionBook><body><section><p>A fiction book opens too.</p></section></body></FictionBook>")
-for path, kind, words in ((rtf, "text/rtf", "Rich text opens"), (odt, "application/vnd.oasis.opendocument.text", "An open document"),
-                          (fb2, "application/x-fictionbook+xml", "A fiction book")):
-    send(path, kind)
-    path.unlink()
-    wait(words, 40, path.name)
+
+def notification():
+    # The same controls in the notification shade. Android's compact player shows the output
+    # device, which Milton never does, and leaves out Stop.
+    shell("cmd statusbar expand-notifications")
+    wait("^Phone speaker$", 25, "the playback notification")
+    time.sleep(2)  # The shade is still opening when its text first appears.
+    shot("notification")
+    tap("^Pause$")
+    end = time.time() + 15
+    while session() not in ("2", "PAUSED") and time.time() < end:
+        time.sleep(1)
+    if session() not in ("2", "PAUSED"):
+        sys.exit(f"::error::Pause in the notification did nothing. Session {session()}")
+    shell("cmd statusbar collapse")
+    time.sleep(2)
+    note("The playback notification appeared and its pause worked.")
+
+
+part(notification)
+
+
+def again():
+    # On the shelf already if the part before this one failed.
+    if seen("^Settings$") is None:
+        shell("input keyevent BACK")
+    else:
+        send(HERE / "fixtures/paper.pdf", "application/pdf")
+    wait("^Close book$", 20)
+    before = started()
+    start = time.time()
+    tap("^Listen$")
+    while started() == before:
+        if time.time() - start > 60:
+            sys.exit("::error::Saved speech did not play again")
+        time.sleep(.1)
+    note(f"Second listen started after {time.time() - start:.1f}s.")
+
+    shell("input keyevent BACK; sleep 1; input keyevent BACK")
+
+
+part(again)
+
+
+def markdown():
+    send(HERE / "fixtures/reading.md", "text/markdown")
+    wait("Reading a research note", 40, "the Markdown title")
+    shot("3-markdown")
+    shell("cmd uimode night no; sleep 3")
+    shot("4-markdown-light")
     shell("input keyevent BACK")
     wait("^Settings$", 20)
-note("RTF, OpenDocument and FictionBook files opened.")
+    shot("5-library-light")
+    note("Markdown opened, and the theme followed Android without a restart.")
 
-# A scanned page has no text of its own. Finding a word in it means that the phone read the picture.
-send(HERE / "fixtures/scan.pdf", "application/pdf")
-wait(r"^\s*1\s*/\s*2$", 60, "the scanned PDF")
-start = time.time()
-tap("^Find text$")
-field()
-shell("input text harbor")
-wait("bench near the harbor", 90, "a word on the scanned page")
-shot("8-scan")
-note(f"A scanned page was read in {time.time() - start:.1f}s or less.")
-# Close the keyboard, the search and the book. One more Back would leave Milton.
-for _ in range(5):
-    if seen("^Settings$") is not None:
-        break
+
+part(markdown)
+
+
+def files():
+    # A Word file and a saved web page, with a note that opens in place.
+    word = Path("device-check.docx")
+    with zipfile.ZipFile(word, "w") as z:
+        ns = "xmlns:w='http://schemas.openxmlformats.org/wordprocessingml/2006/main'"
+        z.writestr("word/document.xml", f"<w:document {ns}><w:body><w:p><w:pPr><w:pStyle w:val='Title'/></w:pPr><w:r><w:t>A Word file</w:t></w:r></w:p>"
+                   "<w:p><w:r><w:t>Its first paragraph.</w:t></w:r></w:p></w:body></w:document>")
+        z.writestr("word/styles.xml", f"<w:styles {ns}><w:style w:styleId='Title'><w:name w:val='Title'/></w:style></w:styles>")
+    send(word, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    word.unlink()
+    wait("Its first paragraph", 40, "the Word file")
     shell("input keyevent BACK")
-    time.sleep(1.5)
-
-# Search above the covers, a collection that opens in place, and its end.
-tap("^Search$")
-field()
-shell("input text rich")
-wait("^Results$", 20)
-wait("^Options for A rich file$", 20, "the book that was searched for")
-shot("9-search")
-tap("^Close search$")
-wait("^More books$", 20)
-tap("^Options for ")
-reach("^Add to collection$")
-field()
-shell("input text Weekend")
-tap("^Create and add book$")
-tap("^Collections$")
-shot("10-collections")
-tap("^Weekend$")
-wait("^Delete collection$", 20, "the collection's own list")
-shot("11-collection")
-tap("^Options for ")
-reach("^Remove from .Weekend.$")
-wait("then Add to collection", 20, "the empty collection")
-tap("^Delete collection$")
-wait("Its books stay in Milton", 20)
-tap("^Delete collection$")
-time.sleep(1)
-if seen("^Weekend$") is not None:
-    sys.exit("::error::The deleted collection is still there")
-tap("^Library$")
-note("Search, a collection, taking a book out of it and deleting it all worked.")
-
-# Back up, lose everything, and restore.
-tap("^Settings$")
-wait("^Link a folder$", 20, "the settings page")
-time.sleep(1)
-shot("12-settings")
-reach("^Licences$")
-wait("^What Milton includes$", 20, "the licences")
-shell("input keyevent BACK")
-time.sleep(1)
-report = seen("^Test build, for the voice")
-if report is not None:
-    note(report.get("text"))
-for _ in range(6):
-    shell(f"input swipe {width // 2} {int(height * .35)} {width // 2} {int(height * .85)} 200")
-reach("^Back up library$")
-tap("(?i)^save$", 40)
-wait("^Backed up 8 books", 40, "the backup message")
-adb("uninstall", APP)
-print(adb("install", sys.argv[1]).strip())
-launch()
-tap("^Settings$", 60)
-reach("^Restore from a backup$")
-if pick("^Milton backup .*zip"):
-    wait("Reading a research note", 60, "the restored note")
-    wait("^A Word file", 20, "the restored Word file")
-    shot("7-restored")
-    note("Backup, uninstall and restore brought back all eight books.")
-else:
-    shot("7-picker")
-    print("::warning title=Not checked::Restoring a backup. Android's picker ignored every automated touch.", flush=True)
+    send(HERE / "fixtures/page.html", "text/html")
+    wait("Web pages open as books", 40, "the web page")
+    shot("5b-web")
+    note("A Word file and a saved web page opened.")
     shell("input keyevent BACK")
-    # The checks below need a current book.
-    send(HERE / "fixtures/paper.pdf", "application/pdf")
-    wait(r"^\s*1\s*/\s*2$", 60, "the PDF after the reinstall")
 
-# The launcher shortcut and the home screen widget share this intent.
-shell("input keyevent HOME")
-shell(f"am force-stop {APP}")
-shell(f"am start -W -a {APP}.CONTINUE -n {APP}/.MainActivity")
-wait("^Close book$", 40, "the current book from the shortcut")
-providers = shell("dumpsys appwidget")
-if APP + ".ShelfWidget" not in providers and APP + "/.ShelfWidget" not in providers:
-    sys.exit("::error::Android did not register the widget")
-if f"{APP}.CONTINUE" not in shell("dumpsys shortcut"):
-    sys.exit("::error::Android did not register the shortcut")
-note("Continue reading opened the current book. The widget and shortcut are registered.")
+
+part(files)
+
+
+def newer():
+    # The formats new in 0.9.
+    rtf = Path("device-check.rtf")
+    rtf.write_text("{\\rtf1\\ansi{\\info{\\title A rich file}}\\pard Rich text opens too.\\par}")
+    odt = Path("device-check.odt")
+    with zipfile.ZipFile(odt, "w") as z:
+        ns = " ".join(f"xmlns:{k}='urn:oasis:names:tc:opendocument:xmlns:{k}:1.0'" for k in ("office", "text"))
+        z.writestr("content.xml", f"<office:document-content {ns}><office:body><office:text><text:p>An open document opens too.</text:p></office:text></office:body></office:document-content>")
+    fb2 = Path("device-check.fb2")
+    fb2.write_text("<?xml version='1.0' encoding='utf-8'?><FictionBook><body><section><p>A fiction book opens too.</p></section></body></FictionBook>")
+    for path, kind, words in ((rtf, "text/rtf", "Rich text opens"), (odt, "application/vnd.oasis.opendocument.text", "An open document"),
+                              (fb2, "application/x-fictionbook+xml", "A fiction book")):
+        send(path, kind)
+        path.unlink()
+        wait(words, 40, path.name)
+        shell("input keyevent BACK")
+        wait("^Settings$", 20)
+    note("RTF, OpenDocument and FictionBook files opened.")
+
+
+part(newer)
+
+
+def scan():
+    # A scanned page has no text of its own. Finding a word in it means that the phone read the picture.
+    send(HERE / "fixtures/scan.pdf", "application/pdf")
+    wait(r"^\s*1\s*/\s*2$", 60, "the scanned PDF")
+    start = time.time()
+    tap("^Find text$")
+    field()
+    shell("input text harbor")
+    wait("bench near the harbor", 90, "a word on the scanned page")
+    shot("8-scan")
+    note(f"A scanned page was read in {time.time() - start:.1f}s or less.")
+    library()
+
+
+part(scan)
+
+
+def shelf():
+    # Search above the covers, a collection that opens in place, and its end.
+    tap("^Search$")
+    field()
+    shell("input text rich")
+    wait("^Results$", 20)
+    wait("^Options for A rich file$", 20, "the book that was searched for")
+    shot("9-search")
+    tap("^Close search$")
+    wait("^More books$", 20)
+    tap("^Options for ")
+    reach("^Add to collection$")
+    field()
+    shell("input text Weekend")
+    tap("^Create and add book$")
+    tap("^Collections$")
+    shot("10-collections")
+    tap("^Weekend$")
+    wait("^Delete collection$", 20, "the collection's own list")
+    shot("11-collection")
+    tap("^Options for ")
+    reach("^Remove from .Weekend.$")
+    wait("then Add to collection", 20, "the empty collection")
+    tap("^Delete collection$")
+    wait("Its books stay in Milton", 20)
+    tap("^Delete collection$")
+    time.sleep(1)
+    if seen("^Weekend$") is not None:
+        sys.exit("::error::The deleted collection is still there")
+    tap("^Library$")
+    note("Search, a collection, taking a book out of it and deleting it all worked.")
+
+
+part(shelf)
+
+
+def backup():
+    # Back up, lose everything, and restore.
+    tap("^Settings$")
+    wait("^Link a folder$", 20, "the settings page")
+    time.sleep(1)
+    shot("12-settings")
+    reach("^Licences$")
+    wait("^What Milton includes$", 20, "the licences")
+    shell("input keyevent BACK")
+    time.sleep(1)
+    tap(r"^Milton \d")
+    note("Tapping the version said: " + wait("10 s of speech", 8, "how fast speech is made").get("text"))
+    for _ in range(6):
+        shell(f"input swipe {width // 2} {int(height * .35)} {width // 2} {int(height * .85)} 200")
+    reach("^Back up library$")
+    tap("(?i)^save$", 40)
+    saved = wait(r"^Backed up \d+ books", 40, "the backup message").get("text")
+    adb("uninstall", APP)
+    print(adb("install", sys.argv[1]).strip())
+    launch()
+    tap("^Settings$", 60)
+    reach("^Restore from a backup$")
+    if pick("^Milton backup .*zip"):
+        wait("Reading a research note", 60, "the restored note")
+        wait("^A Word file", 20, "the restored Word file")
+        shot("7-restored")
+        note(f"{saved}. After an uninstall, a restore brought them back.")
+    else:
+        shot("7-picker")
+        print("::warning title=Not checked::Restoring a backup. Android's picker ignored every automated touch.", flush=True)
+        shell("input keyevent BACK")
+        # The checks below need a current book.
+        send(HERE / "fixtures/paper.pdf", "application/pdf")
+        wait(r"^\s*1\s*/\s*2$", 60, "the PDF after the reinstall")
+
+
+part(backup)
+
+
+def shortcut():
+    # The launcher shortcut and the home screen widget share this intent.
+    shell("input keyevent HOME")
+    shell(f"am force-stop {APP}")
+    shell(f"am start -W -a {APP}.CONTINUE -n {APP}/.MainActivity")
+    wait("^Close book$", 40, "the current book from the shortcut")
+    providers = shell("dumpsys appwidget")
+    if APP + ".ShelfWidget" not in providers and APP + "/.ShelfWidget" not in providers:
+        sys.exit("::error::Android did not register the widget")
+    if f"{APP}.CONTINUE" not in shell("dumpsys shortcut"):
+        sys.exit("::error::Android did not register the shortcut")
+    note("Continue reading opened the current book. The widget and shortcut are registered.")
+
+
+part(shortcut)
+
+
+if problems:
+    sys.exit("::error::These parts failed: " + ", ".join(problems))
