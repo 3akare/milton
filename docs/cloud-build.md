@@ -125,7 +125,7 @@ A green run is emulator evidence. It says nothing about behavior on a phone.
 
 **Download a build.** [Milton.apk in the test release](https://github.com/3akare/milton/releases/download/test/Milton.apk) is from the last run whose release job succeeded. Check the commit in the release notes. Numbered versions stay on the [Releases page](https://github.com/3akare/milton/releases). Both are public.
 
-**Signing.** Add these under repository Settings → Secrets and variables → Actions. Keep a private backup of the key. Losing it means later builds cannot update installed copies. The secrets are set. Builds from run 52799979816 on carry certificate SHA-256 `5ee5efc911fc1f7b06fe7cbd17bd286f942dd2999468ff93e78b66990c8dfbc7`.
+**Signing.** Add these under repository Settings → Secrets and variables → Actions. Keep an offline copy of the key: GitHub secrets cannot be read back. If it is lost, no installed copy can be updated, and everyone has to back up, uninstall and reinstall. The certificate expires in February 2057. The secrets are set. Builds from run 52799979816 on carry certificate SHA-256 `5ee5efc911fc1f7b06fe7cbd17bd286f942dd2999468ff93e78b66990c8dfbc7`.
 
 | Secret | Value |
 | --- | --- |
@@ -140,6 +140,30 @@ Without the secrets, for example on a pull request from a fork, the APK name end
 1. Raise `versionCode` and `versionName` in `motion/build.gradle.kts` and the matching values in `motion/checks/verify_package.py`.
 2. Put `[release]` in the commit message of a push that includes an app change. Without one, start the workflow by hand with the release box ticked. It publishes `v<version>` as a prerelease. Only the message of the last commit in a push is read. A version that already exists fails the run, so never reuse the tag. Manual runs appear only once the workflow is on `main`, which it is not yet.
 3. Resolve the rights review listed below before calling a version stable.
+
+### Upgrades
+
+- v0.5 was signed with a temporary key (certificate `bcd42cca…`), so nothing can update it. Install a newer version fresh. v0.5 has no backup, so its library and notes cannot be moved.
+- v0.7 and later use the permanent key (`5ee5efc9…`) and can update in place. The catalog database is version 1 in every release so far. Preference keys carry over, and the single linked folder (`tree`) becomes a list (`trees`).
+- Android will not install an older version over a newer one. Going back means backing up, uninstalling, installing the old version and restoring. Restore exists from 0.8, so going back to 0.7 loses the library.
+- Uninstalling deletes Milton's books, notes, highlights and places. The original files stay. Folders have to be linked again after a restore.
+
+### Release checklist
+
+1. Raise `versionCode` and `versionName` in `build.gradle.kts` and `verify_package.py`.
+2. Run `catalog.py`, `previewMotion`, `assembleRelease` and `lintRelease`.
+3. Sign with the permanent key, then run `verify_package.py` and `release.py`. `release.py` is on `wt-release` and not merged yet.
+4. Update over v0.7 on a phone and check that books, notes and the place survive.
+5. Keep `mapping.txt` with the APK. Crash reports cannot be read without it.
+6. Publish the APK with its SHA-256 and the voice licence notice.
+
+### Stores
+
+From the release agent, 30 December 2026. Store rules were not checked against the stores' own pages.
+
+- **GitHub:** ready, once the checklist passes.
+- **Google Play:** a developer account with identity check, an app bundle instead of an APK, a privacy policy URL, the data safety form, a foreground service declaration for media playback, a content rating, and whatever target API level Play then requires (Milton targets 35). The ID `app.readmilton.study` is permanent once published there.
+- **F-Droid:** builds from source, so sherpa-onnx and ONNX Runtime would have to be built too. Junrar would have to go, as its UnRAR terms are not accepted there. The voice model's licence may be flagged as non-free.
 
 ## Verification record for 0.8
 

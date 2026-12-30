@@ -17,6 +17,7 @@ import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
 import java.io.File
+import java.io.IOException
 import java.io.StringWriter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.*
@@ -32,6 +33,8 @@ internal class PdfEngine {
     private val reading=Mutex()
     private var source:File?=null
     private var text:PDDocument?=null
+    /** A file PDFBox gave up on. Reading it again for every page would only cost time and battery. */
+    private var broken:File?=null
 
     fun open(file:File):PdfRenderer {
         val fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)
@@ -52,15 +55,25 @@ internal class PdfEngine {
         active=null
     }
     /** Parsing a large file takes far longer than reading a page, so keep the last one. */
-    suspend fun <T> read(file:File,block:(PDDocument)->T):T=withContext(Dispatchers.IO){
+    suspend fun <T> read(file:File,block:CoroutineScope.(PDDocument)->T):T=withContext(Dispatchers.IO){
         reading.withLock{
             ensureActive()
-            if(source!=file||text==null){
+            if(broken==file)throw IOException("Unreadable text")
+            try{
+                if(source!=file||text==null){
+                    closeText()
+                    text=try{PDDocument.load(file,MemoryUsageSetting.setupMixed(16L*1024*1024))}
+                        catch(e:Exception){broken=file;throw e}
+                        catch(e:StackOverflowError){broken=file;throw e}
+                    source=file
+                }
+                block(checkNotNull(text))
+            }catch(e:OutOfMemoryError){
+                // One damaged or enormous page must not end the app. Give back what can be made again.
                 closeText()
-                text=PDDocument.load(file,MemoryUsageSetting.setupMixed(16L*1024*1024))
-                source=file
-            }
-            block(checkNotNull(text))
+                pool.clear()
+                throw IOException("Not enough memory for this page",e)
+            }catch(e:StackOverflowError){throw IOException("Nested too deeply",e)}
         }
     }
     private fun closeText(){
@@ -68,17 +81,26 @@ internal class PdfEngine {
         text=null
         source=null
     }
-    suspend fun release(){
+    /** Listening with the screen off still needs the text, and opening a long book again is slow. */
+    suspend fun release(keepText:Boolean=false){
         pool.releaseRenderer(::close)
-        withContext(Dispatchers.IO){reading.withLock{closeText()}}
+        if(!keepText)withContext(Dispatchers.IO){reading.withLock{closeText();broken=null}}
+    }
+    fun bitmap(w:Int,h:Int):Bitmap {
+        val made=try{Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)}catch(_:OutOfMemoryError){
+            pool.clear()
+            try{Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)}catch(e:OutOfMemoryError){throw IOException("Not enough memory for this page",e)}
+        }
+        return made.apply{eraseColor(android.graphics.Color.WHITE)}
     }
 }
 
 internal class Pages(val file:File,val engine:PdfEngine):Pdf {
     @Volatile private var firstRatio=1.414f
     private val ratios=java.util.concurrent.ConcurrentHashMap<Int,Float>()
-    override val count=engine.open(file).use{pdf->
+    override val count=try{engine.open(file)}catch(_:SecurityException){throw Refused("This PDF is locked with a password")}.use{pdf->
         if(pdf.pageCount>0)pdf.openPage(0).use{firstRatio=it.height.toFloat()/it.width.coerceAtLeast(1)}
+        if(pdf.pageCount>5000)throw Refused("This PDF has more than 5,000 pages")
         pdf.pageCount
     }
     // Leave room for the current page, its neighbors and small thumbnails.
@@ -99,9 +121,10 @@ internal class Pages(val file:File,val engine:PdfEngine):Pdf {
     override suspend fun render(index:Int,width:Int)=engine.pool.load(key(index,width)){
         engine.document(file).openPage(index).use{page->
             ratios[index]=page.height.toFloat()/page.width.coerceAtLeast(1)
-            val h=(width.toLong()*page.height/page.width).coerceIn(1,4000).toInt()
-            val bitmap=Bitmap.createBitmap(width,h,Bitmap.Config.ARGB_8888)
-            bitmap.eraseColor(android.graphics.Color.WHITE)
+            // A long strip such as a receipt gets narrower at the height limit. It must not be squashed.
+            val tall=width.toLong()*page.height/page.width.coerceAtLeast(1)
+            val bitmap=if(tall<=4000)engine.bitmap(width,tall.toInt().coerceAtLeast(1))
+                else engine.bitmap((width*4000L/tall).toInt().coerceAtLeast(1),4000)
             page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
             bitmap.prepareToDraw()
             bitmap.asImageBitmap()
@@ -113,8 +136,7 @@ internal class Pages(val file:File,val engine:PdfEngine):Pdf {
             val w=(box.width*width).roundToInt().coerceIn(1,4096)
             val h=(box.height*page.height*scale).roundToInt().coerceIn(1,4096)
             if(w.toLong()*h>16_000_000)return@use null
-            val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
-            bitmap.eraseColor(android.graphics.Color.WHITE)
+            val bitmap=engine.bitmap(w,h)
             page.render(bitmap,null,Matrix().apply{
                 setScale(scale,scale)
                 postTranslate(-box.left*width,-box.top*page.height*scale)
@@ -142,7 +164,8 @@ internal class Pages(val file:File,val engine:PdfEngine):Pdf {
                 val page=scan(index)
                 // Running heads alternate on facing pages, so look two pages away as well.
                 val near=listOf(index-2,index-1,index+1,index+2).filter{it in 0 until count}
-                near.filter{!edges.containsKey(it)}.forEach{runCatching{scan(it)}}
+                // A skipped page stops here instead of keeping the next one waiting.
+                near.filter{!edges.containsKey(it)}.forEach{ensureActive();runCatching{scan(it)}}
                 analyze(page.glyphs,page.ratio,page.figures(),near.flatMap{edges[it].orEmpty()}.toSet())
             }.also{keep(index,it)}
         }
