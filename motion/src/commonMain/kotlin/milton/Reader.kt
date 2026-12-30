@@ -115,9 +115,10 @@ import androidx.compose.ui.platform.LocalDensity
             delay(900)
             try{
                 beginning(s,b,pos).let{(takes,part)->voice.early(takes,part)}
-                // Someone still here gets more made ahead: about five minutes, or half an hour in a book they listen to.
+                // Half an hour ahead in a book they listen to. Someone who only reads should not pay for speech.
+                if(s.item("heard:"+b.id).isEmpty())return@LaunchedEffect
                 delay(6000)
-                beginning(s,b,pos,if(s.item("heard:"+b.id).isEmpty())4_500 else 27_000).let{(takes,part)->voice.early(takes,part)}
+                beginning(s,b,pos,27_000).let{(takes,part)->voice.early(takes,part)}
             }catch(e:CancellationException){throw e}catch(_:Exception){}
         }
         DisposableEffect(s.narrator){onDispose{s.narrator?.early(emptyList())}}

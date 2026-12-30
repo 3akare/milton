@@ -120,12 +120,15 @@ def swipes(count, width, height):
         shell(f"input swipe {int(width * .83)} {height // 2} {int(width * .2)} {height // 2} 120")
 
 
-def measure(hz, width, height, turns):
+def measure(hz, width, height, turns, slow=1):
     if not pid():
         fail("Milton is not running. Open a long PDF in it first")
+    # Milton prepares the first minute of speech for the page on screen. Let that end, so the voice counts on both sides.
     swipes(3, width, height)
+    settle(240 * slow)
     before, _ = memory()
     note("Page turns: " + frames(lambda: swipes(turns, width, height), hz))
+    settle(240 * slow)
     after, parts = memory()
     note(f"Memory after {turns} more pages: {before} MB, then {after} MB ({parts})")
     note(f"Reader open and untouched: {cpu(20):.1f}% of one core")
@@ -320,7 +323,7 @@ def papers(ids, expected, slow):
 def long(ids, hz, width, height, slow):
     """Memory through a long document, then what Android takes back."""
     opened(ids["long.pdf"], 600, slow, "the long PDF")
-    grown = measure(hz, width, height, 40)
+    grown = measure(hz, width, height, 40, slow)
     if grown > 60:
         fail(f"Memory grew by {grown} MB over 40 pages")
     opened(ids["long.pdf"], 600, slow, "the long PDF again")
