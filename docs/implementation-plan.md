@@ -2,9 +2,9 @@
 
 [Handoff](../HANDOFF.md) · [Code and data map](architecture.md) · [Reproduction](cloud-build.md)
 
-Android ships first. v0.7 is the latest numbered release. v0.8 is next and not published.
+Android ships first. **v0.8 is the latest release.**
 
-**Roadmap.** 0.8 answers the owner's feedback on 0.7. **For now the only focus is finishing 0.8 and the Android app running perfectly;** work for later versions is paused until 0.8 is out. The later shape is a proposal: 0.9 holds reliability, formats from the earlier plan and [books in the cloud](cloud-sync.md); 1.0 is the computer app. The owner parked cloud and computer work until about 3 January 2027. Licences, upgrades, privacy and release checks are part of every release, not a version of their own.
+**Roadmap.** 0.8 is published and the owner has tried it. **0.9 answers their feedback: natural reading, speed, and a simpler screen.** The full plan is in [v0.9-plan.md](v0.9-plan.md). It is written, not started, and waits for the owner’s word. The work earlier proposed as 0.9 follows it and is not dropped. [Books in the cloud](cloud-sync.md) and the computer app are parked until about 3 January 2027. Licences, upgrades, privacy and release checks are part of every release, not a version of their own.
 
 ## Delivery tracker
 
@@ -16,8 +16,9 @@ States: **Queued**, **Ready**, **In progress**, **Blocked**, **Host verified**, 
 
 | Version | Done | Doing | To do |
 | --- | --- | --- | --- |
-| 0.8, feedback on 0.7 | Built and host checked, not released: backup, sleep timer, several folders, Word and web pages, links and footnotes | VOICE-1, VOICE-2, LISTEN-1, SAY-1, MARK-1, MARK-2, UX-5 to UX-9, DATA-2 | REL-2, publish |
-| 0.9, proposed | UX-3 on host and emulator | None, paused until 0.8 is out | RELY-1, DATA-1, LIB-1, PERF-1, PERF-2, PDF-1 (OCR), DOC-3 (FB2 notes, RTF, ODT). Parked: SYNC-1 to SYNC-3 |
+| 0.8, feedback on 0.7 | Published. Every CI job passed. The owner tried it: looks good, audio still too slow and choppy | None | None. What is left moved to 0.9 |
+| 0.9, feedback on 0.8 | [The plan](v0.9-plan.md) | None, waiting for the owner’s word | VOICE-3, VOICE-4, UX-11 to UX-14, SHELF-1, REL-7 |
+| After 0.9, proposed | UX-3 on host and emulator | None | RELY-1, DATA-1, LIB-1, PERF-1, PERF-2, PDF-1 (OCR), DOC-3 (FB2 notes, RTF, ODT). Parked: SYNC-1 to SYNC-3 |
 | 1.0, proposed | None | None | Parked: DESK-1 |
 | Every release | MIT licence, permanent signing key in CI | REL-1, REL-3 to REL-6 | The owner's phone test |
 
@@ -42,21 +43,36 @@ No row is Device verified.
 | DATA-2 | Done | **Backup and restore.** Built: one zip with every imported book, notes, highlights, places, collections and settings; merging adds and never removes; damaged, cut-short, foreign and newer files are refused ([format](architecture.md#backup-format)). Host checks pass in CI on 87f094b. The CI emulator restore step failed on 2f0bff4, 9d5562d and 87f094b. When Android’s file picker ignores the test script, the device check now warns **Not checked** and can still pass. | A CI run reports “Backup, uninstall and restore brought back all four books”, or the restore is done by hand on a device. A green run alone is not enough. Later: a large library and a cloud provider on a phone. |
 | REL-2 | Done | **v0.8 is [published](https://github.com/3akare/milton/releases/tag/v0.8)** from dc04c96. All four [CI jobs](https://github.com/3akare/milton/actions/runs/52825938994) passed. On the CI emulator, first sound came after 2.5 s, 9 sentences started in 40 s with the screen off, an update from v0.7 kept the book and page, and restore after a reinstall brought back all four books. | The owner tries it on their phone. |
 
-### 0.9 (proposed)
+### 0.9: feedback on 0.8
+
+[The plan](v0.9-plan.md) holds the reasons, findings and design. Rows are in working order.
+
+| ID | State | Scope and evidence | Exit check and next action |
+| --- | --- | --- | --- |
+| VOICE-3 | Queued | **Read in passages, not pieces.** v0.8 cuts text at 128 characters and speaks each piece alone. Join lines and paragraphs the page broke. No LLM first. | Split sentences are spoken as one. The owner prefers the new recording of the same page. |
+| VOICE-4 | Queued | **Start at once, never stop.** The owner’s phone is likely slower than playback; not measured. Keep the voice loaded, prepare the whole document, fewer steps, then a faster form of the model. | On the owner’s phone: Play answers within a second when prepared, and ten minutes play without a stop. |
+| UX-14 | Queued | **Player dock:** moon, previous, play, next, speed. “Back to current” appears only after scrolling away. | No button that seems to do nothing. The sleep timer explains itself. |
+| SHELF-1 | Queued | **Delete a collection, and remove a book from one.** Deleting was never built. | Both take one obvious action. Books are kept. |
+| UX-12 | Queued | **One kind of Collections pop-up, no arrows.** Drop Reading history, In progress and My imports. | An arrow appears only where a page opens. |
+| UX-11 | Queued | **Search inside the library,** not a tab. Settings stays at the top. | Search filters the shelf in place and Back restores it. |
+| UX-13 | Queued | **PDF tools:** no zoom buttons, Aa instead of the gear. | Pinch, double tap and screen reader zoom still work. |
+| REL-7 | Queued | **Publish v0.9** in one push, with GitHub running the Android test. | Every CI job passes, then the owner’s phone. |
+
+### After 0.9 (proposed)
 
 | ID | State | Scope and evidence | Exit check and next action |
 | --- | --- | --- | --- |
 | SYNC-1 | Queued | **Upload and download a book.** Books only: no reading place, notes, highlights, bookmarks or collections ([design](cloud-sync.md#how-it-would-work)). Parked until about 3 January 2027. | A host check with a stand-in for Drive uploads, lists and downloads a book; identical bytes do not make a duplicate. |
 | SYNC-2 | Queued | **Google sign-in and Drive,** no server ([notes](cloud-sync.md#technical-notes-for-whoever-builds-it)). Adds the `INTERNET` permission. Parked until about 3 January 2027. | Sign in, upload, list and download on a phone, including after the token's hour. |
 | SYNC-3 | Queued | **Cloud books in the library.** “Upload to Cloud” on a book; other signed-in devices show it and can download it. Apple Books is the model. Parked until about 3 January 2027. | A book uploaded on one phone appears on another when Milton opens and downloads into its library. Without sign-in the app behaves as before. |
-| RELY-1 | Queued | Paused until 0.8 is out. **Reliability.** Rapid opens, rotation, process death, interrupted import or removal, revoked grants and missing files ([findings](#review-findings-to-reproduce)). Uncommitted work on `wt-reliable`. | Each finding has a reproducing check and is fixed or shown not to happen. |
-| DATA-1 | Queued | Paused until 0.8 is out. **Data safety.** The library spans private copies, preferences and SQLite ([data contract](architecture.md#where-data-lives)). 0.6 rebuilds purged covers, never drops a queued import and ignores a slow open after a newer one. `onUpgrade` is empty. | Test interrupted imports and removal, restoration after rotation, missing files, revoked grants and versioned migrations. Preserve IDs and locations. |
-| LIB-1 | Queued | Paused until 0.8 is out. **Folders and missing files.** 0.8 links any number of folders and lists books whose private copy is gone; importing the same file returns its ID and notes. Saved audio is measured and can be cleared. Folder linking is compiled, not exercised. | Overlapping folders, changed documents and a returned book with real providers. |
-| PERF-1 | Queued | Paused until 0.8 is out. **Large libraries and frame time.** [1d65b21](https://github.com/3akare/milton/commit/1d65b21) reads the catalog in one query and adds a host check comparing 60 and 5,000 books ([ScaleChecks](../motion/src/desktopMain/kotlin/milton/ScaleChecks.kt)). No CI run has completed on it. A [device procedure](../motion/README.md#device-performance-checks) exists. | On a phone: time to a usable shelf with a large library and covers, and frame traces at 60 and 120 Hz with real documents. |
-| PERF-2 | Queued | Paused until 0.8 is out. **Battery and memory.** Nothing measured on a phone. Uncommitted work on `wt-reliable`. | Record battery use over a long screen-off listen and memory with long PDFs and repeated opens. Fix what the numbers show. |
+| RELY-1 | Queued | **Reliability.** Rapid opens, rotation, process death, interrupted import or removal, revoked grants and missing files ([findings](#review-findings-to-reproduce)). Uncommitted work on `wt-reliable`. | Each finding has a reproducing check and is fixed or shown not to happen. |
+| DATA-1 | Queued | **Data safety.** The library spans private copies, preferences and SQLite ([data contract](architecture.md#where-data-lives)). 0.6 rebuilds purged covers, never drops a queued import and ignores a slow open after a newer one. `onUpgrade` is empty. | Test interrupted imports and removal, restoration after rotation, missing files, revoked grants and versioned migrations. Preserve IDs and locations. |
+| LIB-1 | Queued | **Folders and missing files.** 0.8 links any number of folders and lists books whose private copy is gone; importing the same file returns its ID and notes. Saved audio is measured and can be cleared. Folder linking is compiled, not exercised. | Overlapping folders, changed documents and a returned book with real providers. |
+| PERF-1 | Queued | **Large libraries and frame time.** [1d65b21](https://github.com/3akare/milton/commit/1d65b21) reads the catalog in one query and adds a host check comparing 60 and 5,000 books ([ScaleChecks](../motion/src/desktopMain/kotlin/milton/ScaleChecks.kt)). No CI run has completed on it. A [device procedure](../motion/README.md#device-performance-checks) exists. | On a phone: time to a usable shelf with a large library and covers, and frame traces at 60 and 120 Hz with real documents. |
+| PERF-2 | Queued | **Battery and memory.** Nothing measured on a phone. Uncommitted work on `wt-reliable`. | Record battery use over a long screen-off listen and memory with long PDFs and repeated opens. Fix what the numbers show. |
 | UX-3 | Host verified | **Swipe to turn.** The page follows the finger and settles on a spring; quick swipes all count; an edge tap no longer turns. Arrows beside the slider stay. 6 of 6 quick swipes turned a page on the CI emulator (87f094b). The flash seen on a phone is UX-5. | Record frame timing at 60 and 120 Hz on a phone. |
 | PDF-1 | Host verified | Built: positioned text now serves [narration](research-paper-listening.md#live-implementation-tracker), search, selection, copy and highlights. Pinch follows the fingers, sharp tiles load after it settles, and a double tap fits the column. Pages can match the theme. | Try rotated, cropped, encrypted and very long PDFs on a phone. Proposed for 0.9: read scanned PDFs aloud (OCR). Queued. |
-| DOC-3 | Queued | Paused until 0.8 is out. [Document coverage matrix](documents.md#format-coverage). 0.8 adds Word (.docx) and saved web pages (.html, .htm, .xhtml), links and in-place footnotes for EPUB, Word, web and Markdown, the publisher’s EPUB contents, mended EPUB chapters, right-to-left page turns, and RAR5 and solid comics. Links leave Milton only after a confirmation. Host checks cover each with synthetic files. A Word file and a saved web page opened on the CI emulator (87f094b). | Try a real corpus on a phone. Proposed for 0.9: FB2 notes, .fb2.zip, RTF and ODT, then a Markdown Rendered / Source toggle. The owner asked for RTF and ODT to be taken into account. Do not register unsupported MIME types. |
+| DOC-3 | Queued | [Document coverage matrix](documents.md#format-coverage). 0.8 adds Word (.docx) and saved web pages (.html, .htm, .xhtml), links and in-place footnotes for EPUB, Word, web and Markdown, the publisher’s EPUB contents, mended EPUB chapters, right-to-left page turns, and RAR5 and solid comics. Links leave Milton only after a confirmation. Host checks cover each with synthetic files. A Word file and a saved web page opened on the CI emulator (87f094b). | Try a real corpus on a phone. Proposed for 0.9: FB2 notes, .fb2.zip, RTF and ODT, then a Markdown Rendered / Source toggle. The owner asked for RTF and ODT to be taken into account. Do not register unsupported MIME types. |
 
 ### 1.0 (proposed)
 

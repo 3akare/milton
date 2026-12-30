@@ -1,0 +1,1232 @@
+diff --git a/motion/checks/catalog.py b/motion/checks/catalog.py
+index 5af971b..069585e 100644
+--- a/motion/checks/catalog.py
++++ b/motion/checks/catalog.py
+@@ -12,7 +12,8 @@ for ddl in queries:
+ 
+ 
+ def execute(prefix, *params):
+-    query, = [q for q in queries if q.startswith(prefix)]
++    # A whole query, or the start of one.
++    query, = [q for q in queries if q == prefix] or [q for q in queries if q.startswith(prefix)]
+     return db.execute(query, params).fetchone()
+ 
+ 
+@@ -22,14 +23,17 @@ uri = "content://provider/books/one"
+ execute("INSERT OR REPLACE INTO library", book, "Title", "Author", digest, 123, 2, 784)
+ assert execute("SELECT title", book, "123") == ("Title", "Author", 2, 784)
+ assert execute("SELECT title", book, "122") is None
+-assert execute("SELECT id", digest) == (book,)
++assert execute("SELECT id FROM library WHERE", digest) == (book,)
+ execute("INSERT OR REPLACE INTO sources", uri, "one", book)
+-assert execute("SELECT book", uri, "one") == (book,)
+-assert execute("SELECT book", uri, "two") is None
++assert execute("SELECT uri,stamp,book") == (uri, "one", book)
++assert execute("SELECT id FROM library") == (book,)
+ execute("DELETE FROM library", book)
+ execute("UPDATE sources", book)
+-assert execute("SELECT id", digest) is None
+-assert execute("SELECT book", uri, "one") == ("",)
+-assert execute("SELECT book", uri, "two") is None
++assert execute("SELECT id FROM library WHERE", digest) is None
++assert execute("SELECT uri,stamp,book") == (uri, "one", "")
++# A changed document replaces its own row, whatever became of the earlier version.
++execute("INSERT OR REPLACE INTO sources", uri, "two", "!9")
++assert execute("SELECT uri,stamp,book") == (uri, "two", "!9")
++assert db.execute("SELECT count(*) FROM sources").fetchone() == (1,)
+ db.close()
+ print("Catalog metadata, digest lookup, change detection and removal tombstones passed")
+diff --git a/motion/checks/fixtures/encrypted.pdf b/motion/checks/fixtures/encrypted.pdf
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ce8590d62309fb23815fe7deca82e8ea742cda8
+GIT binary patch
+literal 3928
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/motion/checks/fixtures/locked.pdf b/motion/checks/fixtures/locked.pdf
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad4a6e64f8727b89a523c961eb5854165c38739e
+GIT binary patch
+literal 3928
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/motion/checks/reliability.py b/motion/checks/reliability.py
+new file mode 100644
+index 0000000..7a32453
+--- /dev/null
++++ b/motion/checks/reliability.py
+@@ -0,0 +1,455 @@
++"""Stress the installed Milton: long and damaged PDFs, a 5,000-book shelf, interrupted work, memory and idle cost.
++
++    python3 checks/reliability.py --seed Milton.apk   # an emulator with adb root. Replaces Milton and its library.
++    python3 checks/reliability.py --measure           # any phone, with a long PDF open. Changes nothing but the page.
++
++An emulator draws in software on a shared machine. Its times show regressions between two builds on the same
++machine. They say nothing about how smooth a phone is, so every line names what it ran on.
++"""
++import argparse
++import hashlib
++import re
++import sqlite3
++import subprocess
++import sys
++import tempfile
++import time
++import uuid
++import xml.etree.ElementTree as tree
++from pathlib import Path
++from xml.sax.saxutils import escape
++
++from frames import summary
++
++APP = "app.readmilton.study"
++HOME = f"/data/data/{APP}"
++FIXTURES = Path(__file__).parent / "fixtures"
++where = ""
++
++
++def adb(*args):
++    return subprocess.run(["adb", *args], capture_output=True, timeout=900).stdout.decode(errors="replace")
++
++
++def shell(text):
++    return adb("shell", text)
++
++
++def note(text):
++    print(f"::notice title=Reliability::[{where}] {text}", flush=True)
++
++
++def fail(text):
++    print(shell("logcat -d -b crash | grep -v '\tat ' | tail -12"))
++    print(shell("logcat -d -b crash | grep '\tat ' | tail -12"))
++    print("On screen:", [n.get("text") or n.get("content-desc") for n in nodes() if n.get("text") or n.get("content-desc")][:30])
++    sys.exit(f"::error::[{where}] {text}")
++
++
++def nodes():
++    for _ in range(5):
++        shell("uiautomator dump /sdcard/ui.xml")
++        text = shell("cat /sdcard/ui.xml")
++        if text.startswith("<?xml"):
++            return list(tree.fromstring(text).iter("node"))
++    return []
++
++
++def seen(want):
++    for node in nodes():
++        for key in ("content-desc", "text"):
++            if re.search(want, node.get(key, "")):
++                return node
++    return None
++
++
++def wait(want, seconds, label=None):
++    end = time.time() + seconds
++    while time.time() < end:
++        node = seen(want)
++        if node is not None:
++            return node
++    fail(f"Did not see {label or want} in {seconds}s")
++
++
++def tap(want, seconds=30):
++    a, b, c, d = map(int, re.findall(r"\d+", wait(want, seconds).get("bounds")))
++    shell(f"input tap {(a + c) // 2} {(b + d) // 2}")
++
++
++def pid():
++    return shell(f"pidof {APP}").strip()
++
++
++# ---- Measurements
++
++def memory():
++    """Megabytes, from Android's own summary."""
++    text = shell(f"dumpsys meminfo {APP}")
++    found = {k: re.search(k + r":?\s+(\d+)", text) for k in ("Java Heap", "Native Heap", "Graphics", "TOTAL PSS", "TOTAL")}
++    total = found["TOTAL PSS"] or found["TOTAL"]
++    parts = {k: int(found[k].group(1)) // 1024 for k in ("Java Heap", "Native Heap", "Graphics") if found[k]}
++    return int(total.group(1)) // 1024 if total else 0, ", ".join(f"{k} {v}" for k, v in parts.items())
++
++
++def frames(action, hz):
++    shell(f"dumpsys gfxinfo {APP} reset")
++    action()
++    try:
++        return summary(shell(f"dumpsys gfxinfo {APP} framestats"), hz)
++    except ValueError as e:
++        return str(e)
++
++
++def cpu(seconds):
++    """Share of one core used while nothing is asked of the app."""
++    def ticks():
++        stat = shell(f"cat /proc/{pid()}/stat").rsplit(")", 1)[-1].split()
++        return int(stat[11]) + int(stat[12]) if len(stat) > 12 else 0
++    began = ticks()
++    time.sleep(seconds)
++    return (ticks() - began) / seconds  # 100 ticks a second, so this is a percentage.
++
++
++def locks():
++    return [line.strip() for line in shell("dumpsys power").splitlines() if "milton:" in line and "WAKE_LOCK" in line]
++
++
++def swipes(count, width, height):
++    for _ in range(count):
++        shell(f"input swipe {int(width * .83)} {height // 2} {int(width * .2)} {height // 2} 120")
++
++
++def measure(hz, width, height, turns):
++    if not pid():
++        fail("Milton is not running. Open a long PDF in it first")
++    swipes(3, width, height)
++    before, _ = memory()
++    note("Page turns: " + frames(lambda: swipes(turns, width, height), hz))
++    after, parts = memory()
++    note(f"Memory after {turns} more pages: {before} MB, then {after} MB ({parts})")
++    note(f"Reader open and untouched: {cpu(20):.1f}% of one core")
++    shell("input keyevent HOME")
++    time.sleep(8)
++    note(f"In the background: {cpu(20):.1f}% of one core, {memory()[0]} MB, wake locks {locks() or 'none'}")
++    return after - before
++
++
++# ---- Synthetic documents
++
++def pdf(pages, extra=b"", blank=(), box=(0, 0, 612, 792)):
++    """A plain text PDF. [extra] goes into every page dictionary."""
++    left, low, right, high = box
++    out = bytearray(b"%PDF-1.7\n")
++    at = []
++
++    def add(body):
++        at.append(len(out))
++        out.extend(b"%d 0 obj\n" % len(at) + body + b"\nendobj\n")
++
++    add(b"<</Type/Catalog/Pages 2 0 R>>")
++    add(b"<</Type/Pages/Count %d/Kids[%s]>>" % (pages, b" ".join(b"%d 0 R" % (4 + 2 * i) for i in range(pages))))
++    add(b"<</Type/Font/Subtype/Type1/BaseFont/Times-Roman>>")
++    for n in range(pages):
++        lines = b"" if n in blank else b"".join(
++            b"(Page %d, line %d. The listener walks home and never looks at the phone.) Tj T*\n" % (n + 1, i) for i in range(44))
++        text = b"BT /F1 11 Tf 15 TL %d %d Td\n%sET" % (left + 72, high - 72, lines)
++        add(b"<</Type/Page/Parent 2 0 R/MediaBox[%d %d %d %d]/Contents %d 0 R/Resources<</Font<</F1 3 0 R>>>>%s>>"
++            % (left, low, right, high, 5 + 2 * n, extra))
++        add(b"<</Length %d>>stream\n%s\nendstream" % (len(text), text))
++    start = len(out)
++    out.extend(b"xref\n0 %d\n0000000000 65535 f \n" % (len(at) + 1) + b"".join(b"%010d 00000 n \n" % n for n in at))
++    out.extend(b"trailer\n<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (len(at) + 1, start))
++    return bytes(out)
++
++
++def corpus(folder):
++    """Name to what should happen: a page count, or None when Milton must refuse it and carry on."""
++    whole = pdf(600)
++    broken = pdf(2)
++    files = {
++        "long.pdf": (whole, 600),
++        "sideways.pdf": (pdf(2, b"/Rotate 90"), 2),
++        "cropped.pdf": (pdf(2, b"/Rotate 270/CropBox[60 200 560 770]"), 2),
++        "elsewhere.pdf": (pdf(2, box=(-1000, 500, -388, 1292)), 2),
++        "strip.pdf": (pdf(2, box=(0, 0, 200, 4000)), 2),
++        "blank.pdf": (pdf(3, blank=(0, 1, 2)), 3),
++        # PDFBox reads arrays by recursion. This one ends in a stack overflow.
++        "nested.pdf": (pdf(1, b"/Junk " + b"[" * 60000 + b"]" * 60000), 1),
++        "wrong-index.pdf": (broken.replace(b"startxref\n", b"startxref\n9"), 2),
++        "encrypted.pdf": ((FIXTURES / "encrypted.pdf").read_bytes(), 2),
++        "cut-short.pdf": (whole[:len(whole) // 2], None),
++        "locked.pdf": ((FIXTURES / "locked.pdf").read_bytes(), None),
++        "not-a.pdf": (b"hello " * 100, None),
++        "empty.pdf": (b"", None),
++    }
++    for name, (data, _) in files.items():
++        (folder / name).write_bytes(data)
++    return {name: pages for name, (_, pages) in files.items()}
++
++
++def push(files):
++    for f in files:
++        adb("push", str(f), "/sdcard/Download/" + f.name)
++    shell("content call --uri content://media --method scan_volume --arg external_primary")
++    rows = shell("content query --uri content://media/external/file --projection _id:_display_name")
++    return {name: number for number, name in re.findall(r"_id=(\d+), _display_name=(.+)", rows)}
++
++
++def view(number):
++    # Only a shell identity can pass on read access. Root cannot.
++    shell(f"su 2000 am start -a android.intent.action.VIEW -d content://media/external/file/{number} "
++          f"-t application/pdf --grant-read-uri-permission -n {APP}/.MainActivity")
++
++
++# ---- A library made outside the app
++
++def seed(folder, count):
++    """Write [count] small Markdown books, their catalog rows and their titles, as imports would have left them."""
++    db = folder / "catalog.db"
++    source = (Path(__file__).resolve().parents[1] / "src/androidMain/kotlin/milton/Catalog.kt").read_text()
++    base = sqlite3.connect(db)
++    for ddl in re.findall(r'"(CREATE [^"]*)"', source):
++        base.execute(ddl)
++    base.execute("PRAGMA user_version=1")
++    books = folder / "books"
++    books.mkdir()
++    prefs = {}
++    for n in range(count):
++        name = f"{uuid.UUID(int=n + 1)}.md"
++        title = f"Book {n * 7919 % count:04d} of the shelf"
++        data = (f"# {title}\n\n" + "The listener walks home and never looks at the phone. " * 12).encode()
++        (books / name).write_bytes(data)
++        base.execute("INSERT INTO library VALUES(?,?,?,?,?,?,?)",
++                     (name, title, f"Writer {n % 211}", hashlib.sha256(data).hexdigest(), len(data), 2, 700))
++        prefs["title:" + name] = title
++        prefs["sha:" + name] = hashlib.sha256(data).hexdigest()
++        prefs["pos:" + name] = "120"
++        prefs["p" + name] = "0"
++    base.commit()
++    base.close()
++    # A folder whose permission Android has taken back.
++    prefs["trees"] = "content://com.android.externalstorage.documents/tree/primary%3ALost"
++    xml = "".join(f'<string name="{escape(k)}">{escape(v)}</string>' for k, v in prefs.items())
++    (folder / "milton.xml").write_text(f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>{xml}</map>\n")
++    subprocess.run(["tar", "-C", str(folder), "-cf", str(folder / "books.tar"), "books"], check=True)
++    shell(f"am force-stop {APP}; pm clear {APP}")
++    for f in ("books.tar", "catalog.db", "milton.xml"):
++        adb("push", str(folder / f), "/data/local/tmp/" + f)
++    shell(f"mkdir -p {HOME}/files {HOME}/databases {HOME}/shared_prefs; cd {HOME} && tar -C files -xf /data/local/tmp/books.tar"
++          f" && cp /data/local/tmp/catalog.db databases/ && cp /data/local/tmp/milton.xml shared_prefs/; rm /data/local/tmp/books.tar")
++    own()
++
++
++def own():
++    shell(f"chown -R $(stat -c %u:%g {HOME}) {HOME}/files {HOME}/databases {HOME}/shared_prefs {HOME}/cache; restorecon -R {HOME}")
++
++
++def launch():
++    """Seconds until the shelf can be used, and Android's own figure for the first frame."""
++    shell("logcat -c")
++    start = time.time()
++    said = shell(f"am start -W -n {APP}/.MainActivity")
++    wait("^Settings$", 180, "the library")
++    return time.time() - start, int((re.search(r"TotalTime: (\d+)", said) or [0, 0])[1])
++
++
++def listing(folder):
++    return shell(f"ls {HOME}/files/{folder} 2>/dev/null").split()
++
++
++def started():
++    lines = re.findall(r".*player piid:.*(?:state|event):started.*", shell("dumpsys audio"))
++    return lines[-1].strip() if lines else ""
++
++
++def heard(before, seconds, label):
++    end = time.time() + seconds
++    while time.time() < end:
++        if started() != before:
++            return
++        time.sleep(1)
++    fail(f"No speech {label}")
++
++
++def opened(number, pages, slow, label):
++    view(number)
++    wait(rf"/\s*{pages}$", 60 * slow, label)
++
++
++def papers(ids, expected, slow):
++    """Awkward files. Each opens at page 1 of n or is refused, and the app never ends."""
++    launch()
++    first = pid()
++    done = 0
++    for name, pages in expected.items():
++        if name not in ids:
++            fail(f"Android did not index {name}")
++        view(ids[name])
++        if pages:
++            wait(rf"^\s*1\s*/\s*{pages}$", 60 * slow, f"page 1 of {name}")
++            time.sleep(3 * slow)
++            if seen("^Page unavailable$") is not None:
++                fail(f"{name} opened without its page")
++            if name == "encrypted.pdf":
++                # PDFBox, not the page renderer, reads the words. Shrinking could take its ciphers away.
++                tap("^Listen$")
++                wait("quick brown fox", 60 * slow, "the words of an encrypted PDF")
++                shell("cmd media_session dispatch pause")
++                tap("^Return to book$")
++        else:
++            time.sleep(6 * slow)
++            if len(listing("books")) != done:
++                fail(f"{name} left a file on the shelf: {listing('books')}")
++        if pid() != first:
++            fail(f"Milton ended while opening {name}")
++        done = len(listing("books"))
++    if listing("arriving"):
++        fail(f"Unfinished copies remain: {listing('arriving')}")
++    note(f"{len(expected)} awkward PDFs: {sum(1 for p in expected.values() if p)} opened, the rest were refused, nothing was left behind.")
++    # Two requests in quick succession. The later one is on screen at the end.
++    view(ids["long.pdf"])
++    view(ids["sideways.pdf"])
++    time.sleep(8 * slow)
++    wait(r"/\s*2$", 30 * slow, "the later of two books")
++    if len(listing("books")) != done:
++        fail("Opening the same files again made new copies")
++    note("Of two quick requests, the later one stayed open.")
++
++
++def long(ids, hz, width, height, slow):
++    """Memory through a long document, then what Android takes back."""
++    opened(ids["long.pdf"], 600, slow, "the long PDF")
++    grown = measure(hz, width, height, 40)
++    if grown > 60:
++        fail(f"Memory grew by {grown} MB over 40 pages")
++    opened(ids["long.pdf"], 600, slow, "the long PDF again")
++    first = pid()
++    shell(f"am send-trim-memory {APP} RUNNING_CRITICAL")
++    time.sleep(3)
++    swipes(2, width, height)
++    time.sleep(3 * slow)
++    if pid() != first or seen("^Page unavailable$") is not None:
++        fail("The reader did not recover from a memory warning")
++    note(f"After a critical memory warning: {memory()[0]} MB, and pages still turned.")
++
++
++def listening(ids, slow):
++    """Turning the phone keeps the voice. A pause in the background costs nothing."""
++    opened(ids["long.pdf"], 600, slow, "the long PDF")
++    before = started()
++    tap("^Listen$")
++    heard(before, 120 * slow, "after Listen")
++    shell("settings put system accelerometer_rotation 0; settings put system user_rotation 1")
++    time.sleep(4 * slow)
++    if seen("^Return to book$") is None:
++        shell("settings put system user_rotation 0")
++        fail("Turning the phone closed the transcript")
++    before = started()
++    heard(before, 45 * slow, "after turning the phone")
++    shell("settings put system user_rotation 0")
++    time.sleep(3 * slow)
++    shell("cmd media_session dispatch pause")
++    shell("input keyevent HOME")
++    # Speech already asked for is still being made for a while.
++    settle(240 * slow)
++    idle = cpu(20)
++    if locks() or idle > 3:
++        fail(f"Paused in the background, Milton still used {idle:.1f}% of a core with {locks()}")
++    note(f"Listening survived a rotation. Paused in the background: {idle:.1f}% of one core and no wake lock.")
++
++
++def settle(seconds):
++    end = time.time() + seconds
++    while cpu(10) > 3 and time.time() < end:
++        pass
++
++
++def large(folder, hz, width, height, count, slow):
++    """A large shelf, with the remains of an import, a removal and a reading session that were cut short."""
++    seed(folder, count)
++    half, gone, late = f"{uuid.uuid4()}.pdf", f"{uuid.uuid4()}.pdf", f"{uuid.UUID(int=1)}.md"
++    unknown = f"{uuid.uuid4()}.pdf"
++    shell(f"cd {HOME}; mkdir -p files/arriving cache; echo x > files/arriving/{half}; echo x > files/books/{gone}; touch files/arriving/{gone}.new;"
++          f" touch files/arriving/{late}.new; echo x > files/books/{unknown}; echo x > cache/PDFBox1.tmp")
++    own()
++    cold = [launch()]
++    for _ in range(2):
++        shell(f"am force-stop {APP}")
++        cold.append(launch())
++    note(f"{count} books, cold start: " + ", ".join(f"{shelf:.1f}s to a usable shelf ({frame} ms to the first frame)" for shelf, frame in cold)
++         + f". {memory()[0]} MB.")
++
++    def scroll():
++        for _ in range(8):
++            shell(f"input swipe {width // 2} {int(height * .75)} {width // 2} {int(height * .3)} 150")
++    note("Scrolling the shelf: " + frames(scroll, hz))
++    settle(60 * slow)
++    idle = cpu(20)
++    note(f"Shelf open and untouched: {idle:.1f}% of one core, {memory()[0]} MB.")
++    if idle > 5:
++        fail("The shelf keeps working while nothing happens")
++    books = set(listing("books"))
++    if listing("arriving") or gone in books or "PDFBox1.tmp" in shell(f"ls {HOME}/cache"):
++        fail("Leftovers of an interrupted import were not cleared")
++    if late not in books or unknown not in books or len(books) != count + 1:
++        fail("Clearing leftovers removed something else")
++    note("Leftovers of an interrupted import, removal and reading session were cleared, and nothing else.")
++
++
++PARTS = ("papers", "long", "listening", "shelf")
++
++
++def stress(apk, parts, hz, width, height, count, slow):
++    """[slow] stretches every limit, for an emulator without hardware acceleration."""
++    shell("logcat -b all -c")
++    print(adb("install", "-r", apk).strip())
++    with tempfile.TemporaryDirectory() as temporary:
++        folder = Path(temporary)
++        made = folder / "papers"
++        made.mkdir()
++        expected = corpus(made)
++        shell(f"am force-stop {APP}; pm clear {APP}")
++        ids = push(sorted(made.iterdir())) if set(parts) - {"shelf"} else {}
++        if "papers" in parts:
++            papers(ids, expected, slow)
++        if "long" in parts:
++            long(ids, hz, width, height, slow)
++        if "listening" in parts:
++            listening(ids, slow)
++        if "shelf" in parts:
++            large(folder, hz, width, height, count, slow)
++        shell(f"am force-stop {APP}; pm clear {APP}; rm -f " + " ".join("/sdcard/Download/" + name for name in expected))
++
++
++def main():
++    global where
++    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    parser.add_argument("--seed", metavar="APK", help="Install this build on an emulator and stress it")
++    parser.add_argument("--part", action="append", choices=PARTS, help="Run only this part of --seed. Repeat for more")
++    parser.add_argument("--measure", action="store_true", help="Measure the document that is open now")
++    parser.add_argument("--hz", type=int, default=60, help="Refresh rate, for frames Android gives no deadline")
++    parser.add_argument("--turns", type=int, default=40, help="Pages to turn while measuring")
++    parser.add_argument("--books", type=int, default=5000)
++    parser.add_argument("--slow", type=float, default=1, help="Multiply the time limits, for an emulator without acceleration")
++    args = parser.parse_args()
++    emulator = shell("getprop ro.kernel.qemu").strip() == "1" or shell("getprop ro.boot.qemu").strip() == "1"
++    where = "emulator, not a phone" if emulator else shell("getprop ro.product.model").strip() or "no device"
++    where += ", Android " + shell("getprop ro.build.version.release").strip()
++    width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
++    if args.seed:
++        if not emulator:
++            sys.exit("--seed replaces the library. It runs only on an emulator.")
++        adb("root")
++        time.sleep(3)
++        adb("wait-for-device")
++        shell("svc power stayon true; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
++        stress(args.seed, args.part or PARTS, args.hz, width, height, args.books, args.slow)
++    elif args.measure:
++        measure(args.hz, width, height, args.turns)
++    else:
++        parser.print_help()
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/motion/src/androidMain/AndroidManifest.xml b/motion/src/androidMain/AndroidManifest.xml
+index a1425de..8be6a9a 100644
+--- a/motion/src/androidMain/AndroidManifest.xml
++++ b/motion/src/androidMain/AndroidManifest.xml
+@@ -6,7 +6,7 @@
+ <!-- The optional phone voice. -->
+ <queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
+ <application android:label="Milton" android:icon="@mipmap/milton" android:theme="@style/Milton.Launch" android:allowBackup="false" android:enableOnBackInvokedCallback="true">
+-<activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="uiMode" android:windowSoftInputMode="adjustResize">
++<activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="uiMode|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|density|fontScale|locale|layoutDirection" android:windowSoftInputMode="adjustResize">
+ <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+ <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
+ 
+diff --git a/motion/src/androidMain/kotlin/milton/Catalog.kt b/motion/src/androidMain/kotlin/milton/Catalog.kt
+index 109b853..7f7062f 100644
+--- a/motion/src/androidMain/kotlin/milton/Catalog.kt
++++ b/motion/src/androidMain/kotlin/milton/Catalog.kt
+@@ -39,9 +39,12 @@ internal class Catalog(context:Context):SQLiteOpenHelper(context,"catalog.db",nu
+         writableDatabase.execSQL("DELETE FROM library WHERE id=?",arrayOf(id))
+         writableDatabase.execSQL("UPDATE sources SET book='' WHERE book=?",arrayOf(id))
+     }
+-    fun seen(entry:Entry,shelf:File):Boolean=readableDatabase.rawQuery(
+-        "SELECT book FROM sources WHERE uri=? AND stamp=?",arrayOf(entry.uri.toString(),entry.stamp)
+-    ).use{it.moveToFirst() && (it.getString(0).isEmpty() || File(shelf,it.getString(0)).isFile)}
++    /** Every document a folder has offered, as address to stamp and outcome. The outcome is a book ID, nothing for a
++     * copy the reader removed, `!version` when that version could not read it, or `?n` when n tries were cut short. */
++    fun sources():Map<String,Pair<String,String>> =readableDatabase.rawQuery("SELECT uri,stamp,book FROM sources",null).use{c->
++        buildMap{while(c.moveToNext())put(c.getString(0),c.getString(1) to c.getString(2))}
++    }
++    fun ids():Set<String> =readableDatabase.rawQuery("SELECT id FROM library",null).use{buildSet{while(it.moveToNext())add(it.getString(0))}}
+     fun remember(entry:Entry,id:String){
+         writableDatabase.execSQL("INSERT OR REPLACE INTO sources VALUES(?,?,?)",arrayOf(entry.uri.toString(),entry.stamp,id))
+     }
+diff --git a/motion/src/androidMain/kotlin/milton/MainActivity.kt b/motion/src/androidMain/kotlin/milton/MainActivity.kt
+index 098cefb..fbd0090 100644
+--- a/motion/src/androidMain/kotlin/milton/MainActivity.kt
++++ b/motion/src/androidMain/kotlin/milton/MainActivity.kt
+@@ -61,7 +61,13 @@ class MainActivity:ComponentActivity(){
+     override fun onTrimMemory(level:Int){
+         super.onTrimMemory(level)
+         if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)engine.pool.clear()
+-        if(level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND&&state?.listening!=true)voice.rest()
++        if(level==android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL||level>=android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)slim()
++    }
++    /** Give back whatever can be loaded again. Speech that is playing keeps its voice and its place in the text. */
++    private fun slim(){
++        val playing=state?.playing==true
++        if(!playing)voice.rest()
++        cleanup.launch{engine.release(keepText=playing)}
+     }
+     private fun updateWidget(){
+         val s=state?:return
+@@ -101,9 +107,11 @@ class MainActivity:ComponentActivity(){
+         unregisterReceiver(powerChanges)
+         super.onStop()
+         engine.pool.clear()
+-        cleanup.launch{engine.release()}
++        val playing=state?.playing==true
++        cleanup.launch{engine.release(keepText=playing)}
+     }
+     override fun onDestroy(){
++        if(live===this)Playback.idle={}
+         Playback.show(applicationContext,null,null)
+         if(live===this)live=null
+         voice.dispose()
+@@ -115,11 +123,15 @@ class MainActivity:ComponentActivity(){
+     }
+     private val prefs by lazy{getSharedPreferences("milton",MODE_PRIVATE)}
+     private val shelf by lazy{File(filesDir,"books").apply{mkdirs()}}
++    /** Copies still being made, and an empty `<id>.new` for each book that is only half added or half removed. */
++    private val arriving by lazy{File(filesDir,"arriving").apply{mkdirs()}}
+     // The same files can outlive this Activity during a configuration change.
+     private companion object {
+         val imports=Mutex()
+         /** The Activity on screen, which can change during a long restore. */
+         var live:MainActivity?=null
++        /** Leftovers belong to an earlier process, so look for them once. */
++        var swept=false
+         var notice=""
+     }
+     private fun digest(f:File):String{
+@@ -134,30 +146,51 @@ class MainActivity:ComponentActivity(){
+         }
+         return Base64.encodeToString(md.digest(),Base64.NO_WRAP)
+     }
+-    private fun duplicate(f:File):File? {
+-        val hash=digest(f)
++    private fun duplicate(f:File,hash:String):File? {
+         catalog.matches(hash).map{File(shelf,it)}.firstOrNull{it.isFile&&it.extension==f.extension}?.let{return it}
+-        for(other in shelf.listFiles().orEmpty()){
+-            if(other==f||other.extension!=f.extension||other.length()!=f.length()||!prefs.contains("title:"+other.name))continue
++        // Everything in the catalog has just been compared. Asking 5,000 files for their size takes far longer.
++        val known=catalog.ids()
++        for(name in shelf.list().orEmpty()){
++            if(name in known||!prefs.contains("title:$name"))continue
++            val other=File(shelf,name)
++            if(other.extension!=f.extension||other.length()!=f.length())continue
+             val key="sha:"+other.name
+             val saved=prefs.getString(key,null)?:digest(other).also{prefs.edit().putString(key,it).apply()}
+             if(saved==hash)return other
+         }
+-        prefs.edit().putString("sha:"+f.name,hash).apply()
+         return null
+     }
+     /** The same bytes as a book whose private copy has gone. Give it back its old ID, and so its notes. */
+-    private fun returned(f:File):Pair<File,String>? {
+-        val hash=digest(f)
++    private fun returned(f:File,hash:String):Pair<File,String>? {
+         val id=prefs.all.entries.firstOrNull{(k,v)->k.startsWith("sha:")&&v==hash&&!File(shelf,k.drop(4)).isFile&&
+             k.endsWith("."+f.extension)&&prefs.contains("title:"+k.drop(4))}?.key?.drop(4)?:return null
+         val home=File(shelf,id)
+         return if(f.renameTo(home))home to prefs.getString("title:$id",null).orEmpty() else null
+     }
+-    private fun showLost(s:State){
+-        s.lost=prefs.all.entries.filter{(k,v)->k.startsWith("title:")&&v is String&&!File(shelf,k.drop(6)).isFile}.map{it.value.toString()}.sorted()
+-    }
+-    private suspend fun decode(f:File,title:String):Book {
++    private fun lost():List<String> {
++        val here=shelf.list().orEmpty().toHashSet()
++        return prefs.all.entries.filter{(k,v)->k.startsWith("title:")&&v is String&&k.drop(6) !in here}.map{it.value.toString()}.sorted()
++    }
++    /** Finish what an earlier process left behind. Only files named by a mark are deleted, and never a book on the shelf. */
++    private fun sweep(){
++        if(swept)return
++        swept=true
++        val known=catalog.ids()
++        for(f in arriving.listFiles().orEmpty()){
++            val id=f.name.removeSuffix(".new")
++            if(id!=f.name&&id !in known&&!prefs.contains("title:$id"))File(shelf,id).delete()
++            f.delete()
++        }
++        // PDFBox and 0.5 delete these themselves, unless the process ends first.
++        cacheDir.listFiles().orEmpty().filter{it.name.startsWith("PDFBox")&&it.extension=="tmp"||it.name.startsWith("read-")&&it.extension=="wav"}.forEach{it.delete()}
++    }
++    /** The phone was short of memory. The file itself may be fine. */
++    private class Crowded(cause:Throwable):java.io.IOException("Not enough memory for this file",cause)
++    /** A damaged or hostile file can exhaust the stack or the memory. That refuses the file. It must not end the app. */
++    private suspend fun decode(f:File,title:String):Book=try{read(f,title)}
++        catch(e:StackOverflowError){throw java.io.IOException("Nested too deeply",e)}
++        catch(e:OutOfMemoryError){engine.pool.clear();throw Crowded(e)}
++    private suspend fun read(f:File,title:String):Book {
+         val pdf=when(f.extension){
+             "pdf"->Pages(f,engine)
+             "cbz","cbr"->Comics(f,engine.pool,File(cacheDir,"comic-"+f.name))
+@@ -199,18 +232,21 @@ class MainActivity:ComponentActivity(){
+                 else->emptyList()
+             }.filter{it.scheme=="content"}.distinct()
+         }.getOrDefault(emptyList())
+-        if(files.isNotEmpty())incoming.trySend(files)
++        if(files.isNotEmpty())ask(files)
+         else if(intent.action in listOf(Intent.ACTION_SEND,Intent.ACTION_SEND_MULTIPLE))state?.message="Share a book file as an attachment"
+     }
++    /** Requests that have not finished. They survive if Android ends the process meanwhile. */
++    private val asked=mutableListOf<List<android.net.Uri>>()
++    private fun ask(files:List<android.net.Uri>){asked.add(files);incoming.trySend(files)}
+     override fun onNewIntent(intent:Intent){
+         super.onNewIntent(intent)
+         setIntent(intent)
+         accept(intent)
+     }
+     private fun coverFile(f:File)=File(cacheDir,"cover-"+f.name+".webp")
+-    private suspend fun index(f:File,title:String):Book{
++    private suspend fun index(f:File,title:String,sum:String?=null):Book{
+         val b=decode(f,title)
+-        val hash=prefs.getString("sha:"+f.name,null)?:digest(f)
++        val hash=sum?:prefs.getString("sha:"+f.name,null)?:digest(f)
+         catalog.record(f,b,hash)
+         prefs.edit().putString("title:"+f.name,b.title).putString("sha:"+f.name,hash).apply()
+         b.artwork?.let{store(f,it)}
+@@ -220,27 +256,37 @@ class MainActivity:ComponentActivity(){
+     private suspend fun cover(id:String):androidx.compose.ui.graphics.ImageBitmap?=withContext(Dispatchers.IO){
+         val f=File(shelf,id)
+         val saved=coverFile(f)
+-        if(saved.isFile)runCatching{return@withContext decodePicture(saved.readBytes(),300)}
++        if(saved.isFile){
++            if(saved.length()==0L)return@withContext null
++            runCatching{return@withContext decodePicture(saved.readBytes(),300)}
++        }
+         if(!f.isFile)return@withContext null
+-        val picture=runCatching{decode(f,"").artwork}.getOrNull()?:return@withContext null
+-        store(f,picture)
+-        picture
++        // A whole book is read for this. A fast scroll must not start dozens at once.
++        withContext(rebuilding){
++            val picture=try{decode(f,"").artwork}catch(e:CancellationException){throw e}catch(_:Exception){null}
++            if(picture!=null)store(f,picture)
++            // Remember that a book has none, or it would be read again each time it scrolls into view.
++            else if(f.extension !in setOf("pdf","cbz","cbr"))runCatching{coverFile(f).writeBytes(ByteArray(0))}
++            picture
++        }
+     }
++    @OptIn(ExperimentalCoroutinesApi::class) private val rebuilding=Dispatchers.IO.limitedParallelism(2)
+     private fun store(f:File,picture:androidx.compose.ui.graphics.ImageBitmap)=runCatching{
+         @Suppress("DEPRECATION")
+         coverFile(f).outputStream().use{out->picture.asAndroidBitmap().compress(Bitmap.CompressFormat.WEBP,85,out)}
+     }
+     private fun compact(b:Book)=Book(b.id,b.title,b.author,0,b.title,emptyList(),
+         indexedCount=b.count,indexedLength=b.length)
+-    private suspend fun importFile(uri:android.net.Uri,folder:Entry?=null):Book?=withContext(Dispatchers.IO){imports.withLock{
+-        if(folder!=null && catalog.seen(folder,shelf))return@withLock null
++    /** [tries] counts earlier attempts at a folder's document that ended with the process. */
++    private suspend fun importFile(uri:android.net.Uri,folder:Entry?=null,tries:Int=0):Book=withContext(Dispatchers.IO){
+         val name=contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{
+             if(it.moveToFirst())it.getString(0) else null
+         }?:"Imported book"
+         val type=BookType.of(name,contentResolver.getType(uri))?:throw Refused("Milton can’t read this type of file yet")
+         val ext=type.suffix
+         val limit=type.megabytes*1024*1024
+-        val f=File(shelf,UUID.randomUUID().toString()+"."+ext)
++        val f=File(arriving,UUID.randomUUID().toString()+"."+ext)
++        // Copy before taking the lock. A provider that stalls must not hold up the rest of the library.
+         try{
+             contentResolver.openInputStream(uri)!!.use{input->
+                 f.outputStream().use{output->
+@@ -256,22 +302,49 @@ class MainActivity:ComponentActivity(){
+                     }
+                 }
+             }
+-            returned(f)?.let{(home,title)->
+-                val again=index(home,title)
+-                handler.post{state?.let(::showLost);state?.message="Welcome back. Its notes were kept."}
+-                return@withLock if(folder==null)again else{catalog.remember(folder,again.id);compact(again)}
++            imports.withLock{
++                ensureActive()
++                if(folder!=null)catalog.remember(folder,"?${tries+1}")
++                val b=try{shelve(f,name)}catch(e:Exception){
++                    // Blame the file only when the phone was not the cause. Running out of memory still counts as a try.
++                    if(folder!=null)runCatching{catalog.remember(folder,when{
++                        e is CancellationException||e is android.database.SQLException||StatFs(filesDir.path).availableBytes<20_000_000->"?$tries"
++                        e is Crowded->"?${tries+1}"
++                        else->unreadable
++                    })}
++                    throw e
++                }
++                if(folder!=null){
++                    catalog.remember(folder,b.id)
++                    if(b.stub)b else compact(b)
++                }else b
+             }
+-            val prior=duplicate(f)
+-            val b=if(prior!=null){
+-                f.delete()
+-                catalog.saved(prior)?:index(prior,prefs.getString("title:"+prior.name,null)?:name)
+-            }else index(f,name.substringBeforeLast('.'))
+-            if(folder!=null){
+-                catalog.remember(folder,b.id)
+-                if(b.stub)b else compact(b)
+-            }else b
+-        }catch(e:Exception){if(!prefs.contains("title:"+f.name))f.delete();throw e}
+-    }}
++        }catch(e:Refused){
++            // Too large. There is no reason to copy it again at the next check.
++            if(folder!=null)catalog.remember(folder,unreadable)
++            throw e
++        }finally{f.delete()}
++    }
++    /** What a folder's document is worth until it changes or Milton does. */
++    private val unreadable by lazy{"!"+packageManager.getPackageInfo(packageName,0).longVersionCode}
++    /** Turn a finished copy into a book, or find the book it already is. */
++    private suspend fun shelve(copy:File,name:String):Book {
++        val hash=digest(copy)
++        returned(copy,hash)?.let{(home,title)->
++            val again=index(home,title,hash)
++            handler.post{state?.message="Welcome back. Its notes were kept."}
++            return again
++        }
++        duplicate(copy,hash)?.let{return catalog.saved(it)?:index(it,prefs.getString("title:"+it.name,null)?:name,hash)}
++        val f=File(shelf,copy.name)
++        val mark=File(arriving,f.name+".new")
++        mark.createNewFile()
++        try{
++            if(!copy.renameTo(f))throw java.io.IOException("Could not keep the copy")
++            return index(f,name.substringBeforeLast('.'),hash)
++        }catch(e:Exception){if(!prefs.contains("title:"+f.name)){f.delete();coverFile(f).delete()};throw e}
++        finally{mark.delete()}
++    }
+     /** 0.7 and earlier linked one folder under "tree". */
+     private fun trees()=(prefs.getString("trees",null)?:prefs.getString("tree",null)).orEmpty().lines().filter{it.isNotBlank()}.map{android.net.Uri.parse(it)}
+     private fun link(all:List<android.net.Uri>){
+@@ -333,7 +406,7 @@ class MainActivity:ComponentActivity(){
+     private suspend fun storage(s:State){
+         s.bytes=withContext(Dispatchers.IO){shelf.listFiles().orEmpty().sumOf{it.length()}}
+         s.audioBytes=withContext(Dispatchers.IO){File(cacheDir,"speech").listFiles().orEmpty().sumOf{it.length()}}
+-        showLost(s)
++        s.lost=withContext(Dispatchers.IO){lost()}
+     }
+     private suspend fun scan(s:State){
+         val linked=trees()
+@@ -349,10 +422,27 @@ class MainActivity:ComponentActivity(){
+             }}
+             var added=0
+             var failed=0
+-            for(entry in files){
++            // Decide in one pass, off the main thread. Most checks find nothing new.
++            val fresh=withContext(Dispatchers.IO){
++                val known=catalog.sources()
++                val here=shelf.list().orEmpty().toHashSet()
++                files.mapNotNull{entry->
++                    val outcome=known[entry.uri.toString()]?.takeIf{it.first==entry.stamp}?.second
++                    val tries=outcome?.takeIf{it.startsWith("?")}?.drop(1)?.toIntOrNull()?:0
++                    when{
++                        outcome==null->entry to 0
++                        outcome.isEmpty()||outcome in here->null
++                        outcome==unreadable->{failed++;null}
++                        // Twice this document was being read when the process ended. Do not let it end every start.
++                        tries>=2->{catalog.remember(entry,unreadable);failed++;null}
++                        else->entry to tries
++                    }
++                }
++            }
++            for((entry,tries) in fresh){
+                 currentCoroutineContext().ensureActive()
+                 try{
+-                    val b=importFile(entry.uri,entry)?:continue
++                    val b=importFile(entry.uri,entry,tries)
+                     if(s.books.none{it.id==b.id}){
+                         s.books.add(0,b)
+                         added++
+@@ -369,21 +459,24 @@ class MainActivity:ComponentActivity(){
+     }
+     private var openJob:Job?=null
+     private suspend fun remove(s:State,b:Book){
++        handler.removeCallbacks(flush)
++        flush.run()
+         val removed=withContext(Dispatchers.IO){imports.withLock{
++            // Forget first and delete last. If this is cut short, the mark lets the next start finish it,
++            // and the book neither returns from its folder nor shows up as missing.
+             val f=File(shelf,b.id)
+-            if(f.exists()&&!f.delete())return@withLock false
++            val mark=File(arriving,f.name+".new")
++            mark.createNewFile()
++            catalog.forget(b.id)
++            val edit=prefs.edit()
++            prefs.all.keys.filter{it.contains(b.id)}.forEach{edit.remove(it)}
++            if(!edit.commit())android.util.Log.w("Milton","A removal was not saved")
+             coverFile(f).delete()
+             File(cacheDir,"comic-"+f.name).deleteRecursively()
+-            state?.covers?.drop(b.id)
+-            catalog.forget(b.id)
+-            true
++            (!f.exists()||f.delete()).also{if(it)mark.delete()}
+         }}
+-        if(!removed){s.message="Couldn’t remove this copy";return}
+-        handler.removeCallbacks(flush)
+-        flush.run()
+-        val edit=prefs.edit()
+-        prefs.all.keys.filter{it.contains(b.id)}.forEach{edit.remove(it)}
+-        edit.apply()
++        if(!removed)android.util.Log.w("Milton","A removed copy is deleted at the next start")
++        s.covers.drop(b.id)
+         s.books.removeAll{it.id==b.id}
+         s.put("history",(s.history-b.id).joinToString(","))
+         if(s.recent==b.id){s.recent=s.history.firstOrNull()?:"2701";save("recent",s.recent)}
+@@ -420,8 +513,11 @@ class MainActivity:ComponentActivity(){
+         }
+         state=s
+         live=this
++        @Suppress("DEPRECATION")
+         if(savedInstanceState==null)accept(intent)
++        else savedInstanceState.getParcelableArrayList<android.net.Uri>("arriving")?.takeIf{it.isNotEmpty()}?.let(::ask)
+         s.narrator=voice
++        Playback.idle=::slim
+         s.announce={now->Playback.show(applicationContext,now,s)}
+         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(applicationContext)
+         setContent {
+@@ -433,7 +529,7 @@ class MainActivity:ComponentActivity(){
+                 }
+             }
+             val picker=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->
+-                if(uri!=null)incoming.trySend(listOf(uri))
++                if(uri!=null)ask(listOf(uri))
+             }
+             val folder=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()){uri->
+                 if(uri!=null)try{
+@@ -493,16 +589,18 @@ class MainActivity:ComponentActivity(){
+                     }
+                 }
+                 val restore=savedInstanceState?.getString("book")
++                val unlisted=mutableListOf<Book>()
+                 val stored=withContext(Dispatchers.IO){imports.withLock{
+-                    cacheDir.listFiles().orEmpty().filter{it.name.startsWith("read-") && it.extension=="wav" &&
+-                        it.lastModified()<System.currentTimeMillis()-86400000}.forEach{it.delete()}
++                    sweep()
+                     val known=catalog.all()
+                     // Read each date once. Sorting by a live date is slow and can change midway.
+                     shelf.listFiles().orEmpty().map{it to it.lastModified()}.sortedByDescending{it.second}.mapNotNull{(f,_)->
+-                        val title=prefs.getString("title:"+f.name,null)?:return@mapNotNull null
+-                        runCatching{
+-                            known[f.name]?.takeIf{it.first==f.length()}?.second?:compact(index(f,title))
+-                        }.getOrNull()
++                        val row=known[f.name]?.takeIf{it.first==f.length()}?.second
++                        // The title is saved a moment after the catalog. A process that ended in between lost only that.
++                        val title=prefs.getString("title:"+f.name,null)
++                            ?:row?.title?.also{prefs.edit().putString("title:"+f.name,it).apply()}?:return@mapNotNull null
++                        // Show the book now and read it afterwards. One that cannot be read stays visible, with its notes.
++                        row?:Book(f.name,title,"On this device",0,title,emptyList(),indexedCount=1,indexedLength=1_000_000).also(unlisted::add)
+                     }
+                 }}
+                 s.books.addAll(0,stored.filter{book->s.books.none{it.id==book.id}})
+@@ -511,27 +609,53 @@ class MainActivity:ComponentActivity(){
+                 if(restore!=null)s.books.find{it.id==restore}?.let{s.open(it)}
+                 carryOn()
+                 storage(s)
+-                launch{for(event in refreshed)scan(s)}
+-                for(batch in incoming){
++                launch{
++                    for(b in unlisted){
++                        val again=withContext(Dispatchers.IO){imports.withLock{
++                            val f=File(shelf,b.id)
++                            // It may have been opened or removed meanwhile.
++                            // A file that ends the process twice is left for the reader to open by choice.
++                            val key="tries:"+b.id
++                            val tries=prefs.getInt(key,0)
++                            if(!f.isFile||!prefs.contains("title:"+b.id)||tries>=2)null
++                            else try{
++                                check(prefs.edit().putInt(key,tries+1).commit())
++                                compact(index(f,b.title))
++                            }catch(e:CancellationException){throw e}catch(_:Exception){null}
++                            finally{prefs.edit().remove(key).apply()}
++                        }}?:continue
++                        val at=s.books.indexOfFirst{it===b}
++                        if(at>=0)s.books[at]=again
++                    }
++                    for(event in refreshed)scan(s)
++                }
++                var latest=0
++                // Each request runs on its own, so a file that is slow to arrive does not hold up the next one.
++                for(batch in incoming)launch{
++                    val turn=++latest
++                    val visit=s.visit
+                     var added=0
+                     var errors=0
+                     for(uri in batch){
+                         try{
+                             s.message="Opening file…"
+-                            val b=importFile(uri)?:continue
++                            val b=importFile(uri)
+                             val existing=s.books.find{it.id==b.id}
+                             if(existing==null){
+                                 s.books.add(0,if(batch.size>1&&!b.stub)compact(b) else b)
+                                 added++
+                             }
+                             if(batch.size==1){
+-                                s.message=if(existing!=null)"Already in your library" else ""
+-                                s.open(existing?:b)
++                                // A newer request, or a book opened meanwhile, wins over a slow one.
++                                val open=turn==latest&&s.visit==visit
++                                s.message=if(existing!=null)"Already in your library" else if(open)"" else "Added to your library"
++                                if(open)s.open(existing?:b)
+                             }
+                         }catch(e:CancellationException){throw e}
+                         catch(e:Exception){errors++;s.message=(e as? Refused)?.message?:"Couldn’t open this file. It may be damaged, protected or empty."}
+                     }
+                     if(batch.size>1)s.message="$added added · $errors skipped · ${batch.size-errors-added} already saved"
++                    asked.remove(batch)
+                     storage(s)
+                 }
+             }
+@@ -561,6 +685,7 @@ class MainActivity:ComponentActivity(){
+     }
+     override fun onSaveInstanceState(outState:Bundle){
+         outState.putString("book",state?.reader?.id)
++        outState.putParcelableArrayList("arriving",ArrayList(asked.flatten().take(100)))
+         super.onSaveInstanceState(outState)
+     }
+ }
+diff --git a/motion/src/androidMain/kotlin/milton/PdfDocument.kt b/motion/src/androidMain/kotlin/milton/PdfDocument.kt
+index ba5e7e3..9fdb944 100644
+--- a/motion/src/androidMain/kotlin/milton/PdfDocument.kt
++++ b/motion/src/androidMain/kotlin/milton/PdfDocument.kt
+@@ -17,6 +17,7 @@ import com.tom_roush.pdfbox.pdmodel.PDPage
+ import com.tom_roush.pdfbox.text.PDFTextStripper
+ import com.tom_roush.pdfbox.text.TextPosition
+ import java.io.File
++import java.io.IOException
+ import java.io.StringWriter
+ import kotlin.math.roundToInt
+ import kotlinx.coroutines.*
+@@ -32,6 +33,8 @@ internal class PdfEngine {
+     private val reading=Mutex()
+     private var source:File?=null
+     private var text:PDDocument?=null
++    /** A file PDFBox gave up on. Reading it again for every page would only cost time and battery. */
++    private var broken:File?=null
+ 
+     fun open(file:File):PdfRenderer {
+         val fd=ParcelFileDescriptor.open(file,ParcelFileDescriptor.MODE_READ_ONLY)
+@@ -52,15 +55,25 @@ internal class PdfEngine {
+         active=null
+     }
+     /** Parsing a large file takes far longer than reading a page, so keep the last one. */
+-    suspend fun <T> read(file:File,block:(PDDocument)->T):T=withContext(Dispatchers.IO){
++    suspend fun <T> read(file:File,block:CoroutineScope.(PDDocument)->T):T=withContext(Dispatchers.IO){
+         reading.withLock{
+             ensureActive()
+-            if(source!=file||text==null){
++            if(broken==file)throw IOException("Unreadable text")
++            try{
++                if(source!=file||text==null){
++                    closeText()
++                    text=try{PDDocument.load(file,MemoryUsageSetting.setupMixed(16L*1024*1024))}
++                        catch(e:Exception){broken=file;throw e}
++                        catch(e:StackOverflowError){broken=file;throw e}
++                    source=file
++                }
++                block(checkNotNull(text))
++            }catch(e:OutOfMemoryError){
++                // One damaged or enormous page must not end the app. Give back what can be made again.
+                 closeText()
+-                text=PDDocument.load(file,MemoryUsageSetting.setupMixed(16L*1024*1024))
+-                source=file
+-            }
+-            block(checkNotNull(text))
++                pool.clear()
++                throw IOException("Not enough memory for this page",e)
++            }catch(e:StackOverflowError){throw IOException("Nested too deeply",e)}
+         }
+     }
+     private fun closeText(){
+@@ -68,17 +81,26 @@ internal class PdfEngine {
+         text=null
+         source=null
+     }
+-    suspend fun release(){
++    /** Listening with the screen off still needs the text, and opening a long book again is slow. */
++    suspend fun release(keepText:Boolean=false){
+         pool.releaseRenderer(::close)
+-        withContext(Dispatchers.IO){reading.withLock{closeText()}}
++        if(!keepText)withContext(Dispatchers.IO){reading.withLock{closeText();broken=null}}
++    }
++    fun bitmap(w:Int,h:Int):Bitmap {
++        val made=try{Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)}catch(_:OutOfMemoryError){
++            pool.clear()
++            try{Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)}catch(e:OutOfMemoryError){throw IOException("Not enough memory for this page",e)}
++        }
++        return made.apply{eraseColor(android.graphics.Color.WHITE)}
+     }
+ }
+ 
+ internal class Pages(val file:File,val engine:PdfEngine):Pdf {
+     @Volatile private var firstRatio=1.414f
+     private val ratios=java.util.concurrent.ConcurrentHashMap<Int,Float>()
+-    override val count=engine.open(file).use{pdf->
++    override val count=try{engine.open(file)}catch(_:SecurityException){throw Refused("This PDF is locked with a password")}.use{pdf->
+         if(pdf.pageCount>0)pdf.openPage(0).use{firstRatio=it.height.toFloat()/it.width.coerceAtLeast(1)}
++        if(pdf.pageCount>5000)throw Refused("This PDF has more than 5,000 pages")
+         pdf.pageCount
+     }
+     // Leave room for the current page, its neighbors and small thumbnails.
+@@ -99,9 +121,10 @@ internal class Pages(val file:File,val engine:PdfEngine):Pdf {
+     override suspend fun render(index:Int,width:Int)=engine.pool.load(key(index,width)){
+         engine.document(file).openPage(index).use{page->
+             ratios[index]=page.height.toFloat()/page.width.coerceAtLeast(1)
+-            val h=(width.toLong()*page.height/page.width).coerceIn(1,4000).toInt()
+-            val bitmap=Bitmap.createBitmap(width,h,Bitmap.Config.ARGB_8888)
+-            bitmap.eraseColor(android.graphics.Color.WHITE)
++            // A long strip such as a receipt gets narrower at the height limit. It must not be squashed.
++            val tall=width.toLong()*page.height/page.width.coerceAtLeast(1)
++            val bitmap=if(tall<=4000)engine.bitmap(width,tall.toInt().coerceAtLeast(1))
++                else engine.bitmap((width*4000L/tall).toInt().coerceAtLeast(1),4000)
+             page.render(bitmap,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+             bitmap.prepareToDraw()
+             bitmap.asImageBitmap()
+@@ -113,8 +136,7 @@ internal class Pages(val file:File,val engine:PdfEngine):Pdf {
+             val w=(box.width*width).roundToInt().coerceIn(1,4096)
+             val h=(box.height*page.height*scale).roundToInt().coerceIn(1,4096)
+             if(w.toLong()*h>16_000_000)return@use null
+-            val bitmap=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+-            bitmap.eraseColor(android.graphics.Color.WHITE)
++            val bitmap=engine.bitmap(w,h)
+             page.render(bitmap,null,Matrix().apply{
+                 setScale(scale,scale)
+                 postTranslate(-box.left*width,-box.top*page.height*scale)
+@@ -142,7 +164,8 @@ internal class Pages(val file:File,val engine:PdfEngine):Pdf {
+                 val page=scan(index)
+                 // Running heads alternate on facing pages, so look two pages away as well.
+                 val near=listOf(index-2,index-1,index+1,index+2).filter{it in 0 until count}
+-                near.filter{!edges.containsKey(it)}.forEach{runCatching{scan(it)}}
++                // A skipped page stops here instead of keeping the next one waiting.
++                near.filter{!edges.containsKey(it)}.forEach{ensureActive();runCatching{scan(it)}}
+                 analyze(page.glyphs,page.ratio,page.figures(),near.flatMap{edges[it].orEmpty()}.toSet())
+             }.also{keep(index,it)}
+         }
+diff --git a/motion/src/androidMain/kotlin/milton/Playback.kt b/motion/src/androidMain/kotlin/milton/Playback.kt
+index 4466c80..165aedb 100644
+--- a/motion/src/androidMain/kotlin/milton/Playback.kt
++++ b/motion/src/androidMain/kotlin/milton/Playback.kt
+@@ -23,7 +23,7 @@ internal class Playback:Service(){
+     private val scope=MainScope()
+     private var picture:Pair<String,Bitmap?>?=null
+     private var front=false
+-    private val rest=Runnable{leave()}
++    private val rest=Runnable{leave();idle()}
+     override fun onBind(intent:Intent?):IBinder?=null
+     override fun onCreate(){
+         super.onCreate()
+@@ -116,6 +116,8 @@ internal class Playback:Service(){
+         private var live:Playback?=null
+         private var now:Now?=null
+         private var state:State?=null
++        /** After a long pause, gives back memory that can be loaded again. */
++        var idle:()->Unit={}
+         /** Main thread only. Null ends the session. */
+         fun show(app:Context,what:Now?,from:State?){
+             now=what

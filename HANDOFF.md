@@ -3,7 +3,9 @@
 Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-tracker), which lists done, doing and to do for every version. State as of 30 December 2026.
 
 
-**Latest: [v0.8](https://github.com/3akare/milton/releases/tag/v0.8) is published** from dc04c96, with every CI job green. Older notes below that call 0.8 unpublished are out of date. The owner has not tried it on a phone yet.
+**Latest: [v0.8](https://github.com/3akare/milton/releases/tag/v0.8) is published** from dc04c96, with every CI job green. The owner tried it on their phone: it looks good, but the audio is slow to start, stops between sentences and does not flow. **Next: [the plan for v0.9](docs/v0.9-plan.md). It is written, not started. Do not build until the owner says so.** Older notes below that call 0.8 unpublished, and the agent table, are out of date. No agents are running.
+
+To continue with a new agent, give it [this prompt](docs/next-agent-prompt.md). Work that never reached the app is saved in [docs/unmerged](docs/unmerged/README.md).
 
 ## Where things stand
 
@@ -91,6 +93,10 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **2026-12-30:** Talk in plain, simple English, like a person. Be explicit and give the details; do not summarize them away or use jargon.
 - **2026-12-30:** Raise known gaps with the owner; do not leave them in a document. Do not narrow the owner's scope in the name of minimalism. Plans already discussed stay in the plan unless the owner drops them.
 - **2026-12-30:** Write up all findings and plans, and push them to GitHub where they belong.
+- **2026-12-31:** **Write the plan and push it before building.** Do not build or fix anything until the owner says so.
+- **2026-12-31:** The voice must carry meaning from one sentence into the next. Speech must start at once and never stop between sentences.
+- **2026-12-31:** Search belongs in the library, in place, not on its own page. No repeated lists, no button without a clear use, and an arrow only where a page opens.
+- **2026-12-31:** Decide design questions from Apple’s design sense and what the owner has already said. Do not hand small choices back as questions.
 
 ## Mistakes not to repeat
 
