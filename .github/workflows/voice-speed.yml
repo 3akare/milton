@@ -11,15 +11,26 @@ jobs:
     timeout-minutes: 15
     steps:
       - run: |
-          lscpu | grep -E "Model name|^CPU\(s\)"
-          base=https://github.com/k2-fsa/sherpa-onnx/releases/download
-          mkdir -p engine; curl -sL $base/v1.12.23/sherpa-onnx-v1.12.23-linux-aarch64-static.tar.bz2 | tar xj -C engine --strip-components=1
-          get() { mkdir -p "$1"; curl -sL "$base/tts-models/$1.tar.bz2" | tar xj -C "$1" --strip-components=1; }
-          for v in vits-piper-en_GB-northern_english_male-medium{,-int8} vits-piper-en_US-bryce-medium kokoro-int8-multi-lang-v1_0; do get "$v" & done; wait
-          text="Members agreed that the first proposal gave clear benefits to small businesses, although several questions about cost remained open."
-          say() { name=$1; shift; for t in 1 2 4; do
-            r=$(taskset -c 0-$((t-1)) /usr/bin/time -f "memory %M KB" engine/bin/sherpa-onnx-offline-tts --num-threads=$t --output-filename=x.wav "$@" "$text" 2>&1 | grep -E "RTF|memory" | tr '\n' ' ')
-            echo "::notice::$name, $t threads: $r"; done; }
-          for v in vits-piper-*; do say "$v" --vits-model=$(ls $v/*.onnx) --vits-tokens=$v/tokens.txt --vits-data-dir=$v/espeak-ng-data; done
-          k=kokoro-int8-multi-lang-v1_0
-          say kokoro --kokoro-model=$k/model.int8.onnx --kokoro-voices=$k/voices.bin --kokoro-tokens=$k/tokens.txt --kokoro-data-dir=$k/espeak-ng-data --kokoro-lang=en --sid=26
+          pip install --break-system-packages -q sherpa-onnx==2.0.4 numpy
+          base=https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models
+          get() { mkdir -p "$1"; curl -sL "$base/$2.tar.bz2" | tar xj -C "$1" --strip-components=1; }
+          get piper vits-piper-en_GB-northern_english_male-medium & get super1 sherpa-onnx-supertonic-tts-int8-2026-03-06 &
+          get super3 sherpa-onnx-supertonic-3-tts-int8-2026-05-11 & wait
+          cat > t.py <<'P'
+          import sherpa_onnx as s, glob, time
+          x = "Members agreed that the first proposal gave clear benefits to small businesses, although several questions about cost remained open."
+          M = s.OfflineTtsModelConfig
+          def run(name, model, steps=0):
+              e = s.OfflineTts(s.OfflineTtsConfig(model=model))
+              c = s.GenerationConfig(); c.sid = 5 if steps else 0
+              if steps: c.num_steps = steps; c.extra["lang"] = "en"
+              e.generate("Hello there.", c); t = time.time(); a = e.generate(x, c); t = time.time() - t
+              print(f"::notice::{name} {model.num_threads} threads steps {steps}: rtf {t / (len(a.samples) / a.sample_rate):.3f}", flush=True)
+          for n in (1, 2, 4):
+              run("piper", M(vits=s.OfflineTtsVitsModelConfig(model=glob.glob("piper/*.onnx")[0], tokens="piper/tokens.txt", data_dir="piper/espeak-ng-data"), num_threads=n))
+              for d in ("super1", "super3"):
+                  f = lambda k: glob.glob(f"{d}/{k}*.onnx")[0]
+                  m = M(supertonic=s.OfflineTtsSupertonicModelConfig(duration_predictor=f("duration_predictor"), text_encoder=f("text_encoder"), vector_estimator=f("vector_estimator"), vocoder=f("vocoder"), tts_json=d + "/tts.json", unicode_indexer=d + "/unicode_indexer.bin", voice_style=d + "/voice.bin"), num_threads=n)
+                  for steps in (3, 5): run(d, m, steps)
+          P
+          python3 t.py

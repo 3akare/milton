@@ -99,13 +99,6 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: natural-voices
-          path: motion/.voices/Milton-voices-1.zip
-          retention-days: 3
-          compression-level: 0
-          if-no-files-found: error
 
   # Drives the signed APK on an accelerated emulator. Results appear as annotations.
   device:
@@ -116,8 +109,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { pattern: Milton-*, path: dist, merge-multiple: true }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { name: natural-voices, path: motion/.voices }
       - name: Start an emulator
         run: |
           sudo chmod 666 /dev/kvm
@@ -168,8 +159,6 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { pattern: Milton-*, path: dist, merge-multiple: true }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { name: natural-voices, path: voices }
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -179,11 +168,6 @@ jobs:
           MESSAGE: ${{ github.event.head_commit.message }}
           TICKED: ${{ inputs.release || false }}
         run: |
-          # Milton links to this file by name. It never changes. A new set of voices needs a new number.
-          if ! gh release view voices-1 >/dev/null 2>&1; then
-            gh release create voices-1 voices/Milton-voices-1.zip --prerelease --target "$GITHUB_SHA" --title "Heart and George" \
-              --notes "The natural voices for Milton 0.8 and newer. Download the file, then add it under Listen, Choose a voice. It is data, not an app."
-          fi
           mkdir out
           mv dist/*.apk out/Milton.apk
           note="Milton $VERSION for Android 9 and newer. Built from $GITHUB_SHA."
