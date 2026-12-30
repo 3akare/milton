@@ -44,6 +44,8 @@ android {
         excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
         useLegacyPackaging = true
     }
+    // Four megabytes of tables for ciphers that no PDF uses.
+    packaging.resources.excludes += "org/bouncycastle/pqc/**"
     defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=8; versionName="0.8" }
     buildTypes {
         getByName("release") {
