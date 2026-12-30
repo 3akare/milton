@@ -113,6 +113,24 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(.26f),.02f to Color.Transparent,.04f to Color.White.copy(.14f),.05f to Color.Black.copy(.2f),.08f to Color.Transparent)))
     }
 }
+/** The share read, inside the ring that shows it. */
+@Composable internal fun Ring(n:Int){
+    val fraction by animateFloatAsState(n/100f,if(moving.current)tween(420) else snap())
+    val p=colors.current
+    // Grow with large text, up to a point, so the number always fits inside.
+    val scale=androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f,1.4f)
+    Box(Modifier.size((50*scale).dp).semantics(mergeDescendants=true){}.drawBehind{
+        val line=3.5.dp.toPx()
+        val at=Offset(line/2,line/2)
+        val area=androidx.compose.ui.geometry.Size(size.width-line,size.height-line)
+        drawArc(p.ink.copy(.13f),0f,360f,false,at,area,style=androidx.compose.ui.graphics.drawscope.Stroke(line))
+        if(fraction>0f)drawArc(p.accent,-90f,360*fraction,false,at,area,
+            style=androidx.compose.ui.graphics.drawscope.Stroke(line,cap=StrokeCap.Round))
+    },contentAlignment=Alignment.Center){
+        val fit=scale/androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        Text("$n%",fontSize=(13*fit).sp,lineHeight=(16*fit).sp,fontWeight=FontWeight.Medium,maxLines=1,softWrap=false)
+    }
+}
 @Composable internal fun Progress(n:Int,width:Int){
     val fraction by animateFloatAsState(n/100f,if(moving.current)tween(240) else snap())
     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){

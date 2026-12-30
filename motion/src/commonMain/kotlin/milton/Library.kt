@@ -101,14 +101,24 @@ import milton.assets.*
                                     0f to p.glass,.43f to wash,.66f to wash.copy(.84f),1f to wash.copy(.02f))))
                                 Row(Modifier.fillMaxWidth().padding(15.dp),horizontalArrangement=Arrangement.spacedBy(14.dp),verticalAlignment=Alignment.CenterVertically){
                                     Cover(current,Modifier.width(63.dp).onGloballyPositioned{s.coverBounds[current.id]=it.boundsInRoot()})
-                                    Column(Modifier.weight(1f)){
+                                    // The title sits on the card's middle, however its neighbors wrap.
+                                    Layout({
                                         Detail("Continue reading",13)
-                                        Spacer(Modifier.height(5.dp))
                                         H(current.title,23,2)
-                                        Spacer(Modifier.height(4.dp))
-                                        BookStatus(s,current,66,current.author)
+                                        Text(current.author.takeIf{it!="On this device"}.orEmpty(),fontSize=13.sp,lineHeight=17.sp,
+                                            color=muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    },Modifier.weight(1f)){parts,limits->
+                                        val (label,title,author)=parts.map{it.measure(limits.copy(minHeight=0))}
+                                        val gap=5.dp.roundToPx()
+                                        val room=maxOf(label.height,author.height)+gap
+                                        layout(limits.maxWidth,title.height+2*room){
+                                            label.place(0,room-gap-label.height)
+                                            title.place(0,room)
+                                            author.place(0,room+title.height+gap)
+                                        }
                                     }
-                                    Box(Modifier.size(48.dp).frost(),contentAlignment=Alignment.Center){Glyph(Res.drawable.icbookopen,20)}
+                                    val percent by remember(s,current){derivedStateOf{s.progress(current)}}
+                                    Ring(percent)
                                 }
                             }
                         }
@@ -116,24 +126,24 @@ import milton.assets.*
                     }
                     if(destination==1&&filter==""){
                         item("collections"){
-                            Line("Reading history",Res.drawable.icbookopen){s.panel=Panel.History}
+                            Line("Reading history",Res.drawable.iclist,opens=true){s.panel=Panel.History}
                             listOf("Favorites","In progress","Bookmarks & notes","My imports").forEachIndexed { i,t->
-                                Line(t,listOf(Res.drawable.icheart,Res.drawable.icbookopen,Res.drawable.icbookmark,Res.drawable.icfiletext)[i]){s.filter=t}
+                                Line(t,listOf(Res.drawable.icheart,Res.drawable.icbookopen,Res.drawable.icbookmark,Res.drawable.icfiletext)[i],opens=true){s.filter=t}
                             }
                             HorizontalDivider()
                             Spacer(Modifier.height(16.dp))
                             H("My collections",23)
                             if(s.shelves.isEmpty())Detail("Hold a book cover to create a collection.")
-                            s.shelves.forEach{name->Line(name,Res.drawable.icfolder){s.filter="folder:"+name}}
+                            s.shelves.forEach{name->Line(name,Res.drawable.icfolder,opens=true){s.filter="folder:"+name}}
                         }
                     }else{
                         item("sort"){
                             Row(Modifier.fillMaxWidth().padding(top=13.dp,bottom=6.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
                                 if(filter!="") Tap(Res.drawable.icarrowleft,"Back"){s.filter=""}
                                 Box(Modifier.weight(1f)){H(when(destination){0->"More books";1->filter.removePrefix("folder:");else->"Results"},if(destination==1)20 else 25)}
-                                Row(Modifier.height(48.dp).press("Sort"){s.panel=Panel.Sort},verticalAlignment=Alignment.CenterVertically){
+                                Row(Modifier.height(48.dp).press("Sort"){s.panel=Panel.Sort},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                                    Glyph(Res.drawable.iclistfilter,17)
                                     Text(listOf("Recent","Title","Author")[s.sort],fontSize=14.sp)
-                                    Glyph(Res.drawable.icchevrondown,17)
                                 }
                             }
                         }

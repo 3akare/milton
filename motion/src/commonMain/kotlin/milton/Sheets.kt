@@ -26,12 +26,15 @@ import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.*
 import milton.assets.*
 
-@Composable internal fun Line(label:String,icon:DrawableResource?=null,checked:Boolean=false,fn:()->Unit){
+/** A row in a sheet or list. Only a row that [opens] another page carries an arrow, a chosen one
+ * carries a check, and an action carries neither. */
+@Composable internal fun Line(label:String,icon:DrawableResource?=null,checked:Boolean=false,opens:Boolean=false,fn:()->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=55.dp).press(label,.98f,action=fn),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
         if(icon!=null)Glyph(icon,21)
         Text(label,Modifier.weight(1f),fontSize=16.sp)
-        Glyph(if(checked)Res.drawable.iccheck else Res.drawable.icchevronright,19,muted)
+        if(checked)Glyph(Res.drawable.iccheck,19,muted)
+        else if(opens)Glyph(Res.drawable.icchevronright,19,muted)
     }
 }
 @Composable private fun Toggle(label:String,value:Boolean,fn:()->Unit){
@@ -186,13 +189,13 @@ import milton.assets.*
                     Panel.Appearance->Appearance(s)
                     Panel.LibrarySettings->{
                         Appearance(s)
-                        if(s.addFolder!=null)Line("Files & storage",Res.drawable.icfolder){s.panel=Panel.Storage}
+                        if(s.addFolder!=null)Line("Files & storage",opens=true){s.panel=Panel.Storage}
                         s.backUp?.let{save->
                             HorizontalDivider()
                             if(s.busy.isNotEmpty())Text(s.busy,Modifier.padding(vertical=14.dp))
                             else{
-                                Line("Back up library",Res.drawable.iccopy){save()}
-                                Line("Restore from a backup",Res.drawable.icbookopen){s.restore()}
+                                Line("Back up library"){save()}
+                                Line("Restore from a backup"){s.restore()}
                             }
                             Hint("One file with your books, notes, highlights and places. Restoring adds to this library and never removes anything.")
                         }
@@ -224,7 +227,7 @@ import milton.assets.*
                             s.lost.take(20).forEach{Detail(it)}
                             Text("Import the same file again and its notes and place come back.",Modifier.padding(vertical=8.dp),fontSize=14.sp,color=muted)
                         }
-                        Line("View imported books",Res.drawable.icbookopen){s.panel=null;s.tab=1;s.filter="My imports"}
+                        Line("View imported books",Res.drawable.iclibrary,opens=true){s.panel=null;s.tab=1;s.filter="My imports"}
                     }
                     Panel.Remove->if(b!=null){
                         Text("Remove “${b.title}” and its reading data from Milton? The original file will stay untouched.")
@@ -234,8 +237,6 @@ import milton.assets.*
                     Panel.History->{
                         val lookup=s.books.associateBy{it.id}
                         val list=s.history.mapNotNull{lookup[it]}
-                        val seconds=list.sumOf{s.seconds(it)}
-                        Detail("${list.size} books  ·  ${seconds/3600} hr ${seconds/60%60} min read")
                         if(list.isEmpty())Detail("Books will appear here when you open them.")
                         list.take(100).forEach{book->
                             Row(Modifier.fillMaxWidth().press(book.title){s.open(book)}.padding(vertical=10.dp),
@@ -243,10 +244,8 @@ import milton.assets.*
                                 Cover(book,Modifier.width(42.dp))
                                 Column(Modifier.weight(1f)){
                                     H(book.title,19)
-                                    val time=s.seconds(book)
-                                    Detail("${s.progress(book)}%  ·  "+if(time<60)"$time sec" else "${time/60} min")
+                                    Detail("${s.progress(book)}%")
                                 }
-                                Glyph(Res.drawable.icchevronright,18)
                             }
                         }
                     }
@@ -265,16 +264,16 @@ import milton.assets.*
                     Panel.Options->if(b!=null){
                         Detail(b.author+"  ·  "+b.kind)
                         Line("Read",Res.drawable.icbookopen){s.open(b)}
-                        Line("Add to collection",Res.drawable.icfolder){s.panel=Panel.Shelves}
+                        Line("Add to collection",Res.drawable.icfolder,opens=true){s.panel=Panel.Shelves}
                         val key="favorite"+b.id
                         val on=s.item(key)=="1"
                         Line(if(on)"Remove from favorites" else "Add to favorites",if(on)Res.drawable.icheartfilled else Res.drawable.icheart){s.toggle(key)}
-                        Line("Bookmarks & notes",Res.drawable.icbookmark){s.open(b,true)}
+                        Line("Bookmarks & notes",Res.drawable.icbookmark,opens=true){s.open(b,true)}
                         if(b.cover==0)Line("Remove from Milton",Res.drawable.ictrash2){s.panel=Panel.Remove}
                     }
                     Panel.Notes,Panel.Contents,Panel.Find->if(b!=null&&b.pdf!=null&&panel==Panel.Find)PdfFind(s,b,b.pdf)
                     else if(b!=null&&b.pdf!=null&&panel==Panel.Contents){
-                        Line("Bookmarks & notes",Res.drawable.icbookmark){s.panel=Panel.Notes}
+                        Line("Bookmarks & notes",Res.drawable.icbookmark,opens=true){s.panel=Panel.Notes}
                         PdfContents(s,b,b.pdf)
                     }else if(b!=null){
                         var term by remember(panel){mutableStateOf("")}
@@ -297,7 +296,7 @@ import milton.assets.*
                                 }
                             }
                             Detail("Saved pages")
-                        }else if(panel==Panel.Contents)Line("Bookmarks & notes",Res.drawable.icbookmark){s.panel=Panel.Notes}
+                        }else if(panel==Panel.Contents)Line("Bookmarks & notes",Res.drawable.icbookmark,opens=true){s.panel=Panel.Notes}
                         val chapters=b.source?.chapters.orEmpty()
                         val hits=remember(b,panel,term){
                             when(panel){
@@ -368,11 +367,11 @@ import milton.assets.*
                         if(l.web.isNotEmpty()){
                             Text(l.web,maxLines=6,overflow=TextOverflow.Ellipsis)
                             Hint("This leaves Milton and may use the internet.")
-                            s.browse?.let{go->Line("Open outside Milton",Res.drawable.icbookopen){s.panel=null;go(l.web)}}
-                            Line("Copy link",Res.drawable.iccopy){clipboard.setText(androidx.compose.ui.text.AnnotatedString(l.web));s.message="Copied";s.panel=null}
+                            s.browse?.let{go->Line("Open outside Milton"){s.panel=null;go(l.web)}}
+                            Line("Copy link"){clipboard.setText(androidx.compose.ui.text.AnnotatedString(l.web));s.message="Copied";s.panel=null}
                         }else if(b!=null){
                             Text(remember(l,b){s.noteAt(b,l.to)},fontFamily=if(s.sans)androidx.compose.ui.text.font.FontFamily.SansSerif else prose.current,fontSize=17.sp,lineHeight=25.sp)
-                            Line("Go to this note",Res.drawable.icarrowright){s.panel=null;s.leap(l.to)}
+                            Line("Go to this note"){s.panel=null;s.leap(l.to)}
                         }
                     }
                     Panel.Edit->if(b!=null){

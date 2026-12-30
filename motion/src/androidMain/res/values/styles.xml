@@ -1,6 +1,8 @@
 <resources>
 <style name="Milton" parent="@android:style/Theme.Material.Light.NoActionBar">
     <item name="android:windowBackground">@color/page</item>
+    <!-- Milton has its own dark themes. Android's automatic darkening can flicker as pages move. -->
+    <item name="android:forceDarkAllowed">false</item>
 </style>
 <!-- The centered M on the current background, from the tap until the library draws. -->
 <style name="Milton.Launch" parent="Theme.SplashScreen">

@@ -182,7 +182,7 @@ class MainActivity:ComponentActivity(){
         val b=Book(f.name,edition?.title.orEmpty().ifBlank{title},edition?.author.orEmpty().ifBlank{"On this device"},
             0,title,pages,pdf,source,cover,imageLoader,rtl=edition?.rtl==true||(pdf as? Comics)?.rtl==true)
         require(b.count in 1..5000)
-        if(pdf==null){b.starts;b.wordCount}
+        if(pdf==null)b.starts
         return b
     }
     private val catalog by lazy{Catalog(applicationContext)}

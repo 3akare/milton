@@ -72,7 +72,7 @@ import androidx.compose.ui.platform.LocalDensity
             if(s.page+1<b.count)b.offset(s.page+1) else b.length
         }else layout?.page(pos)?.next ?: pos+1
         LaunchedEffect(b,pos,layout,s.reader,zoomed,s.active,s.batterySaver){
-            if(s.reader!==b || zoomed || !s.active || s.batterySaver)return@LaunchedEffect
+            if(s.reader!==b || zoomed || !s.active)return@LaunchedEffect
             // A quick swipe or scrub cancels the old neighborhood before doing work.
             delay(90)
             if(b.pdf!=null){
@@ -80,7 +80,7 @@ import androidx.compose.ui.platform.LocalDensity
                 b.pdf.warm(pos+direction)
                 if(b.pdf.cached(pos,b.pdf.baseWidth)!=null){
                     b.pdf.warm(pos-direction)
-                    if(b.pdf.cached(pos,b.pdf.baseWidth)!=null && b.pdf.cached(pos+direction,b.pdf.baseWidth)!=null){
+                    if(b.pdf.cached(pos,b.pdf.baseWidth)!=null && b.pdf.cached(pos+direction,b.pdf.baseWidth)!=null && !s.batterySaver){
                         delay(220)
                         b.pdf.warm(pos+2*direction)
                     }
@@ -115,8 +115,12 @@ import androidx.compose.ui.platform.LocalDensity
             return true
         }
         val density=LocalDensity.current.density
-        // A sliver of background separates two white pages in motion.
-        val span=constraints.maxWidth.toFloat().coerceAtLeast(1f)+14*density
+        // Pages lie in a stack, the earlier one on top. It slides away over the next page, which
+        // is already lying underneath, so the background never shows between two pages. The extra
+        // width keeps the sliding page's soft edge off the screen at rest.
+        val wide=constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val edge=16*density
+        val span=wide+edge
         val scope=rememberCoroutineScope()
         val delta=remember(layout,s.continuous){mutableFloatStateOf(0f)}
         val slide=remember(b,layout,s.continuous){object{
@@ -208,15 +212,25 @@ import androidx.compose.ui.platform.LocalDensity
             // frame of a swipe only moves layers.
             var idle by remember(layout){mutableIntStateOf(-1)}
             LaunchedEffect(pos,layout){
-                if(!s.batterySaver){delay(140);layout?.warm(next);layout?.warmPrevious(pos,s.turns.lastOrNull())}
+                delay(140)
+                layout?.warm(next)
+                layout?.warmPrevious(pos,s.turns.lastOrNull())
                 idle=pos
             }
             val side by remember(delta){derivedStateOf{delta.floatValue.compareTo(0f)}}
             val previous=if(pos>0&&(side>0||idle==pos))remember(pos,layout){before(pos)} else null
             val following=if(next<b.length&&(side<0||idle==pos))next else null
-            for(n in listOfNotNull(previous,pos,following))key(n){
+            for(n in listOfNotNull(previous,pos,following).asReversed())key(n){
                 val origin=if(n==pos)0f else if(n>pos)span else -span
-                Box(Modifier.fillMaxSize().graphicsLayer{translationX=(origin+delta.floatValue)*if(rtl)-1 else 1}.clipToBounds()
+                Box(Modifier.fillMaxSize().graphicsLayer{
+                    val x=origin+delta.floatValue
+                    // The page underneath drifts a quarter as far, and is in place when the top one has gone.
+                    // Whole pixels, because a half-covered edge lets a bright line through.
+                    translationX=kotlin.math.round(if(x>0f)(x-edge).coerceAtLeast(0f)*.25f else x)*if(rtl)-1 else 1
+                }.drawBehind{
+                    val left=if(rtl)-edge else size.width
+                    drawRect(Brush.horizontalGradient(if(rtl)listOf(Color.Transparent,Color.Black.copy(.13f)) else listOf(Color.Black.copy(.13f),Color.Transparent),left,left+edge),Offset(left,0f),androidx.compose.ui.geometry.Size(edge,size.height))
+                }.background(p.bg).clipToBounds()
                     .then(if(n==pos)Modifier else Modifier.clearAndSetSemantics{})){
                     if(layout!=null){
                         Column(Modifier.fillMaxSize().pageTaps(s).verticalScroll(rememberScrollState()).padding(top=72.dp,bottom=128.dp),
@@ -228,7 +242,7 @@ import androidx.compose.ui.platform.LocalDensity
             }
         }
         AnimatedVisibility(!s.chrome,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(ms*140)),exit=fadeOut(tween(ms*110))){
-            Box(Modifier.background(p.bg).padding(12.dp)){Detail(if(b.pdf==null)b.label(pos)+"  ·  "+b.remaining(pos) else "${pos+1}  /  ${b.count}",12)}
+            Box(Modifier.background(p.bg).padding(12.dp)){Detail(if(b.pdf==null)b.label(pos) else "${pos+1}  /  ${b.count}",12)}
         }
         AnimatedVisibility(s.chrome,Modifier.align(Alignment.TopCenter),enter=fadeIn(tween(ms*140))+slideInVertically(tween(ms*210)){-it/4},exit=fadeOut(tween(ms*130))){
             Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg,p.bg.copy(.0f)))).padding(16.dp,10.dp),verticalAlignment=Alignment.CenterVertically){

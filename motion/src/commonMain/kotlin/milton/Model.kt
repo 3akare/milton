@@ -90,21 +90,6 @@ internal data class Book(
     fun label(position:Int)=if(pdf!=null)"Page ${position+1}" else "${position*100/length}%"
 
     val kind get()=if(cover==0)id.substringAfterLast('.', "txt").uppercase() else "Sample"
-    val wordCount by lazy{
-        var words=0
-        var gap=true
-        for(c in text){
-            if(gap&&!c.isWhitespace())words++
-            gap=c.isWhitespace()
-        }
-        words
-    }
-    fun remaining(at:Int):String {
-        if(pdf!=null)return "${count-at} pages left"
-        val end=source?.chapters?.firstOrNull{it.start>at}?.start?:length
-        val minutes=kotlin.math.ceil(wordCount*(end-at).toDouble()/length/220).toInt().coerceAtLeast(1)
-        return "≈ $minutes min left"+if(end!=length)" in chapter" else ""
-    }
 }
 
 internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings, Shelves, History, Storage, Remove, Link, Voices }
