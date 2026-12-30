@@ -88,6 +88,8 @@ At normal zoom, after a 90 ms delay the reader requests the next page in the cur
 
 ## Listening pipeline
 
+This section describes 0.5. The [research-paper plan](research-paper-listening.md) proposes a positioned extraction path before speech synthesis. Its [tracker](research-paper-listening.md#live-implementation-tracker) records implementation status.
+
 `State.listen` selects the starting point. `Listening` derives cues from reflowable text or calls `Pages.extract` for one PDF page using PDFBox. It checks text extraction permission and uses positional ordering. The normal PDF display remains Android's renderer. Empty or scanned pages can require an explicit Next. The cue splitter uses punctuation, paragraph breaks and a roughly 128-character limit.
 
 Android `Voice` runs sherpa-onnx on a serial worker using two inference threads. The pinned Kokoro model maps Heart to speaker 3 and George to 26. The worker prepares WAV audio for the current cue and one cue ahead. Reuse requires the same voice and text. A generation counter rejects obsolete callbacks after a seek. The native inference already running can still take time.

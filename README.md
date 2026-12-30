@@ -10,6 +10,8 @@ Read the [project handoff](HANDOFF.md) for current capabilities, product decisio
 
 The reader supports offline English narration, saved passages, Open with, sharing book files and a user-selected import folder. [See the guide](motion/README.md) for controls, storage and limitations.
 
+The next PDF listening work is tracked in the [research-paper narration plan](docs/research-paper-listening.md). It includes a two-column example and rules for handling code, equations, tables and figures.
+
 ## Build the app
 
 Open [motion](motion/) in Android Studio. See [the build and reading guide](motion/README.md) for format limits, performance checks and test commands. For a command-line build, set ANDROID_HOME and use JDK 21 with Android SDK platform 35.

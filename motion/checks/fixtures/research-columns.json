@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "id": "research-columns",
+  "description": "Synthetic English page. Input is in deliberately misleading row order. Each line has a unique ID, a normalized [left, top, right, bottom] box measured from the top left after rotation, a style hint and literal text.",
+  "page": 0,
+  "lines": [
+    ["t",  [0.10, 0.03, 0.90, 0.07], "heading", "How readers find a passage"],
+    ["a",  [0.08, 0.09, 0.92, 0.11], "body", "We compared two ways to find a passage."],
+    ["l1", [0.08, 0.16, 0.46, 0.18], "body", "We asked 24 readers to find"],
+    ["r1", [0.54, 0.16, 0.92, 0.18], "body", "the time to the first match."],
+    ["l2", [0.08, 0.19, 0.46, 0.21], "body", "a phrase [3, 4]. We recorded"],
+    ["r2", [0.54, 0.19, 0.92, 0.21], "body", "The median fell by 12%."],
+    ["g1", [0.25, 0.30, 0.28, 0.32], "small", "80"],
+    ["g2", [0.25, 0.40, 0.28, 0.42], "small", "40"],
+    ["g3", [0.38, 0.45, 0.71, 0.47], "small", "A      B       Time (ms)"],
+    ["cap",[0.12, 0.50, 0.88, 0.52], "small", "Figure 1. Search time by method."],
+    ["l3", [0.08, 0.58, 0.46, 0.60], "body", "We used the following loop."],
+    ["r3", [0.54, 0.58, 0.92, 0.60], "body", "The difference was not significant."],
+    ["c1", [0.10, 0.63, 0.43, 0.65], "monospace", "for (i = 0; i < n; ++i) {"],
+    ["r4", [0.54, 0.62, 0.92, 0.64], "body", "The interval was [2, 5] ms."],
+    ["c2", [0.13, 0.66, 0.43, 0.68], "monospace", "    log(t[i]); }"],
+    ["l4", [0.08, 0.71, 0.46, 0.73], "body", "The mean was defined below."],
+    ["eq", [0.16, 0.76, 0.41, 0.79], "math", "μ = (1/n) ∑ᵢ tᵢ    (1)"],
+    ["l5", [0.08, 0.82, 0.46, 0.84], "body", "See Figure 1 for the comparison."],
+    ["p",  [0.49, 0.96, 0.51, 0.98], "small", "7"]
+  ],
+  "regions": [
+    {"kind": "graphic", "box": [0.20, 0.25, 0.81, 0.49]}
+  ],
+  "expected": {
+    "sourceOrder": ["t", "a", "l1", "l2", "r1", "r2", "g1", "g2", "g3", "cap", "l3", "c1", "c2", "l4", "eq", "l5", "r3", "r4", "p"],
+    "defaultCues": [
+      {"from": ["t"], "say": "How readers find a passage"},
+      {"from": ["a"], "say": "We compared two ways to find a passage."},
+      {"from": ["l1", "l2"], "say": "We asked 24 readers to find a phrase."},
+      {"from": ["l2", "r1"], "say": "We recorded the time to the first match."},
+      {"from": ["r2"], "say": "The median fell by 12 percent."},
+      {"from": ["cap"], "say": "Figure 1. Search time by method."},
+      {"from": ["l3"], "say": "We used the following loop."},
+      {"from": ["l4"], "say": "The mean was defined below."},
+      {"from": ["l5"], "say": "See Figure 1 for the comparison."},
+      {"from": ["r3"], "say": "The difference was not significant."},
+      {"from": ["r4"], "say": "The interval was 2 to 5 milliseconds."}
+    ],
+    "silentBlocks": [
+      {"from": ["g1", "g2", "g3"], "kind": "figure labels", "caption": "cap"},
+      {"from": ["c1", "c2"], "kind": "code"},
+      {"from": ["eq"], "kind": "equation"},
+      {"from": ["p"], "kind": "page number"}
+    ],
+    "silentSpans": [
+      {"line": "l2", "text": "[3, 4]", "kind": "citation"}
+    ]
+  }
+}

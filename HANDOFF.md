@@ -39,6 +39,12 @@ The owner reported uneven title transitions, a sheet handle that did nothing, an
 3. Paginated reading moves the visible leaf and neighbor together. Direction reversal, zoom, selection, continuous scrolling and reduced motion need to coexist. Opening and closing should preserve the shelf location and the last reading position.
 4. Listening replaces the normal dock. The reader should be able to pause inside a sentence, tap another passage to resume there and return to a saved passage paused.
 
+## Research-paper listening
+
+The owner wants a two-column paper read in the sequence a human would follow, without hearing code syntax, raw formulas or graph labels. In 0.5 the PDF extractor flattens each page before narration. The [implementation plan](docs/research-paper-listening.md) covers layout recovery, what to speak, how to inspect skipped blocks and how to keep existing passage bookmarks valid.
+
+Use the [live task table](docs/research-paper-listening.md#live-implementation-tracker) to pick up this work and record progress. It is the source of truth for this feature. The [synthetic two-column example](motion/checks/fixtures/research-columns.json) specifies expected reading order, spoken text and intentional omissions. It is a test specification, separate from the current app.
+
 ## Recommended next work
 
 **First, finish the Android foundations.** The following sequence is a proposal based on the owner's roadmap. It avoids coupling another feature release to an untested storage migration.
@@ -46,14 +52,14 @@ The owner reported uneven title transitions, a sheet handle that did nothing, an
 1. **Validate the upgrade and reconcile data.** Start with a disposable 0.4 library. Test 0.5 with the matching signing key, or build both revisions with a common test key on an isolated device. Check every old book, progress position, note and collection. Interrupt an import and a removal. Test missing private files, revoked permissions and low storage. Report inconsistencies without silently removing user data.
 2. **Support several connected folders.** Read [the current storage contract](docs/architecture.md#where-data-lives). Introduce a versioned migration from the single tree preference and catalog v1. Preserve the existing grant, source links, removal markers and IDs. Give each folder refresh, status and unlink controls. Test overlapping trees, renamed documents, inaccessible providers and two sources with identical bytes. Unlinking one folder must leave other grants, existing copies and annotations usable.
 3. **Measure library startup and transfers.** Compare small and thousand-book libraries, cold and warm starts, memory after repeated switches and time to first usable shelf. Prioritize paged metadata reads and on-demand covers if startup data warrants them. Measure on a phone before claiming fluidity.
-4. **Validate listening end to end.** Measure first-use extraction, tap-to-first-audio, gaps at all speeds, audio focus loss and seek during synthesis. Check multi-column PDFs and transitions through empty pages. Decide whether to add a foreground playback service and media session after this baseline.
+4. **Validate listening end to end.** Measure first-use extraction, tap-to-first-audio, gaps at all speeds, audio focus loss and seek during synthesis. Use the [research-paper acceptance set](docs/research-paper-listening.md#acceptance-set) for multi-column PDFs, skipped content and transitions through empty pages. Decide whether to add a foreground playback service and media session after this baseline.
 5. **Protect reading data.** Design a versioned export and restore format with a round-trip test before destructive migrations. Include books or a reliable way to reconnect them, progress, notes, pins, highlights, history and collection membership. Local file paths and persisted Android URI grants cannot simply be copied to a second device.
 
 ### Longer-term direction
 
 | Milestone | Intended scope |
 | --- | --- |
-| 0.6 | PDF text search, selection, coordinate-aware highlights and annotations. Decide OCR scope separately. |
+| 0.6 | Research-paper narration and shared page geometry for PDF search, selection, highlights and annotations. Decide OCR scope separately. |
 | 0.7 | EPUB fidelity, navigation, format coverage and reading customization. |
 | 0.8 | Backup and restore, annotation export, accessibility, widgets and shortcuts. Bring data protection forward if storage changes require it. |
 | 0.9 | Reliability, device profiling, large libraries, battery and memory pressure tests. |
