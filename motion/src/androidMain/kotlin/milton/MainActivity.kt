@@ -721,6 +721,8 @@ class MainActivity:ComponentActivity(){
                     storage(s)
                 }
             }
+            // Saved audio grows while listening.
+            LaunchedEffect(s.settings){if(s.settings)storage(s)}
             // Bound retained full documents while keeping the most recent three warm.
             LaunchedEffect(s.reader){
                 val keep=s.history.take(3)

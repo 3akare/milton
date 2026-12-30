@@ -277,7 +277,7 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
                 }
                 Sheets(s)
                 if(s.message!=""){
-                    LaunchedEffect(s.message){ delay(2100);s.message="" }
+                    LaunchedEffect(s.message){ delay(maxOf(2100L,s.message.length*60L));s.message="" }
                     Text(s.message,Modifier.align(Alignment.BottomCenter).padding(16.dp,104.dp).frost().padding(18.dp,12.dp))
                 }
             }
