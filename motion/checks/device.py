@@ -505,8 +505,16 @@ def backup():
     tap("^Settings$", 60)
     reach("^Restore from a backup$")
     if pick("^Milton backup .*zip"):
-        wait("Reading a research note", 60, "the restored note")
-        wait("^A Word file", 20, "the restored Word file")
+        wait("^Options for (scan|device-check|A saved page|A rich file)$", 90, "the restored books")
+        # The shelf is longer than the screen, so look for two of them by name.
+        for word, title in (("research", "Reading a research note"), ("Word", "A Word file")):
+            tap("^Search$")
+            field()
+            shell("input text " + word)
+            wait("^Results$", 20)
+            wait(f"^Options for {title}$", 20, "the restored " + title)
+            tap("^Close search$")
+            wait("^More books$", 20)
         shot("7-restored")
         note(f"{saved}. After an uninstall, a restore brought them back.")
     else:
