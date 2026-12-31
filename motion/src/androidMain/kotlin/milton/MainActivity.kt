@@ -440,6 +440,10 @@ class MainActivity:ComponentActivity(){
         handler.post{live?.recreate()}
         said
     }
+    /** Open one of Android's file choosers. A few phones have none, or it is switched off. */
+    private fun ask(s:State,open:()->Unit){
+        try{open()}catch(_:android.content.ActivityNotFoundException){s.message="This phone’s file chooser is turned off"}
+    }
     private suspend fun storage(s:State){
         s.bytes=withContext(Dispatchers.IO){shelf.listFiles().orEmpty().sumOf{it.length()}}
         s.audioBytes=withContext(Dispatchers.IO){File(cacheDir,"speech").listFiles().orEmpty().sumOf{it.length()}}
@@ -488,8 +492,7 @@ class MainActivity:ComponentActivity(){
                 }catch(e:CancellationException){throw e}catch(_:Exception){failed++}
             }
             storage(s)
-            s.scanInfo="${files.size} checked · $added added"+(if(failed>0)" · $failed skipped" else "")+
-                if(lost.isEmpty())"" else "\nCan’t open ${lost.joinToString()}. Remove it here and link it again."
+            s.scanInfo=listOfNotNull("$failed couldn’t be opened".takeIf{failed>0},"Can’t open ${lost.joinToString()}. Link it again.".takeIf{lost.isNotEmpty()}).joinToString("\n")
             if(added>0)s.message="$added added to your library"
         }catch(e:CancellationException){throw e}
         catch(_:Exception){s.scanInfo="Couldn’t check for new books"}
@@ -592,14 +595,14 @@ class MainActivity:ComponentActivity(){
                     contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     link(trees()+uri)
                     refreshed.trySend(Unit)
-                }catch(_:Exception){s.message="This provider didn’t grant folder access"}
+                }catch(_:Exception){s.message="Milton can’t open that folder"}
             }
             val saver=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")){uri->if(uri!=null)backUp(s,uri)}
             val opener=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()){uri->if(uri!=null)restore(s,uri)}
             LaunchedEffect(Unit){
-                s.backUp={saver.launch("Milton backup ${java.time.LocalDate.now()}.zip")}
+                s.backUp={ask(s){saver.launch("Milton backup ${java.time.LocalDate.now()}.zip")}}
                 // Providers disagree about the type of a zip, and Android greys out what does not match.
-                s.restore={opener.launch(arrayOf("*/*"))}
+                s.restore={ask(s){opener.launch(arrayOf("*/*"))}}
                 s.browse={address->
                     try{startActivity(Intent(if(address.startsWith("mailto:",true))Intent.ACTION_SENDTO else Intent.ACTION_VIEW,android.net.Uri.parse(address)))}
                     catch(_:android.content.ActivityNotFoundException){s.message="No app can open this link"}
@@ -616,14 +619,7 @@ class MainActivity:ComponentActivity(){
                 }
                 s.loadCover=::cover
                 s.version=packageManager.getPackageInfo(packageName,0).versionName.orEmpty()
-                s.licences={
-                    // The list of parts first, then the licence files it names.
-                    assets.list("notices").orEmpty().sortedBy{it!="Reading.txt"}.map{name->
-                        (if(name=="Reading.txt")"What Milton includes" else name.removeSuffix(".txt").removeSuffix("-LICENSE").replace('-',' ')) to
-                            assets.open("notices/$name").bufferedReader().use{it.readText()}
-                    }
-                }
-                s.addFolder={folder.launch(null)}
+                s.addFolder={ask(s){folder.launch(null)}}
                 s.scanFolder={refreshed.trySend(Unit)}
                 s.unlink={address->
                     runCatching{contentResolver.releasePersistableUriPermission(android.net.Uri.parse(address),Intent.FLAG_GRANT_READ_URI_PERMISSION)}
@@ -744,7 +740,7 @@ class MainActivity:ComponentActivity(){
                     s.back()
                 }finally{s.leaving=0f}
             }
-            Milton(s){picker.launch(arrayOf("*/*"))}
+            Milton(s){ask(s){picker.launch(arrayOf("*/*"))}}
         }
     }
     override fun onSaveInstanceState(outState:Bundle){

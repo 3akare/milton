@@ -41,7 +41,7 @@ Milton should feel like a quiet personal library. Take the quick access and clar
 This is the standing brief. Add to it when the owner says something new, and check work against it before publishing.
 
 - The reader should feel as polished and fluid as an Apple app. Gestures follow the finger, and nothing waits visibly.
-- Settings is a page of its own, with room for linked folders and, later, the cloud drive. Recordings for the owner go on a page they can play in the chat, not as downloads.
+- Settings is a page of its own, opened from the dock, with room for linked folders and, later, the cloud drive. Recordings for the owner go on a page they can play in the chat, not as downloads.
 - Keep working down the [delivery tracker](docs/implementation-plan.md#delivery-tracker). Do not stop after each item to report. Keep the tracker and guides current so another agent can take over.
 - Swiping should turn the page, very fluidly, in addition to the arrows beside the slider. Do not remove working controls unless the owner asks.
 - Listening must continue with the screen off. The app needs a splash screen.
@@ -78,6 +78,8 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **2026-12-31:** Search belongs in the library, in place, not on its own page. No repeated lists, no button without a clear use, and an arrow only where a page opens.
 - **2026-12-30:** The owner heard the paragraph reading beside v0.8’s and prefers it.
 - **2026-12-30:** The notification must show the Newsreader M, not another letter shape.
+- **2026-12-30:** **Nothing in the app that Apple would not put there.** No licence page, legal line, diagnostic readout or long explanation. “We’re building a fucking app.” “Would Apple put all that slop?” But “minimalist without removing partly important info”: keep one short sentence where the reader would otherwise have to guess, such as what a restore does. An agent had added all four. Licence texts stay inside the APK and on GitHub.
+- **2026-12-31:** **Settings is the third button in the dock,** with no back arrow. The owner had suggested it after 0.8 and the plan ignored it. A percentage shows as few digits as it needs: 0%, 1%, 42%.
 - **2026-12-31:** Decide design questions from Apple’s design sense and what the owner has already said. Do not hand small choices back as questions.
 
 ## Mistakes not to repeat
@@ -105,7 +107,7 @@ This describes v0.9.
 | Area | Current implementation | Boundaries |
 | --- | --- | --- |
 | Library | Continue reading, cover grid, search in place, sort, favorites, collections that can be renamed, emptied and deleted | Not measured on a phone. The emulator opened 5,000 books in about 5 seconds. |
-| Settings | A page of its own: linked folders, appearance, reading, backup, storage and licences | The cloud drive will join the folders there. |
+| Settings | A page of its own in the dock: linked folders, appearance, reading, backup and storage | The cloud drive will join the folders there. |
 | Android entry points | System picker, Open with, Share, several attachments, linked folders, a widget and a launcher shortcut | Every route imports a private copy. No whole-device scan. |
 | Folders | Any number, with subfolders. Checked when Milton returns to the front. Changed files are read again | No background watcher. Untested with real cloud providers. |
 | Reading | PDF with pinch zoom, search, selection, highlights and outline. EPUB, Word, RTF, OpenDocument, FB2, Markdown with its source, TXT, web pages, CBZ and CBR | EPUB styling is partial. No editing or form filling. |
@@ -118,7 +120,7 @@ This describes v0.9.
 
 The owner reported uneven title transitions, a sheet handle that did nothing, and stutter when navigating between books and pages. Preserve these specific behaviors in regression tests.
 
-1. Library and Collections share the same fixed title alignment and transition. Each list keeps its own scroll position. Tapping the active tab returns to the top.
+1. Library, Collections and Settings share the same fixed title alignment and transition. Each list keeps its own scroll position. Tapping the active tab returns to the top.
 2. A sheet tracks a downward pull from its header in stationary coordinates. Short pulls spring back. A longer pull or fling dismisses it. The handle also accepts a tap. The scrim and Android Back still work. The redundant sheet X is gone. The reader retains its own close control.
 3. Paginated reading moves the visible leaf and neighbor together. Direction reversal, zoom, selection, continuous scrolling and reduced motion need to coexist. Opening and closing should preserve the shelf location and the last reading position.
 4. Listening replaces the normal dock. The reader should be able to pause inside a sentence, tap another passage to resume there and return to a saved passage paused.
@@ -131,7 +133,7 @@ The owner wants a two-column paper read in the sequence a human would follow, wi
 
 The [delivery tracker](docs/implementation-plan.md#delivery-tracker) is the work queue, with exit checks.
 
-1. The owner tries v0.9 on their phone, listening first. Ask for the line that tapping “Milton 0.9” in Settings shows.
+1. The owner tries v0.9 on their phone, listening first.
 2. Fix what they report, as 0.9.1.
 3. Keep to the Android app. Cloud upload and the computer app wait until the owner returns to them.
 

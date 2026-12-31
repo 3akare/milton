@@ -123,7 +123,7 @@ import milton.assets.*
         val panel=s.panel?:held.value?:return@AnimatedVisibility
         val b=if(panel==Panel.Options||panel==Panel.Shelves||panel==Panel.Remove)s.selected else s.reader
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
-            Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(if(panel==Panel.Shelf||panel==Panel.Licences).9f else .78f).wrapContentHeight(Alignment.Bottom)
+            Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(if(panel==Panel.Shelf).9f else .78f).wrapContentHeight(Alignment.Bottom)
                 .padding(10.dp).onSizeChanged{height=it.height.coerceAtLeast(1)}
                 // Track in the stationary parent coordinate space. The first pass lets
                 // a tap reach the handle, but takes over after downward touch slop.
@@ -178,7 +178,6 @@ import milton.assets.*
                     val title=when(panel){
                         Panel.Appearance->"Appearance"
                         Panel.Options->b?.title.orEmpty()
-                        Panel.Licences->"Licences"
                         Panel.Remove->"Remove local copy?"
                         Panel.Sort->"Sort books"
                         Panel.Shelves->"Add to collection"
@@ -200,7 +199,6 @@ import milton.assets.*
                     Panel.Sort->{
                         listOf("Recent","Title","Author").forEachIndexed{i,t->Line(t,checked=s.sort==i){s.sort=i;s.panel=null}}
                     }
-                    Panel.Licences->Licences(s)
                     Panel.Remove->if(b!=null){
                         Text("Remove “${b.title}” and its reading data from Milton? The original file will stay untouched.")
                         Line("Remove from Milton",Res.drawable.ictrash2){s.panel=null;s.removeBook(b)}

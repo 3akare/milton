@@ -31,8 +31,6 @@ internal data class Cue(val at:Int,val words:String,val say:String=words,val pag
 internal interface Narrator {
     /** From Play until sound comes out, and whenever playback waits for speech. */
     val loading:Boolean get()=false
-    /** How speech is doing on this phone, for a test version. */
-    val report:String get()=""
     /** Quietly make [takes] before anyone presses Play, which would start at sentence [part] of the first.
      * A new list replaces the last. An empty one stops. */
     fun early(takes:List<Take>,part:Int=0){}

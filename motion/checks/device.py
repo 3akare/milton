@@ -118,12 +118,12 @@ def reach(want):
     """Tap a row in a sheet or on the settings page, scrolling to it first."""
     for _ in range(14):
         node = seen(want)
-        low = node is None or int(re.findall(r"\d+", node.get("bounds"))[3]) > height * .85
-        if low:
-            # A row that only peeks in at the edge has its middle below the page. Bring it up once more.
+        # Android can list a row just past the edge, with an empty box. It is not on the screen yet.
+        bottom = int(re.findall(r"\d+", node.get("bounds"))[3]) if node is not None else 0
+        if bottom == 0 or bottom > height * .85:
             shell(f"input swipe {width // 2} {int(height * .82)} {width // 2} {int(height * .5)} 300")
             time.sleep(1)
-        if node is not None:
+        if bottom:
             break
     tap(want)
 
@@ -314,8 +314,8 @@ def library():
     """Back to the library, wherever the app is. One Back too many would leave it."""
     launch()
     for _ in range(7):
-        if seen("^Settings$") is not None and seen("^Back to library$") is None:
-            return
+        if seen("^Settings$") is not None:
+            return tap("^Library$")
         shell("input keyevent BACK")
         time.sleep(1.5)
     wait("^Settings$", 10, "the library")
@@ -496,14 +496,6 @@ def backup():
     wait("^Link a folder$", 20, "the settings page")
     time.sleep(1)
     shot("12-settings")
-    reach("^Licences$")
-    wait("^What Milton includes$", 20, "the licences")
-    shell("input keyevent BACK")
-    time.sleep(1)
-    tap(r"^Milton \d")
-    note("Tapping the version said: " + wait("10 s of speech", 8, "how fast speech is made").get("text"))
-    for _ in range(6):
-        shell(f"input swipe {width // 2} {int(height * .35)} {width // 2} {int(height * .85)} 200")
     reach("^Back up library$")
     tap("(?i)^save$", 40)
     saved = wait(r"^Backed up \d+ books", 40, "the backup message").get("text")

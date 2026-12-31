@@ -24,7 +24,7 @@ This describes version 0.8 and later. Earlier builds could also use the phone's 
 
 ## Licences
 
-Milton's code is [MIT](LICENSE). The voice model is not: Supertonic 2 by Supertone is under BigScience OpenRAIL-M, which restricts some uses. Other bundled parts keep their own terms ([notices](motion/src/androidMain/assets/notices/), [sources](motion/SOURCES.md)).
+Milton reads aloud with a computer voice. Milton's code is [MIT](LICENSE). The voice model is not: Supertonic 2 by Supertone is under BigScience OpenRAIL-M, which restricts some uses. Other bundled parts keep their own terms ([notices](motion/src/androidMain/assets/notices/), [sources](motion/SOURCES.md)).
 
 ## Build the app
 

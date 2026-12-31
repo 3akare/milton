@@ -96,7 +96,7 @@ internal data class Book(
     val kind get()=if(cover==0)id.substringAfterLast('.', "txt").uppercase() else "Sample"
 }
 
-internal enum class Panel { Appearance, Sort, Options, Notes, Note, Contents, Find, Shelves, Shelf, Unshelve, Remove, Link, Sleep, Licences }
+internal enum class Panel { Appearance, Sort, Options, Notes, Note, Contents, Find, Shelves, Shelf, Unshelve, Remove, Link, Sleep }
 internal data class Passage(val at:Int,val end:Int)
 internal class State(
     val load:(String)->String?={null},
@@ -108,11 +108,7 @@ internal class State(
     /** Linked folders, as address to name. */
     val folders=mutableStateMapOf<String,String>()
     var backUp:(()->Unit)?=null
-    /** The settings page is open over the library. */
-    var settings by mutableStateOf(false)
     var version=""
-    /** The licence texts in the app, by name. */
-    var licences:(()->List<Pair<String,String>>)?=null
     var restore:()->Unit={}
     /** A backup or restore in progress. */
     var busy by mutableStateOf("")
@@ -275,7 +271,9 @@ internal class State(
     var recent by mutableStateOf(load("recent")?:"2701")
     var reader by mutableStateOf<Book?>(null)
     var panel by mutableStateOf<Panel?>(null)
+    /** The button chosen in the dock: library, collections or settings. */
     var tab by mutableStateOf(0)
+    val settings get()=tab==2
     var query by mutableStateOf("")
     var sort by mutableStateOf(0)
     /** The list that [Panel.Shelf] shows: "Favorites", "Highlights & notes" or a collection as "folder:name". */
@@ -410,7 +408,7 @@ internal class State(
         if(b.stub){panel=null;hydrate(b,notes);return}
         if(listening)endListening()
         panel=null
-        settings=false
+        if(settings)tab=0
         origin=coverBounds[b.id]
         put("history",(listOf(b.id)+(history-b.id)).take(500).joinToString(","))
         recent=b.id
@@ -488,7 +486,6 @@ internal class State(
             panel!=null -> panel=null
             listening -> endListening()
             reader!=null -> reader=null
-            settings -> settings=false
             searching -> search(false)
             else -> tab=0
         }

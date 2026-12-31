@@ -95,9 +95,6 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     }
     private fun tell(part:Int){if(part>told){told=part;onReached(part)}}
     /** When the reader asked for sound that has not come yet, and how long the last wait was. */
-    private var since=0L
-    private var waited=0f
-    private var gaps=0
     /** The last take ran out by itself, so a wait now is a gap in the reading. */
     private var chained=false
     /** Recent seconds of speech made, and the seconds that took. */
@@ -131,7 +128,6 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
     private fun share(steps:Int)=1-.1f*(Best-steps)
     /** Seconds to make [text]. An unmeasured phone is taken for a slow one. */
     private fun cost(text:String)=text.length/Take.Pace*(if(pace==0f).7f else pace*share(steps(0f)))
-    override val report get()="10 s of speech takes ${"%.1f".format(pace*10)} s to make. Last start ${"%.1f".format(waited)} s. Gaps $gaps. ${quick()} fast cores."
     private fun hush(on:Boolean){
         quiet=on
         level()
@@ -372,8 +368,6 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
         ui.removeCallbacks(idle)
         hush(false)
         val parts=plan(take,part)
-        since=SystemClock.elapsedRealtime()
-        if(chained&&playing&&!saved(parts[0].text))gaps++
         waiting=parts
         // A phone slower than speech would stop after every sentence. Let it get ahead first, then play for a while.
         val lag=pace*speed*share(3)
@@ -463,7 +457,6 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
         }catch(_:Exception){f.delete();fail()}
     }
     override fun transport(playing:Boolean,speed:Float){
-        if(playing&&!this.playing)since=SystemClock.elapsedRealtime()
         this.playing=playing
         this.speed=speed
         // Renewed for each sentence. The limit covers a stuck synthesis.
@@ -480,7 +473,6 @@ internal class Voice(context:Context,private val interrupted:()->Unit):Narrator 
                 if(!focused){halt();return}
                 mp.playbackParams=PlaybackParams().setPitch(1f).setSpeed(speed)
                 mp.start()
-                if(since>0){waited=(SystemClock.elapsedRealtime()-since)/1000f;since=0}
                 if(marks.size>1){ui.removeCallbacks(follow);ui.post(follow)}
             }else {
                 if(mp?.isPlaying==true)mp.pause()

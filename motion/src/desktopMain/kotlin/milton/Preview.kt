@@ -287,7 +287,7 @@ fun main(){
     try{
         repeat(4){frame(false)}
         hold("library",23)
-        tap(266,798)
+        tap(196,798)
         hold("collections",8)
         check(s.tab==1)
         // A collection opens in place. A book can leave it from its own menu, and the collection can go.
@@ -308,11 +308,11 @@ fun main(){
         check(s.shelves.isEmpty()&&s.books.none(s::listed)&&s.books.size>4)
         s.panel=null
         hold("collectionGone")
-        tap(126,798)
+        tap(86,798)
         hold("return",8)
         check(s.tab==0)
         // Search opens above the covers it filters, and Back puts the shelf as it was.
-        tap(252,51)
+        tap(300,51)
         check(s.searching)
         s.query="carroll"
         hold("search",7)
@@ -497,23 +497,16 @@ fun main(){
             s.folders["a"]="Books"
             s.folders["b"]="Papers/2026"
             s.version="0.9"
-            s.licences={listOf("What Milton includes" to "The voice.")}
             s.tab=0
             hold("shelf")
-            tap(348,51)
+            tap(306,798)
             check(s.settings)
-            s.scanInfo="6 checked · 2 added"
+            s.scanInfo="2 couldn’t be opened"
             hold("settings")
-            // The library beneath takes no touch, and Back leaves Settings before anything else.
-            tap(300,840)
-            check(s.settings&&s.tab==0&&s.panel==null)
-            s.panel=Panel.Licences
-            hold("licences")
+            repeat(8){drag(196,700,196,120)}
+            hold("settingsEnd")
             s.back()
-            check(s.settings)
-            hold("settingsAgain")
-            tap(36,51)
-            check(!s.settings)
+            check(s.tab==0)
             hold("settingsClosed")
             s.filter="Favorites";s.panel=Panel.Shelf
             hold("history")

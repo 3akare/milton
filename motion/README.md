@@ -20,12 +20,13 @@ The notebook in the reading bar opens **Highlights & notes**. It lists the words
 - **It starts sooner.** The same voice needs about half the work, and more is made ahead while you read.
 - **Listening** has five buttons: sleep timer, back, play, forward, speed. **Back to current** appears only after you scroll away.
 - **Collections** open in place. You can rename or delete one, and take a book out of it. Deleting a collection keeps its books.
-- **Settings** is a full page: linked folders first, then appearance, reading, backup, storage and licences.
+- **Settings** is a full page in the dock: linked folders first, then appearance, reading, backup and storage.
 - **Search** is in the library. Tap the magnifier and type.
 - **PDF pages** have no zoom buttons. Pinch, or double-tap a column.
 - **Scanned pages** are read aloud, searched and highlighted like any other page. The phone reads the picture itself, in the Latin alphabet.
 - **RTF and OpenDocument files** open. FictionBook files show their notes and pictures, and may be zipped.
 - **Markdown** can show its source, and pictures beside a file in a linked folder. **Text files** in more old encodings read correctly, and Milton says when it guessed.
+- **No crash without a file chooser.** Adding a book, linking a folder and backing up stay in Milton when Android’s file chooser is turned off.
 - **Quick swipes** turn the page even while the phone is busy.
 - **Less battery.** A paused book, or one you only read, no longer has minutes of speech made for it.
 - **Safer imports.** A closed app, a full phone or a damaged file no longer leaves half a book behind.

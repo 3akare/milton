@@ -41,20 +41,22 @@ import milton.assets.*
     val wash by animateColorAsState(if(s.theme==0)tint else p.field,if(s.motion)tween(280) else snap())
     val shelf=rememberGraphicsLayer()
     val canBlur=remember{BlurEffect(1f,1f).isSupported()} && !s.batterySaver
-    val names=listOf("Library","Collections")
-    val icons=listOf(Res.drawable.iclibrary,Res.drawable.iclayers)
+    val names=listOf("Library","Collections","Settings")
+    val icons=listOf(Res.drawable.iclibrary,Res.drawable.iclayers,Res.drawable.icsettings)
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)){
         val columns=(maxWidth.value/166f).toInt().coerceIn(2,8)
         // Keep each destination's list and scroll position independent of the title.
         val library=rememberLazyListState()
         val collections=rememberLazyListState()
+        val settings=rememberLazyListState()
+        val lists=listOf(library,collections,settings)
         val scope=rememberCoroutineScope()
         val focus=androidx.compose.ui.platform.LocalFocusManager.current
         // Large system text already enlarges the title. Keep the longest one whole.
         val titleSize=((if(maxWidth<365.dp)30 else 37)/(androidx.compose.ui.platform.LocalDensity.current.fontScale/1.25f).coerceAtLeast(1f)).toInt()
         val tab=updateTransition(s.tab,label="Destination")
         val motion=s.motion
-        val activeScroll=if(s.tab==0)library else collections
+        val activeScroll=lists[s.tab]
         LaunchedEffect(s.query,s.searching){library.scrollToItem(0)}
         val capture=if(canBlur)Modifier.drawWithContent{
             shelf.record { this@drawWithContent.drawContent() }
@@ -73,19 +75,16 @@ import milton.assets.*
                         H(names[index],titleSize,1)
                     }
                 }
-                Row(Modifier.frost()){
-                    if(s.tab==0){
-                        Tap(Res.drawable.icsearch,"Search"){s.search(!s.searching)}
-                        Tap(Res.drawable.icplus,"Import a file",fn=import)
-                    }
-                    Tap(Res.drawable.icsettings,"Settings"){focus.clearFocus();s.settings=true}
+                if(s.tab==0)Row(Modifier.frost()){
+                    Tap(Res.drawable.icsearch,"Search"){s.search(!s.searching)}
+                    Tap(Res.drawable.icplus,"Import a file",fn=import)
                 }
             }
             tab.AnimatedContent(Modifier.fillMaxSize(),transitionSpec={
                 (fadeIn(tween(if(motion)145 else 0,if(motion)48 else 0)) togetherWith
                     fadeOut(tween(if(motion)80 else 0))).using(null)
             }){destination->
-                val scroll=if(destination==0)library else collections
+                val scroll=lists[destination]
                 val searching=destination==0&&s.searching
                 Column(Modifier.fillMaxSize()){
                 // The field takes the place of "More books", above the covers it filters, and stays put while they scroll.
@@ -129,7 +128,8 @@ import milton.assets.*
                             }
                         }
                     }
-                    if(destination==1){
+                    if(destination==2)item("settings"){Settings(s)}
+                    else if(destination==1){
                         item("collections"){
                             fun show(list:String){s.filter=list;s.panel=Panel.Shelf}
                             Line("Favorites",Res.drawable.icheart){show("Favorites")}
@@ -187,8 +187,8 @@ import milton.assets.*
             }
         }
         // Sample only the band behind the dock. Older devices keep the solid glass tint.
-        Box(Modifier.align(Alignment.BottomCenter).padding(18.dp,12.dp).widthIn(max=290.dp).fillMaxWidth()
-            .shadow(9.dp,CircleShape).clip(CircleShape).border(1.dp,Color.White.copy(.53f),CircleShape)){
+        Box(Modifier.align(Alignment.BottomCenter).padding(18.dp,12.dp).widthIn(max=340.dp).fillMaxWidth()
+            .shadow(9.dp,CircleShape).clip(CircleShape).background(p.bg).border(1.dp,Color.White.copy(.53f),CircleShape)){
             if(canBlur)Box(Modifier.matchParentSize().blur(16.dp).drawBehind{
                 translate((size.width-shelf.size.width)/2f,size.height-shelf.size.height-12.dp.toPx()){
                     drawLayer(shelf)

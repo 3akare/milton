@@ -131,7 +131,7 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
         val size=(if(n<100)17 else 15)*fit
         // Text boxes leave uneven room above and below digits, so center the digits themselves.
         Layout({
-            Text(n.toString().padStart(2,'0'),fontSize=size.sp,fontWeight=FontWeight.Medium,maxLines=1,softWrap=false,
+            Text(n.toString(),fontSize=size.sp,fontWeight=FontWeight.Medium,maxLines=1,softWrap=false,
                 style=androidx.compose.ui.text.TextStyle(fontFeatureSettings="tnum"))
             Text("%",fontSize=(8*fit).sp,fontWeight=FontWeight.Medium,color=muted,maxLines=1,softWrap=false)
         },Modifier.fillMaxSize().clearAndSetSemantics{contentDescription="$n% read"}){parts,limits->
@@ -242,8 +242,7 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
                 Box(Modifier.fillMaxSize().onGloballyPositioned{root.value=it.positionInRoot()}
                     .graphicsLayer{alpha=maxOf(shelfAlpha,(pull/screenHeight*3f).coerceIn(0f,1f),s.leaving.coerceIn(0f,1f))}
                     .then(if(s.reader!=null)Modifier.clearAndSetSemantics{} else Modifier)){
-                    Box(if(s.settings)Modifier.clearAndSetSemantics{} else Modifier){Library(s,shelfBook,import)}
-                    Settings(s)
+                    Library(s,shelfBook,import)
                 }
                 // Keep the outgoing reader mounted until its return to the shelf finishes.
                 if(opening.targetState || opening.currentState || travel>0f){
