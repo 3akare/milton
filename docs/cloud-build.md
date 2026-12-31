@@ -165,6 +165,25 @@ From the release agent, 30 December 2026. Store rules were not checked against t
 - **Google Play:** a developer account with identity check, an app bundle instead of an APK, a privacy policy URL, the data safety form, a foreground service declaration for media playback, a content rating, and whatever target API level Play then requires (Milton targets 35). The ID `app.readmilton.study` is permanent once published there.
 - **F-Droid:** builds from source, so sherpa-onnx and ONNX Runtime would have to be built too. Junrar would have to go, as its UnRAR terms are not accepted there. The voice model's licence may be flagged as non-free.
 
+## Verification record for 0.9
+
+[v0.9](https://github.com/3akare/milton/releases/tag/v0.9) was built from 5a938ef by [run 52872240899](https://github.com/3akare/milton/actions/runs/52872240899). All eight jobs passed. The published APK was downloaded again and passed the package checks. SHA-256 `2005e4fba1ff6c4001b3910fab5eabdba9a72894422b870211c96c0f3642b86d`.
+
+| Evidence | Result and scope |
+| --- | --- |
+| Update, Android 11 emulator | An update from v0.8 kept the book and its page, and speech started. |
+| Reading | 6 of 6 quick swipes. Markdown, Word, web, RTF, OpenDocument and FB2 files opened. A word on a scanned page was found within 10.5 s. |
+| Listening | First sound after 2.0 s including one-time setup, and 2.0 s on the second listen. With the screen off, 12 recordings started in 90 s. Headset and notification pause worked. Paused in the background: 0.0% of a core, no wake lock. |
+| Library | Search and collections worked. 8 books were backed up, and a restore after an uninstall brought them back. The widget and shortcut are registered. |
+| 5,000 books | Usable shelf in 3.8 to 5.2 s, 47 MB. |
+| 600-page PDF | 360 MB, then 386 MB after 40 more pages. In the background: 0.0% of a core and no wake lock. |
+| Damaged and odd PDFs | 13 tried: 9 opened, the rest were refused, nothing was left behind. |
+| Frame times | Median 99 ms for a page turn and 129 ms for shelf scrolling. The emulator draws in software, so this says nothing about a phone. |
+| Phones without a file chooser | Tested on a local stripped Android 11 emulator: adding, linking, backing up and restoring no longer crash. |
+| Not verified | Any physical phone, real cloud folders, Bluetooth hardware, calls during speech, TalkBack, and Android 12 and newer. |
+
+Android can list a row just past the edge of the screen with an empty box. `device.py` once tapped such a row at the corner of the screen. Its `reach` now scrolls until the box is real.
+
 ## Verification record for 0.8
 
 | Evidence | Result and scope |

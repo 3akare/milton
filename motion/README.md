@@ -16,6 +16,8 @@ The notebook in the reading bar opens **Highlights & notes**. It lists the words
 
 ## What changed in 0.9
 
+Published as [v0.9](https://github.com/3akare/milton/releases/tag/v0.9).
+
 - **It reads whole paragraphs.** Sentences flow into each other, and a line that the page broke is read as one.
 - **It starts sooner.** The same voice needs about half the work, and more is made ahead while you read.
 - **Listening** has five buttons: sleep timer, back, play, forward, speed. **Back to current** appears only after you scroll away.

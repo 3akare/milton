@@ -36,7 +36,7 @@ I found these by using the app on my phone. **Every one must be fixed or answere
 
 **Search**
 
-7. **The Search page is pointless.** It searches the same books I already see in the library. Tapping search should put a search bar on “More books”. I suggested swapping search and settings. The plan keeps settings at the top and explains why.
+7. **The Search page is pointless.** It searches the same books I already see in the library. Tapping search should put a search bar on “More books”. I suggested swapping search and settings. The plan kept settings at the top. That was wrong: v0.9 puts it in the dock.
 
 **Collections**
 

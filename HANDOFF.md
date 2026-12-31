@@ -1,19 +1,18 @@
 # Milton Android handoff
 
-Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-tracker), which lists done, doing and to do for every version. State as of 30 December 2026.
+Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-tracker), which lists done, doing and to do for every version. State as of 31 December 2026.
 
 
-**Latest: [v0.8](https://github.com/3akare/milton/releases/tag/v0.8).** The owner tried it on their phone: it looks good, but the audio is slow to start, stops between sentences and does not flow. **Next: [v0.9](docs/v0.9-plan.md)**, which is everything except the cloud and the computer app. It is built and passes its host checks. The tracker says what each part still needs.
+**Latest: [v0.9](https://github.com/3akare/milton/releases/tag/v0.9),** published 31 December 2026. It answers the owner’s feedback on 0.8 and holds everything planned except the cloud and the computer app. Every CI job passed ([record](docs/cloud-build.md#verification-record-for-09)). The owner has not tried it yet.
 
 ## Where things stand
 
 - **Branch:** `claude/pensive-faraday-812wfc`. `main` is far behind.
-- **How fast a phone makes speech:** open Settings and tap “Milton 0.9” at the bottom. Ask the owner for that line when they report slow listening.
 - **Rolling test build:** [Milton.apk](https://github.com/3akare/milton/releases/download/test/Milton.apk), refreshed by each push whose checks pass.
 - **Parked:** [books in the cloud](docs/cloud-sync.md) and the computer app, until about 3 January 2027. Do not ask about them before then.
 - **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms. The voice is under Open RAIL-M, which restricts some uses.
 - **Signing:** CI signs with the owner's permanent key ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. The owner should keep an offline copy. Losing it ends updates for every installed copy.
-- **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks. The speed of the owner's phone is still unknown. Settings can show it.
+- **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks. The speed of the owner's phone is still unknown.
 
 | If you need to… | Start here |
 | --- | --- |
@@ -34,7 +33,7 @@ Milton should feel like a quiet personal library. Take the quick access and clar
 - Ship Android first. A computer app comes later. There is no current iOS deliverable. The desktop target exercises shared code and has a basic TXT picker. It has no equivalent Android storage or speech backend.
 - Blood was explored early. The checked-in app uses Kotlin Multiplatform and Compose Multiplatform, with Android APIs for files, rendering and audio. A Blood checkout is unnecessary.
 - Use the black, geometrically centered Newsreader **M** on white. The earlier Bodoni and optical-offset studies are historical. In the app, Newsreader is the display face and Source Serif 4 is the default prose face. See [launcher artwork](icons/Newsreader/) and [the alignment comparison](Milton-comparison.png).
-- Books stay local unless the reader chooses to upload them. v0.7 and 0.8 have no account, server, analytics or Internet permission. [Cloud upload](docs/cloud-sync.md), when built, adds a Google sign-in and the Internet permission, with no server of ours. Users are never asked about that permission and the owner has no objection to it. A user-selected document provider or dictionary can have its own network behavior.
+- Books stay local unless the reader chooses to upload them. v0.7 to 0.9 have no account, server, analytics or Internet permission. [Cloud upload](docs/cloud-sync.md), when built, adds a Google sign-in and the Internet permission, with no server of ours. Users are never asked about that permission and the owner has no objection to it. A user-selected document provider or dictionary can have its own network behavior.
 
 ## What the owner asked for
 
@@ -142,7 +141,7 @@ Do not treat a clean-install success as proof of a safe upgrade. Cloud upload an
 ## Evidence and history
 
 - [Identity decision](https://github.com/3akare/milton/commit/8b5383d) → [library studies](https://github.com/3akare/milton/commit/65f81fb) → [first Android prototype](https://github.com/3akare/milton/commit/c1b3eb8) → [measured pagination](https://github.com/3akare/milton/commit/0cf70e3) → [bounded prefetch](https://github.com/3akare/milton/commit/bc02005) → [0.4](https://github.com/3akare/milton/commit/a2a8cc6) → [0.5 changes](https://github.com/3akare/milton/compare/a2a8cc6...811eb31) → [0.5 to 0.7](https://github.com/3akare/milton/compare/811eb31...d20afa5).
-- The verification records for [0.8](docs/cloud-build.md#verification-record-for-08), [0.7](docs/cloud-build.md#verification-record-for-07), [0.6](docs/cloud-build.md#verification-record-for-06) and [0.5](docs/cloud-build.md#verification-record-for-05) separate package checks, host tests, emulator runs and unverified phone behavior. The APKs, recordings, sample audio, keys and downloaded model files are outside Git. A fresh agent can work from the repository and the documented public build dependencies.
+- The verification records for [0.9](docs/cloud-build.md#verification-record-for-09), [0.8](docs/cloud-build.md#verification-record-for-08), [0.7](docs/cloud-build.md#verification-record-for-07), [0.6](docs/cloud-build.md#verification-record-for-06) and [0.5](docs/cloud-build.md#verification-record-for-05) separate package checks, host tests, emulator runs and unverified phone behavior. The APKs, recordings, sample audio, keys and downloaded model files are outside Git. A fresh agent can work from the repository and the documented public build dependencies.
 
 ## Working within the owner's budget
 
