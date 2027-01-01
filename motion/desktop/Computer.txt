@@ -15,6 +15,10 @@ Java Native Access 5.17.0
 https://github.com/java-native-access/jna
 Apache License 2.0 or LGPL 2.1. Milton uses it under the Apache License 2.0.
 
+DM Sans, for labels and buttons
+https://github.com/googlefonts/dm-fonts
+Copyright 2014 The DM Sans Project Authors. SIL Open Font License 1.1, https://openfontlicense.org
+
 Skia, through Skiko and Compose Multiplatform, Google and JetBrains
 https://skia.org/
 Copyright (c) 2011 Google Inc. All rights reserved.

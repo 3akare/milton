@@ -91,7 +91,7 @@ No row is Device verified.
 
 | ID | State | Scope and evidence | Exit check and next action |
 | --- | --- | --- | --- |
-| DESK-1 | In progress | **Computer app**, asked for first on 1 January 2027. [How it is built and checked](computer.md). It opens every format Android does, keeps a library, reads scans, and speaks with the same voice, without the internet. A phone backup restores into it. **Host checks on Linux pass:** import, a 3,000-page PDF on screen in 0.4 s, a scan read aloud, speech at 1, 1.5 and 2 times, restart, backup, removal and restore. | Install and open a book on GitHub’s Windows, Mac and Linux machines, publish, then the owner’s own computer. |
+| DESK-1 | In progress | **Computer app**, asked for first on 1 January 2027. [How it is built and checked](computer.md). It opens every format Android does, keeps a library, reads scans, and speaks with the same voice, without the internet. A phone backup restores into it. The first layout was the phone’s, and the owner rejected it. It now follows [the agreed design](../concepts/Milton-Desktop-hybrid.png), with a sidebar and no dock. **Host checks on Linux pass:** import, a 3,000-page PDF on screen in 0.4 s, a scan read aloud, speech at 1, 1.5 and 2 times, restart, backup, removal and restore. | The new layout on GitHub’s Windows, Mac and Linux machines, the owner’s yes to the pictures, publish, then the owner’s own computer. |
 
 ### Every release
 

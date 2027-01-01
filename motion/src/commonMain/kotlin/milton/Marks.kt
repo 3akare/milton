@@ -169,8 +169,8 @@ internal fun Modifier.mouseSelect(s:State,b:Book,n:Int,toPage:(Offset)->Offset):
             if(down.type!=PointerType.Mouse||down.isConsumed||!currentEvent.buttons.isPrimaryPressed)return@awaitEachGesture
             val text=b.pdf?.known(n)?:return@awaitEachGesture
             val from=map(down.position)
-            // In a column nothing else uses a drag, so it can start in a margin.
-            if(!s.continuous&&text.rows.none{it.to>it.from&&it.box.inflate(.008f).contains(from)})return@awaitEachGesture
+            // In a column nothing else uses a drag, so it can start in the margin beside a line.
+            if(text.rows.none{it.to>it.from&&if(s.continuous)from.y in it.box.top-.04f..it.box.bottom+.04f else it.box.inflate(.008f).contains(from)})return@awaitEachGesture
             val first=text.nearest(from)?:return@awaitEachGesture
             var selecting=false
             while(true){

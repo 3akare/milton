@@ -85,24 +85,42 @@ import kotlinx.coroutines.*
         noteSpot(t,leaf.local(m.passage.at),hi,density)?.let{m to it.translate(same*it.width*1.2f,0f)}
     }
     var range by remember(leaf,s.resetSelection){mutableStateOf(TextRange.Zero)}
+    fun choose(next:TextRange){
+        val had=!range.collapsed
+        range=next
+        val lo=(range.min-leaf.prefix).coerceIn(0,leaf.offsets.lastIndex)
+        val hi=(range.max-leaf.prefix).coerceIn(0,leaf.offsets.lastIndex)
+        if(hi>lo&&leaf.offsets[hi]>leaf.offsets[lo]){
+            s.selection=Passage(leaf.offsets[lo],leaf.offsets[hi])
+            s.chrome=true
+        }else if(had)s.selection=null // A tap also moves the cursor here, after it has chosen a highlight.
+    }
     BasicTextField(
         value=TextFieldValue(linked,selection=range),readOnly=true,
-        onValueChange={field->
-            val had=!range.collapsed
-            range=field.selection
-            val lo=(range.min-leaf.prefix).coerceIn(0,leaf.offsets.lastIndex)
-            val hi=(range.max-leaf.prefix).coerceIn(0,leaf.offsets.lastIndex)
-            if(hi>lo&&leaf.offsets[hi]>leaf.offsets[lo]){
-                s.selection=Passage(leaf.offsets[lo],leaf.offsets[hi])
-                s.chrome=true
-            }else if(had)s.selection=null // A tap also moves the cursor here, after it has chosen a highlight.
-        },
+        onValueChange={choose(it.selection)},
         textStyle=layout.style.copy(color=p.ink),
         onTextLayout={laid[0]=it},
         modifier=Modifier.width(width).drawWithContent{
             drawContent()
             laid[0]?.let{t->spots(t).forEach{(_,r)->noteMark(r,if(night)markGlow else markInk)}}
-        }.then(if(links.isEmpty()&&marks.isEmpty())Modifier else Modifier.semantics{
+        }.then(if(!s.computer)Modifier else Modifier.pointerInput(leaf){
+            // The field itself forgets where a drag of the mouse began, and selects from its first word.
+            awaitEachGesture{
+                val down=awaitFirstDown(false,PointerEventPass.Initial)
+                if(down.type!=PointerType.Mouse||!currentEvent.buttons.isPrimaryPressed)return@awaitEachGesture
+                val first=laid[0]?.getOffsetForPosition(down.position)?:return@awaitEachGesture
+                var selecting=false
+                while(true){
+                    val c=awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull{it.id==down.id}?:break
+                    if((c.position-down.position).getDistance()>3.dp.toPx())selecting=true
+                    if(selecting){
+                        laid[0]?.let{choose(TextRange(first,it.getOffsetForPosition(c.position)))}
+                        c.consume()
+                    }
+                    if(!c.pressed)break
+                }
+            }
+        }).then(if(links.isEmpty()&&marks.isEmpty())Modifier else Modifier.semantics{
             customActions=marks.take(12).map{s.action(it)}+links.take(12).map{l->CustomAccessibilityAction("Open link: "+b.text.substring(l.start,l.end).trim().take(60)){s.follow(b,l);true}}
         }.pointerInput(leaf,links,marks,noted){
             // Runs after pageTaps sees the same touch, which then decides between a link and the controls.

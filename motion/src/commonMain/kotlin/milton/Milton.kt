@@ -37,6 +37,8 @@ internal fun paper(s:State)=palettes[s.theme].bg
 internal val colors=compositionLocalOf{palettes.first()}
 internal val titleFont=staticCompositionLocalOf<FontFamily>{FontFamily.Serif}
 internal val prose=staticCompositionLocalOf<FontFamily>{FontFamily.Serif}
+/** The font of labels and buttons, or null for the system's own. */
+internal val face=staticCompositionLocalOf<FontFamily?>{null}
 internal val moving=compositionLocalOf{true}
 internal val muted:Color @Composable get()=colors.current.ink.copy(alpha=.68f)
 internal fun Modifier.frost(radius:Int=32):Modifier=composed{
@@ -64,6 +66,7 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
             }
         }
     }
+    val held by events.collectIsFocusedAsState()
     graphicsLayer {
         val amount=pressure.value
         scaleX=1-(1-scale)*amount
@@ -71,6 +74,7 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
         alpha=1-.16f*amount.coerceIn(0f,1f)
     }.semantics{contentDescription=desc}.combinedClickable(
         interactionSource=events,indication=null,role=Role.Button,onLongClick=long,onClick=action)
+        .then(if(desk.current&&held&&byKey.value)Modifier.border(2.dp,colors.current.accent,RoundedCornerShape(8.dp)) else Modifier)
 }
 @Composable internal fun Glyph(r:DrawableResource,n:Int=22,c:Color=colors.current.ink){
     Icon(painterResource(r),null,Modifier.size(n.dp),tint=c)
@@ -78,7 +82,9 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
 /** Shows a button's name when a mouse rests on it. Only a computer has one. */
 internal val hint=staticCompositionLocalOf<(@Composable (String,@Composable ()->Unit)->Unit)?>{null}
 @Composable internal fun Tap(r:DrawableResource,label:String,glass:Boolean=false,fn:()->Unit){
-    val button=@Composable{Box(Modifier.size(48.dp).press(label,.88f,action=fn).then(if(glass) Modifier.frost() else Modifier),contentAlignment=Alignment.Center){ Glyph(r) }}
+    // A mouse is finer than a finger.
+    val button=@Composable{if(desk.current)Box(Modifier.size(34.dp).press(label,.94f,action=fn).hover(),contentAlignment=Alignment.Center){Glyph(r,19)}
+        else Box(Modifier.size(48.dp).press(label,.88f,action=fn).then(if(glass) Modifier.frost() else Modifier),contentAlignment=Alignment.Center){ Glyph(r) }}
     hint.current?.invoke(label,button)?:button()
 }
 @Composable internal fun H(text:String,n:Int=26,max:Int=2){
@@ -108,8 +114,14 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
 @Composable internal fun Cover(b:Book,mod:Modifier){
     val image=artwork(b)
     val shape=RoundedCornerShape(3.dp,6.dp,6.dp,3.dp)
-    Box(mod.aspectRatio(2/3f).shadow(5.dp,shape).clip(shape).background(Color(0xFF24405A))){
-        if(image!=null) Image(image,null,Modifier.fillMaxSize(),contentScale=if(b.cover!=0)ContentScale.Crop else ContentScale.Fit)
+    // A computer trims a page that is nearly a cover's shape, and lays any other on white paper.
+    val shaped=image?.intrinsicSize?.let{it.width/it.height}?:0f
+    val page=desk.current&&b.cover==0&&image!=null
+    Box(mod.aspectRatio(2/3f).shadow(5.dp,shape).clip(shape).background(if(page)Color.White else Color(0xFF24405A))){
+        // The foot of a wider page carries on below it, in its own paper's color.
+        if(page&&shaped in .74f.. .85f)Image(image!!,null,Modifier.fillMaxSize(),alignment=Alignment.BottomCenter,contentScale=ContentScale.Crop)
+        if(image!=null) Image(image,null,Modifier.fillMaxSize(),alignment=if(page&&shaped<.85f)Alignment.TopCenter else Alignment.Center,
+            contentScale=if(b.cover!=0||page&&shaped in .6f.. .74f)ContentScale.Crop else ContentScale.Fit)
         else Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.Center){
             Glyph(Res.drawable.icfiletext,24,Color.White)
             Text(b.title,color=Color.White,fontFamily=titleFont.current,fontSize=18.sp,maxLines=5)
@@ -167,10 +179,20 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
     val palette=Palette(tone(dest.bg),tone(dest.ink),tone(dest.accent),tone(dest.glass),tone(dest.field))
     val news=FontFamily(Font(Res.font.news))
     val novel=FontFamily(Font(Res.font.novel))
-    MaterialTheme(colorScheme=if(s.theme<2)lightColorScheme(primary=palette.accent) else darkColorScheme(primary=palette.accent)){
+    val labels=face.current
+    val base=MaterialTheme.typography
+    val type=if(labels==null)base else Typography(bodyLarge=base.bodyLarge.copy(fontFamily=labels,letterSpacing=0.sp))
+    MaterialTheme(typography=type,colorScheme=if(s.theme<2)lightColorScheme(primary=palette.accent) else darkColorScheme(primary=palette.accent)){
         CompositionLocalProvider(colors provides palette,LocalContentColor provides palette.ink,
-            moving provides s.motion,coverSource provides s.loadCover?.let{s.covers to it},titleFont provides news,prose provides novel){
-            BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg).safeDrawingPadding().imePadding()){
+            moving provides s.motion,coverSource provides s.loadCover?.let{s.covers to it},titleFont provides news,prose provides novel,desk provides s.computer){
+            val mouse=if(!s.computer)Modifier else Modifier.pointerInput(s){
+                awaitPointerEventScope{while(true){
+                    val e=awaitPointerEvent(PointerEventPass.Initial)
+                    e.changes.firstOrNull()?.let{s.pointer=it.position;if(s.pressed!=it.pressed)s.pressed=it.pressed}
+                    if(e.type==PointerEventType.Press)byKey.value=false
+                }}
+            }
+            BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg).safeDrawingPadding().imePadding().then(mouse)){
                 val book=s.reader?:s.books.firstOrNull{it.id==s.recent&&!it.stub}
                 val layout=readingLayout(s,book)
                 val opening=updateTransition(s.reader!=null,label="Reading")
@@ -246,7 +268,7 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
                 Box(Modifier.fillMaxSize().onGloballyPositioned{root.value=it.positionInRoot()}
                     .graphicsLayer{alpha=maxOf(shelfAlpha,(pull/screenHeight*3f).coerceIn(0f,1f),s.leaving.coerceIn(0f,1f))}
                     .then(if(s.reader!=null)Modifier.clearAndSetSemantics{} else Modifier)){
-                    Library(s,shelfBook,import)
+                    if(s.computer)Bench(s,shelfBook,import) else Library(s,shelfBook,import)
                 }
                 // Keep the outgoing reader mounted until its return to the shelf finishes.
                 if(opening.targetState || opening.currentState || travel>0f){
@@ -269,7 +291,7 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
                         }.background(palette.bg)){
                             Box(Modifier.matchParentSize().graphicsLayer{
                                 alpha=if(painter==null)1f else ((travel-.68f)/.28f).coerceIn(0f,1f)
-                            }){Reader(s,book,layout)}
+                            }.padding(top=titleBar.current)){Reader(s,book,layout)}
                             if(painter!=null && travel<.76f){
                                 Image(painter,null,Modifier.matchParentSize().graphicsLayer{
                                     alpha=((.76f-travel)/.32f).coerceIn(0f,1f)
@@ -278,10 +300,10 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
                         }
                     }
                 }
-                Sheets(s)
+                if(s.computer)Overlays(s) else Sheets(s)
                 if(s.message!=""){
                     LaunchedEffect(s.message){ delay(maxOf(2100L,s.message.length*60L));s.message="" }
-                    Text(s.message,Modifier.align(Alignment.BottomCenter).padding(16.dp,104.dp).frost().padding(18.dp,12.dp))
+                    Text(s.message,Modifier.align(Alignment.BottomCenter).padding(16.dp,if(s.computer)56.dp else 104.dp).frost().padding(18.dp,12.dp))
                 }
             }
         }

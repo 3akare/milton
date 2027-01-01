@@ -62,9 +62,9 @@ import milton.assets.*
 @Composable private fun Places(s:State){
     if(s.addFolder!=null){
         s.folders.entries.sortedBy{it.value.lowercase()}.forEach{(address,name)->
-            Row(Modifier.heightIn(min=55.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
-                Glyph(Res.drawable.icfolder,21)
-                Text(name,Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis)
+            Row(Modifier.heightIn(min=if(desk.current)38.dp else 55.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(desk.current)11.dp else 14.dp)){
+                Glyph(Res.drawable.icfolder,if(desk.current)18 else 21)
+                Text(name,Modifier.weight(1f),fontSize=if(desk.current)14.5.sp else 16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
                 Tap(Res.drawable.icx,"Stop checking $name"){s.unlink(address)}
             }
         }

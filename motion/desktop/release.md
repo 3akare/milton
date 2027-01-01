@@ -14,6 +14,9 @@ Milton for Windows, Mac and Linux. It reads the same books as the phone app, and
 |---|---|
 | Space, Page Down, Page Up | Move through the book |
 | ← → | Previous or next page |
+| / | Search the library |
+| Arrow keys, Enter | Choose a book in the library, and open it |
+| Ctrl or ⌘ with N | New collection |
 | Ctrl or ⌘ with O | Add books |
 | Ctrl or ⌘ with F | Search |
 | Ctrl or ⌘ with L | Listen, and stop listening |

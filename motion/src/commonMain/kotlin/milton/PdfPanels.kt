@@ -88,7 +88,7 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
     val p=colors.current
     Row(Modifier.fillMaxWidth().padding(vertical=8.dp).clip(RoundedCornerShape(15.dp)).background(p.field).padding(4.dp)){
         labels.forEachIndexed{i,label->
-            Box(Modifier.weight(1f).heightIn(min=48.dp).semantics{selected=i==chosen}.press(label,.98f){pick(i)}
+            Box(Modifier.weight(1f).heightIn(min=if(desk.current)30.dp else 48.dp).semantics{selected=i==chosen}.press(label,.98f){pick(i)}
                 .clip(RoundedCornerShape(12.dp)).background(if(i==chosen)p.glass else p.glass.copy(alpha=0f)),contentAlignment=Alignment.Center){
                 Text(label,fontSize=15.sp,fontWeight=if(i==chosen)FontWeight.SemiBold else FontWeight.Normal)
             }
@@ -109,11 +109,11 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
         var shown by remember{mutableIntStateOf(maxOf(60,here+20))}
         list.take(shown).forEachIndexed{i,h->
             val depth=h.title.takeWhile{it=='\t'}.length
-            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).semantics{selected=i==here}.press(h.title.trim(),.985f){
+            Row(Modifier.fillMaxWidth().heightIn(min=if(desk.current)32.dp else 48.dp).hover().semantics{selected=i==here}.press(h.title.trim(),.985f){
                 s.leap(h.start)
                 s.panel=null
-            }.padding(start=(depth*18).dp,top=8.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(h.title.trim(),Modifier.weight(1f).padding(end=12.dp),fontSize=if(depth==0)16.sp else 15.sp,
+            }.padding(start=(depth*18).dp,top=if(desk.current)5.dp else 8.dp,bottom=if(desk.current)5.dp else 8.dp),verticalAlignment=Alignment.CenterVertically){
+                Text(h.title.trim(),Modifier.weight(1f).padding(end=12.dp),fontSize=if(desk.current)14.sp else if(depth==0)16.sp else 15.sp,
                     color=if(i==here)colors.current.accent else colors.current.ink,
                     fontWeight=if(depth==0)FontWeight.Medium else FontWeight.Normal,maxLines=2,overflow=TextOverflow.Ellipsis)
                 Detail("${h.start+1}",13)

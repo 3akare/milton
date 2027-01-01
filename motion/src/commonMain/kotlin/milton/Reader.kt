@@ -25,6 +25,10 @@ import milton.assets.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.platform.LocalDensity
 
+/** What the bars over and under a book take on a computer. */
+internal val DeskTop=52.dp
+internal val DeskEnd=42.dp
+
 /** A Markdown file as it was written, for reading and copying only. It opens at the words last read. */
 @Composable private fun Source(s:State,b:Book){
     val lines=remember(b){b.raw.split('\n')}
@@ -57,7 +61,8 @@ import androidx.compose.ui.platform.LocalDensity
     )
     val columnWidth=(maxWidth-s.margin.dp*2).coerceIn(1.dp,680.dp)
     val pixels=with(density){columnWidth.roundToPx().coerceAtLeast(1)}
-    val height=with(density){(maxHeight-208.dp).roundToPx().coerceAtLeast(1)}
+    val bars=titleBar.current
+    val height=with(density){(maxHeight-if(s.computer)bars+DeskTop+DeskEnd+56.dp else 208.dp).roundToPx().coerceAtLeast(1)}
     val recent=remember(measurer,textStyle,pixels,height,news){mutableListOf<Layout>()}
     return remember(recent,b,measurer,textStyle,pixels,height,news){
         if(b==null||b.pdf!=null)null else {
@@ -82,7 +87,9 @@ import androidx.compose.ui.platform.LocalDensity
     val id=b.key(s.position)
     val saved=s.item("bookmark$id")=="1"
     val source=s.source(b)
-    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)){
+    // On a wide screen a printed page needs something to lie on.
+    val under=if(s.computer&&b.pdf!=null)side(p) else p.bg
+    BoxWithConstraints(Modifier.fillMaxSize().background(under)){
         DisposableEffect(layout){s.turns.clear();onDispose{}}
         val pos=s.position.coerceIn(0,b.length-1)
         val zoomed by remember(s){derivedStateOf{s.zoom>1.001f}}
@@ -280,7 +287,8 @@ import androidx.compose.ui.platform.LocalDensity
             CustomAccessibilityAction("Next page"){settle(1);true},
             CustomAccessibilityAction("Previous page"){settle(-1);true})}
         if(s.continuous){if(b.pdf!=null)FixedColumn(s,b,b.pdf) else if(layout!=null)Continuous(s,b,layout)}
-        else Box(Modifier.fillMaxSize().clipToBounds().then(pageActions).then(gesture)){
+        // A single page on a computer lies between the bars, never under them.
+        else Box(Modifier.fillMaxSize().then(if(s.computer)Modifier.padding(top=DeskTop,bottom=DeskEnd) else Modifier).clipToBounds().then(pageActions).then(gesture)){
             // Both neighbors are laid out while the page is still, so the first
             // frame of a swipe only moves layers.
             var idle by remember(layout){mutableIntStateOf(-1)}
@@ -303,10 +311,10 @@ import androidx.compose.ui.platform.LocalDensity
                 }.drawBehind{
                     val left=if(rtl)-edge else size.width
                     drawRect(Brush.horizontalGradient(if(rtl)listOf(Color.Transparent,Color.Black.copy(.13f)) else listOf(Color.Black.copy(.13f),Color.Transparent),left,left+edge),Offset(left,0f),androidx.compose.ui.geometry.Size(edge,size.height))
-                }.background(p.bg).clipToBounds()
+                }.background(under).clipToBounds()
                     .then(if(n==pos)Modifier else Modifier.clearAndSetSemantics{})){
                     if(layout!=null){
-                        Column(Modifier.fillMaxSize().pageTaps(s).verticalScroll(rememberScrollState()).padding(top=72.dp,bottom=128.dp),
+                        Column(Modifier.fillMaxSize().pageTaps(s).verticalScroll(rememberScrollState()).padding(top=if(s.computer)32.dp else 72.dp,bottom=if(s.computer)24.dp else 128.dp),
                             horizontalAlignment=Alignment.CenterHorizontally){
                             ReadText(s,b,layout.page(n),layout,n)
                         }
@@ -315,11 +323,19 @@ import androidx.compose.ui.platform.LocalDensity
             }
         }
         if(source)Source(s,b)
-        AnimatedVisibility(!s.chrome&&!source,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(ms*140)),exit=fadeOut(tween(ms*110))){
+        AnimatedVisibility(!s.chrome&&!source&&!s.computer,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(ms*140)),exit=fadeOut(tween(ms*110))){
             Box(Modifier.background(p.bg).padding(12.dp)){Detail(if(b.pdf==null)b.label(pos) else "${pos+1}  /  ${b.count}",12)}
         }
         AnimatedVisibility(s.chrome,Modifier.align(Alignment.TopCenter),enter=fadeIn(tween(ms*140))+slideInVertically(tween(ms*210)){-it/4},exit=fadeOut(tween(ms*130))){
-            Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg,p.bg.copy(.0f)))).padding(16.dp,10.dp),verticalAlignment=Alignment.CenterVertically){
+            if(s.computer)DeskBar("Library",{s.back()},b.title,{
+                Opens(s,Panel.Contents,Res.drawable.iclist,"Contents")
+                Opens(s,Panel.Notes,Res.drawable.icnotebookpen,"Highlights & notes")
+            }){
+                if(b.kind !in listOf("CBZ","CBR"))Tap(Res.drawable.icheadphones,"Listen"){s.listen()}
+                Opens(s,Panel.Appearance,null,"Appearance")
+                if(b.pdf?.printed!=false)Opens(s,Panel.Find,Res.drawable.icsearch,"Find text")
+                Tap(if(saved)Res.drawable.icbookmarkfilled else Res.drawable.icbookmark,if(saved)"Remove bookmark" else "Bookmark page"){s.toggle("bookmark$id");s.recordAnchor()}
+            }else Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg,p.bg.copy(.0f)))).padding(16.dp,10.dp),verticalAlignment=Alignment.CenterVertically){
                 Tap(Res.drawable.icx,"Close book",true){s.back()}
                 Text(b.title,Modifier.weight(1f).padding(horizontal=6.dp),fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
                 if(b.kind !in listOf("CBZ","CBR"))Tap(Res.drawable.icheadphones,"Listen"){s.listen()}
@@ -336,15 +352,14 @@ import androidx.compose.ui.platform.LocalDensity
         AnimatedVisibility(s.chrome,Modifier.align(Alignment.BottomCenter),
             enter=fadeIn(tween(ms*165))+slideInVertically(tween(ms*230)){it/4},
             exit=fadeOut(tween(ms*125))+slideOutVertically(tween(ms*155)){it/5}){
-            Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg)))
-                .padding(12.dp,12.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                // A phone's page ends above the slider. On a computer it runs on beneath it.
-                if(!source)Row(if(s.computer)Modifier.padding(bottom=10.dp).widthIn(max=640.dp).frost().padding(horizontal=6.dp) else Modifier.widthIn(max=640.dp),verticalAlignment=Alignment.CenterVertically){
+            Column(Modifier.fillMaxWidth().then(if(s.computer)Modifier.background(p.bg).height(DeskEnd) else Modifier.background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg)))
+                .padding(12.dp,12.dp)),horizontalAlignment=Alignment.CenterHorizontally){
+                if(!source)Row(Modifier.widthIn(max=640.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.icarrowleft,if(rtl)"Next page" else "Previous page"){settle(if(rtl)1 else -1)}
                     var target by remember(pos){mutableStateOf(pos.toFloat())}
                     var scrubbing by remember(pos){mutableStateOf(false)}
                     val progress by animateFloatAsState(target,if(s.motion&&!scrubbing)tween(210) else snap())
-                    BoxWithConstraints(Modifier.weight(1f).height(48.dp).graphicsLayer{scaleX=if(rtl)-1f else 1f},contentAlignment=Alignment.CenterStart){
+                    BoxWithConstraints(Modifier.weight(1f).height(if(s.computer)DeskEnd else 48.dp).graphicsLayer{scaleX=if(rtl)-1f else 1f},contentAlignment=Alignment.CenterStart){
                         val fraction=(progress/maxOf(1,b.length-1)).coerceIn(0f,1f)
                         Box(Modifier.padding(horizontal=6.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(p.ink.copy(.15f))){
                             Box(Modifier.fillMaxWidth(fraction).height(4.dp).background(p.accent))
@@ -366,7 +381,7 @@ import androidx.compose.ui.platform.LocalDensity
                     Detail(if(b.pdf==null)"  "+b.label(target.toInt()) else " ${(target+.5f).toInt()+1}/${b.count}",12)
                     Tap(Res.drawable.icarrowright,if(rtl)"Previous page" else "Next page"){settle(if(rtl)-1 else 1)}
                 }
-                Row(Modifier.frost().padding(6.dp,4.dp),verticalAlignment=Alignment.CenterVertically){
+                if(!s.computer)Row(Modifier.frost().padding(6.dp,4.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.iclist,"Contents"){s.panel=Panel.Contents}
                     if(b.pdf?.printed!=false)Tap(Res.drawable.icsearch,"Find text"){s.panel=Panel.Find}
                     Box(Modifier.size(48.dp).press("Appearance"){s.panel=Panel.Appearance},contentAlignment=Alignment.Center){H("Aa",(21/LocalDensity.current.fontScale.coerceAtLeast(1f)).toInt())}
@@ -375,7 +390,7 @@ import androidx.compose.ui.platform.LocalDensity
             }
         }
         val picked=s.selection!=null||s.grab!=null||s.held!=null
-        AnimatedVisibility(s.origins!=null&&s.chrome&&!picked,Modifier.align(Alignment.BottomCenter).padding(bottom=134.dp),
+        AnimatedVisibility(s.origins!=null&&s.chrome&&!picked,Modifier.align(Alignment.BottomCenter).padding(bottom=if(s.computer)56.dp else 134.dp),
             enter=fadeIn(tween(ms*160)),exit=fadeOut(tween(ms*120))){
             val last=remember{mutableIntStateOf(0)}
             s.origins?.let{last.intValue=it}
@@ -384,6 +399,7 @@ import androidx.compose.ui.platform.LocalDensity
                 s.origins=null
             }.frost().padding(18.dp,12.dp),fontSize=14.sp)
         }
-        if(picked)SelectionBar(s,b,Modifier.align(Alignment.BottomCenter).padding(bottom=134.dp))
+        if(picked&&s.computer)NearPointer(s){SelectionBar(s,b,Modifier)}
+        else if(picked)SelectionBar(s,b,Modifier.align(Alignment.BottomCenter).padding(bottom=134.dp))
     }
 }

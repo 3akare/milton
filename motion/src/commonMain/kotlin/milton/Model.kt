@@ -111,6 +111,17 @@ internal class State(
     val folders=mutableStateMapOf<String,String>()
     /** Milton runs on a computer, with a mouse, a keyboard and no vibration. */
     var computer=false
+    /** On a computer: the open menu, the sidebar over a narrow window, and the collection being named ("" for a new one) or deleted. */
+    var menu by mutableStateOf<Menu?>(null)
+    var rail by mutableStateOf(false)
+    var naming by mutableStateOf<String?>(null)
+    var doomed=""
+    /** Books as lines instead of covers. */
+    var rows by mutableStateOf(load("rows")=="true")
+    /** Where each panel's button is, and the pointer. */
+    val anchors=mutableMapOf<Panel,androidx.compose.ui.geometry.Rect>()
+    var pointer=androidx.compose.ui.geometry.Offset.Zero
+    var pressed by mutableStateOf(false)
     /** Pixels for one step of the mouse wheel. */
     var wheel=48f
     val moves=kotlinx.coroutines.flow.MutableSharedFlow<Move>(0,2,kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
@@ -293,6 +304,8 @@ internal class State(
     fun search(on:Boolean){searching=on;query="";if(on)tab=0}
     fun listed(b:Book)=when(filter){
         "Favorites"->item("favorite"+b.id)=="1"
+        "Reading"->progress(b) in 1..99
+        "Finished"->progress(b)==100
         "Highlights & notes"->hasMarks(b)
         else->item("shelf:"+filter.removePrefix("folder:")+":"+b.id)=="1"
     }
@@ -352,10 +365,14 @@ internal class State(
         tick()
         return next
     }
-    fun addShelf(name:String,b:Book){
+    fun newShelf(name:String):String {
         val label=shelfName(name)
+        if(label.isNotEmpty()&&label !in shelves)put("shelves",(shelves+label).joinToString("\n"))
+        return label
+    }
+    fun addShelf(name:String,b:Book){
+        val label=newShelf(name)
         if(label.isEmpty())return
-        if(label !in shelves)put("shelves",(shelves+label).joinToString("\n"))
         put("shelf:$label:"+b.id,"1")
         tick()
     }
@@ -499,6 +516,9 @@ internal class State(
     fun back(){
         visit++
         when {
+            menu!=null -> menu=null
+            naming!=null -> naming=null
+            rail -> rail=false
             panel==null&&(selection!=null||grab!=null||held!=null) -> {clearSelection();grab=null;held=null}
             panel!=null -> panel=null
             listening -> endListening()

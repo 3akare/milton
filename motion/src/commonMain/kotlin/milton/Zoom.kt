@@ -234,7 +234,7 @@ private fun zoomActions(s:State)=Modifier.semantics{
     val scope=rememberCoroutineScope()
     val density=LocalDensity.current
     val motion by rememberUpdatedState(s.motion)
-    with(density){zoomer.top=70.dp.toPx();zoomer.bottom=70.dp.toPx();zoomer.most=Sheetful.toPx()}
+    with(density){val room=if(s.computer)16.dp.toPx() else 70.dp.toPx();zoomer.top=room;zoomer.bottom=room;zoomer.most=Sheetful.toPx()}
     LaunchedEffect(zoomer){snapshotFlow{listOf(s.zoom,zoomer.width,zoomer.height,zoomer.ratio)}.collect{zoomer.clamp()}}
     LaunchedEffect(zoomer,s.zoomStep){
         val step=s.zoomStep

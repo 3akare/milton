@@ -67,6 +67,12 @@ internal fun checkEyes(){
             val at=text.box(text.find("harbor").first().first)
             if(tilt==0.0)check(at.left*picture.width in 330f..400f&&at.center.y*picture.height in 600f..700f){"$at ${at.left*picture.width} ${at.center.y*picture.height}"}
         }
+        // In this page the white after a T and around a 1 is wide, but narrower than a space.
+        val scan=org.apache.pdfbox.pdmodel.PDDocument.load(File("checks/fixtures/scan.pdf")).use{doc->
+            org.apache.pdfbox.rendering.PDFRenderer(doc).renderImage(0,1600/doc.getPage(0).cropBox.width,org.apache.pdfbox.rendering.ImageType.GRAY)
+        }
+        val said=eyes.glyphs(Gray(scan.width,scan.height,(scan.raster.dataBuffer as java.awt.image.DataBufferByte).data)).joinToString(""){it.text}
+        check("There is the pause" in said&&"In 1897 he read" in said&&"learns is that a page" in said){"A word is split: $said"}
         check(eyes.glyphs(Gray(900,1200,ByteArray(900*1200){-1})).isEmpty())
         // Leaving the page stops the work.
         class Left:Exception()

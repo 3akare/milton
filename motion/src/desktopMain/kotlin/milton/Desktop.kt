@@ -186,7 +186,8 @@ internal fun State.key(e:KeyEvent,add:()->Unit={}):Boolean {
         when(e.key){
             Key.O->add()
             Key.F->if(b==null)search(true) else if(b.pdf?.printed!=false&&!listening){clearSelection();panel=Panel.Find}
-            Key.Comma->if(b==null)tab=2
+            Key.Comma->if(b==null){search(false);tab=2}
+            Key.N->if(b==null)naming="" else return false
             Key.D->if(b!=null&&!listening){toggle("bookmark"+b.key(position));recordAnchor()}
             Key.L->if(b!=null&&b.kind !in listOf("CBZ","CBR")){if(listening)endListening() else listen()}
             Key.C->{
@@ -200,7 +201,19 @@ internal fun State.key(e:KeyEvent,add:()->Unit={}):Boolean {
         }
         return true
     }
-    if(b==null||panel!=null||e.isShiftPressed||e.isAltPressed||e.isCtrlPressed||e.isMetaPressed)return false
+    if(e.key==Key.Tab)byKey.value=true
+    if(b==null&&panel==null&&menu==null&&naming==null&&!searching&&!e.isShiftPressed&&!e.isAltPressed){
+        if(e.key==Key.Slash){search(true);return true}
+        if(!settings)moves.tryEmit(when(e.key){
+            Key.DirectionRight->Move.Next
+            Key.DirectionLeft->Move.Previous
+            Key.DirectionDown->Move.Down
+            Key.DirectionUp->Move.Up
+            else->return false
+        })
+        return !settings
+    }
+    if(b==null||menu!=null||panel!=null||e.isShiftPressed||e.isAltPressed||e.isCtrlPressed||e.isMetaPressed)return false
     if(listening){
         when(e.key){
             Key.Spacebar->talk?.play(!playing)
@@ -223,6 +236,10 @@ internal fun State.key(e:KeyEvent,add:()->Unit={}):Boolean {
     return true
 }
 
+/** The labels' letters, the same on every computer. Words they lack come from the system's own fonts. */
+private val sans=androidx.compose.ui.text.font.FontFamily(listOf("regular" to 400,"medium" to 500,"semibold" to 600).map{(name,weight)->
+    androidx.compose.ui.text.platform.Font("sans-$name.ttf",androidx.compose.ui.text.font.FontWeight(weight))})
+
 /** The window's contents, apart from the window, so a check can draw them. */
 @Composable internal fun Desk(pc:Computer,top:Dp=0.dp,add:()->Unit){
     val s=pc.s
@@ -237,8 +254,11 @@ internal fun State.key(e:KeyEvent,add:()->Unit={}):Boolean {
         TooltipArea({
             Box(Modifier.padding(4.dp).frost(9).padding(10.dp,5.dp)){Text(label,fontSize=12.sp)}
         },delayMillis=650,tooltipPlacement=TooltipPlacement.CursorPoint(offset=DpOffset(0.dp,18.dp)),content=button)
+    },titleBar provides top,face provides sans,scrollBar provides {grid->
+        VerticalScrollbar(rememberScrollbarAdapter(grid),Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(vertical=6.dp,horizontal=3.dp),
+            style=LocalScrollbarStyle.current.copy(thickness=7.dp,unhoverColor=colors.current.ink.copy(.16f),hoverColor=colors.current.ink.copy(.36f)))
     }){
-        Box(Modifier.fillMaxSize().background(paper(s)).padding(top=top).dragAndDropTarget({it.dragData() is DragData.FilesList},drop)){Milton(s,add)}
+        Box(Modifier.fillMaxSize().background(paper(s)).dragAndDropTarget({it.dragData() is DragData.FilesList},drop)){Milton(s,add)}
     }
     LaunchedEffect(s.settings){if(s.settings)pc.storage()}
     // Keep only the last few books whole in memory.
@@ -271,7 +291,7 @@ internal fun present(pc:Computer){
     // What the screen has left beside the taskbar or the Dock. A small laptop has less than Milton would like.
     val room=java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
     application(exitProcessOnExit=false){
-        val frame=rememberWindowState(size=DpSize(minOf(saved?.get(0)?:1180,room.width).dp,minOf(saved?.get(1)?:820,room.height).dp),position=WindowPosition(Alignment.Center),
+        val frame=rememberWindowState(size=DpSize(minOf(saved?.get(0)?:1240,room.width).dp,minOf(saved?.get(1)?:820,room.height).dp),position=WindowPosition(Alignment.Center),
             placement=if(saved?.get(2)==1)WindowPlacement.Maximized else WindowPlacement.Floating)
         fun leave(){
             if(frame.placement==WindowPlacement.Floating)pc.shelf.keep["window"]="${frame.size.width.value.toInt()},${frame.size.height.value.toInt()},0"

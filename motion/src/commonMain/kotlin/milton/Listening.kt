@@ -521,8 +521,12 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         shown[1]=follow
     }
     fun back(){away=false}
-    Column(Modifier.fillMaxSize().background(p.bg).padding(horizontal=16.dp),horizontalAlignment=Alignment.CenterHorizontally){
-        Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
+    Column(Modifier.fillMaxSize().background(p.bg).padding(horizontal=if(s.computer)0.dp else 16.dp),horizontalAlignment=Alignment.CenterHorizontally){
+        if(s.computer)DeskBar("Book",{s.endListening()},b.title){
+            Tap(if(pinned)Res.drawable.icbookmarkfilled else Res.drawable.icbookmark,if(pinned)"Remove passage" else "Save passage"){
+                if(current!=null)s.pin(b,at,current.at,current.words)
+            }
+        }else Row(Modifier.fillMaxWidth().padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically){
             Tap(Res.drawable.icchevrondown,"Return to book",true){s.endListening()}
             Text(b.title,Modifier.weight(1f).padding(horizontal=8.dp),maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
             Tap(if(pinned)Res.drawable.icbookmarkfilled else Res.drawable.icbookmark,if(pinned)"Remove passage" else "Save passage",true){
@@ -554,7 +558,8 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         Row(Modifier.padding(bottom=14.dp,top=6.dp).frost().padding(8.dp,6.dp),verticalAlignment=Alignment.CenterVertically){
             val place=Modifier.widthIn(min=56.dp)
             Box(place,contentAlignment=Alignment.Center){
-                Column(Modifier.sizeIn(minWidth=56.dp,minHeight=48.dp).press(if(talk.nap==0)"Sleep timer" else "Sleep timer, "+talk.napLabel){s.panel=Panel.Sleep},
+                var moon by remember{mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)}
+                Column(Modifier.sizeIn(minWidth=56.dp,minHeight=48.dp).then(Modifier.place{moon=it}).press(if(talk.nap==0)"Sleep timer" else "Sleep timer, "+talk.napLabel){if(s.computer)s.menu=Menu(moon.topLeft,sleep=true) else s.panel=Panel.Sleep},
                     verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                     CompositionLocalProvider(colors provides p2){Glyph(Res.drawable.icmoon,if(talk.nap==0)22 else 17)}
                     if(talk.nap>0)Text(talk.napLabel,fontSize=11.sp,lineHeight=14.sp,color=p.accent,maxLines=1,softWrap=false)

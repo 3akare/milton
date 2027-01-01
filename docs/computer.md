@@ -4,7 +4,14 @@
 
 For Windows 10 and 11, Macs with an Apple chip and macOS 14, and 64-bit Linux. The owner asked for it on 1 January 2027, before 0.9.1 and the cloud. [Installation and keys](../motion/desktop/release.md) are in the release text.
 
-The screens are the phone's own. On a computer the page is no wider than 860 dp, the mouse selects text, the wheel scrolls and zooms, and a book scrolls continuously unless the reader turns that off.
+The layout is the owner's agreed design, [Milton-Desktop-hybrid.png](../concepts/Milton-Desktop-hybrid.png): a sidebar with Library, Reading, Favorites, Finished, Highlights & notes, the collections, and Settings at the foot. **There is no dock on a computer.** The first build stretched the phone's screens over the window, and the owner rejected it on sight. Do not go back to that.
+
+- [Bench.kt](../motion/src/commonMain/kotlin/milton/Bench.kt) holds the sidebar, the books, the menus and the pop-overs. A phone never shows it, and a computer never shows the phone's Library.kt or sheets. `State.computer` decides.
+- Under 800 dp the sidebar hides behind a button, so that the covers keep their size.
+- Right-click a book or a collection for its menu. The bar over an open book has the way back, contents, notes, Listen, Aa, Find and the bookmark. What they open hangs from the button.
+- Labels are in DM Sans, as in the design. [The letters](../motion/src/desktopMain/resources/) travel with the app.
+- From the design, the filter button was left out, because Recent beside More books does the same. Bookmarks is Highlights & notes, which holds them too.
+- The page is no wider than 860 dp, the mouse selects text, the wheel scrolls and zooms, and a book scrolls continuously unless the reader turns that off.
 
 ## Where things are
 
@@ -51,3 +58,11 @@ python3 prepare-voices.py --desktop   # the voice, PDFium and the scan reader fo
 - No Mac with an Intel chip: the voice has no library for it.
 - A new version is a new download. Milton never goes online to look for one.
 - Media keys and the lock screen do not control playback.
+
+## What has been checked
+
+1 January 2027. **The new layout, in the real window on the Linux build machine:** every place in the sidebar, a new collection, the book menu, sorting, covers and lines, search, Settings, a linked folder, arrow keys, a text book and a PDF, one page at a time and continuous, selecting, highlighting, a note, Find, contents, Aa, listening, dark, and a window 700 wide. `tryComputer` passes.
+
+**The parts under it,** on GitHub's Windows Server 2025, macOS 26 and Ubuntu machines, before the layout changed: books open, a scan is read, the voice speaks through a pretend speaker, 1.5 and 2 times keep the pitch, a book reopens at its place, a backup restores, and each package installs and stays open. [Windows and Mac](https://github.com/3akare/milton/actions/runs/53143665790), [Linux](https://github.com/3akare/milton/actions/runs/53142399381).
+
+**Not checked:** a real speaker, because these machines have none. Dragging files onto the window. Restoring a backup made by a phone: both use the same code and format, and the computer's own backup restores. The first-time warnings of Windows and macOS. Windows 10. The owner's own computer.
