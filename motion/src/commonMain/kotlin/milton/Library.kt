@@ -136,18 +136,30 @@ import milton.assets.*
                     else if(destination==1){
                         item("collections"){
                             fun show(list:String){s.filter=list;s.panel=Panel.Shelf}
-                            Line("Favorites",Res.drawable.icheart){show("Favorites")}
-                            Line("Highlights & notes",Res.drawable.icnotebookpen){show("Highlights & notes")}
-                            HorizontalDivider()
-                            Spacer(Modifier.height(16.dp))
-                            H("My collections",23)
-                            if(s.shelves.isEmpty())Text("No collections yet",Modifier.padding(vertical=8.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)
-                            s.shelves.forEach{name->Line(name,Res.drawable.icfolder){show("folder:"+name)}}
+                            // A big library has many pages to ask, so it is counted one book at a time.
+                            val noted by produceState(0,s.panel){value=s.books.toList().count{yield();s.hasMarks(it)}}
+                            Line("Favorites",Res.drawable.icheart,count=s.books.count{s.item("favorite"+it.id)=="1"}){show("Favorites")}
+                            Line("Highlights & notes",Res.drawable.icnotebookpen,count=noted){show("Highlights & notes")}
+                            Row(Modifier.fillMaxWidth().padding(top=18.dp),verticalAlignment=Alignment.CenterVertically){
+                                Box(Modifier.weight(1f)){H("My collections",25)}
+                                // Its cross ends where the numbers below it do.
+                                Box(Modifier.offset(x=13.dp)){Tap(Res.drawable.icplus,"New collection"){s.naming=if(s.naming==null)"" else null}}
+                            }
+                            s.naming?.let{name->
+                                val box=remember{androidx.compose.ui.focus.FocusRequester()}
+                                LaunchedEffect(Unit){runCatching{box.requestFocus()}}
+                                fun done(){s.newShelf(name);s.naming=null}
+                                Field(name,{s.naming=it.take(40)},"Name",Modifier.padding(vertical=4.dp).focusRequester(box),Res.drawable.icfolder,done=::done){
+                                    if(name.isNotBlank())Tap(Res.drawable.iccheck,"Create collection",fn=::done)
+                                }
+                            }
+                            if(s.shelves.isEmpty()&&s.naming==null)Text("No collections yet",Modifier.padding(vertical=8.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)
+                            s.shelves.forEach{name->Line(name,Res.drawable.icfolder,count=s.books.count{s.item("shelf:$name:"+it.id)=="1"}){show("folder:"+name)}}
                         }
                     }else{
                         item("sort"){
                             Row(Modifier.fillMaxWidth().padding(top=13.dp,bottom=6.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically){
-                                Box(Modifier.weight(1f)){H(if(searching)"Results" else "More books",25)}
+                                Box(Modifier.weight(1f)){H(if(!searching)"More books" else if(s.query.isBlank())"All books" else "Results",25)}
                                 Row(Modifier.height(48.dp).press("Sort"){s.panel=Panel.Sort},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                                     Glyph(Res.drawable.iclistfilter,17)
                                     Text(listOf("Recent","Title","Author")[s.sort],fontSize=14.sp)
@@ -175,7 +187,9 @@ import milton.assets.*
                                                 s.open(b)
                                             })
                                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                                                Box(Modifier.weight(1f)){
+                                                // The first page of a paper is too small here to say which one it is.
+                                                Column(Modifier.weight(1f).clearAndSetSemantics{}){
+                                                    Text(b.title,fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
                                                     BookStatus(s,b,34,b.kind)
                                                 }
                                                 Tap(Res.drawable.icellipsis,"Options for "+b.title,fn=::options)
@@ -215,6 +229,7 @@ import milton.assets.*
                         Column(Modifier.width(width).height(high).semantics{selected=active}.press(t){
                             focus.clearFocus()
                             if(s.searching)s.search(false)
+                            s.naming=null
                             if(i!=s.tab)s.tab=i
                             else scope.launch{
                                 if(motion)activeScroll.animateScrollToItem(0) else activeScroll.scrollToItem(0)
@@ -233,10 +248,9 @@ import milton.assets.*
 @Composable private fun SearchField(s:State){
     val focus=remember{androidx.compose.ui.focus.FocusRequester()}
     LaunchedEffect(Unit){runCatching{focus.requestFocus()}}
-    OutlinedTextField(s.query,{s.query=it},Modifier.padding(horizontal=20.dp,vertical=4.dp).fillMaxWidth().focusRequester(focus),
-        singleLine=true,shape=CircleShape,placeholder={Text("Title or author",maxLines=1,overflow=TextOverflow.Ellipsis)},
-        leadingIcon={Glyph(Res.drawable.icsearch,20)},trailingIcon={Tap(Res.drawable.icx,"Close search"){s.search(false)}},
-        keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Search))
+    Field(s.query,{s.query=it},"Title or author",Modifier.padding(horizontal=20.dp,vertical=4.dp).focusRequester(focus),Res.drawable.icsearch,CircleShape){
+        Tap(Res.drawable.icx,"Close search"){s.search(false)}
+    }
 }
 @Composable private fun BookStatus(s:State,b:Book,width:Int,placeholder:String){
     val percent by remember(s,b){derivedStateOf{s.progress(b)}}

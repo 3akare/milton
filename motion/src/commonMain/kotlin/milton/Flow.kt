@@ -40,6 +40,18 @@ internal class Layout(
         }
     }
 
+    val openings by lazy{(breaks+book.source?.chapters.orEmpty().map{it.start}+book.source?.pictures.orEmpty().map{it.at}).toSet()}
+    /** Where each piece of the long column begins. A heading or a picture always begins one. */
+    val blocks by lazy {
+        (book.blocks.toList()+openings).distinct().sorted().toIntArray()
+    }
+    /** How far down its piece a place lies, so that the column can open at its line. */
+    fun depth(from:Int,leaf:Leaf,at:Int):Int {
+        if(at<=from)return 0
+        val text=measurer.measure(leaf.content,style,constraints=Constraints(maxWidth=width))
+        return text.getLineTop(text.getLineForOffset(leaf.local(at))).toInt()+if(leaf.pictures.isEmpty())0 else (height*.31f).toInt()
+    }
+
     // Only the main thread touches the cache. The worker owns its measurements
     // and immutable result, so a slow speculation never blocks a visible page.
     private fun keep(from:Int,leaf:Leaf):Leaf{

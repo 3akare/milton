@@ -181,7 +181,8 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
     val novel=FontFamily(Font(Res.font.novel))
     val labels=face.current
     val base=MaterialTheme.typography
-    val type=if(labels==null)base else Typography(bodyLarge=base.bodyLarge.copy(fontFamily=labels,letterSpacing=0.sp))
+    // Material spaces its letters for small print. At these sizes the words fall apart.
+    val type=Typography(bodyLarge=base.bodyLarge.copy(fontFamily=labels?:base.bodyLarge.fontFamily,letterSpacing=0.sp))
     MaterialTheme(typography=type,colorScheme=if(s.theme<2)lightColorScheme(primary=palette.accent) else darkColorScheme(primary=palette.accent)){
         CompositionLocalProvider(colors provides palette,LocalContentColor provides palette.ink,
             moving provides s.motion,coverSource provides s.loadCover?.let{s.covers to it},titleFont provides news,prose provides novel,desk provides s.computer){

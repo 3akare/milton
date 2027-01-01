@@ -194,28 +194,34 @@ internal fun Modifier.pageTaps(s:State)=pointerInput(s){
 }
 
 @Composable internal fun Continuous(s:State,b:Book,layout:Layout){
-    val positions=remember(b,s.requestScroll,layout){
-            (b.starts.toList()+b.source?.chapters.orEmpty().map{it.start}+
-                b.source?.pictures.orEmpty().map{it.at}+s.position).distinct().sorted().toIntArray()
-    }
+    val positions=layout.blocks
     key(s.requestScroll,layout){
-        val initial=positions.binarySearch(s.position).coerceAtLeast(0)
-        val state=rememberLazyListState(initial)
+        val initial=positions.binarySearch(s.position).let{if(it<0)-it-2 else it}.coerceAtLeast(0)
+        val state=rememberLazyListState(initial,remember{
+            val from=positions[initial]
+            if(s.position==from)0 else layout.depth(from,layout.block(from,positions.getOrNull(initial+1)?:b.length),s.position)
+        })
         LaunchedEffect(state){
             // Measuring a placeholder or loading a tall bitmap can move the list
             // without the reader moving. Only a real scroll may change the anchor.
             snapshotFlow{
                 if(!state.isScrollInProgress)null
-                else if(!state.canScrollForward)positions.lastIndex
+                else if(!state.canScrollForward&&state.canScrollBackward)positions.size
                 else state.firstVisibleItemIndex
             }.collect{i->
-                if(i!=null && s.reader===b && positions[i]!=s.position)s.jump(positions[i],fromScroll=true)
+                if(i==null||s.reader!==b)return@collect
+                // Nobody presses an arrow at the end of a column, so reaching it is finishing the book.
+                val end=i==positions.size
+                val at=if(end)b.length-1 else positions[i]
+                if(at!=s.position)s.jump(at,fromScroll=true)
+                if(end)s.put("done:"+b.id,"1")
             }
         }
         ScrollKeys(s,state)
         LazyColumn(state=state,modifier=Modifier.fillMaxSize().pageTaps(s),
             contentPadding=PaddingValues(top=76.dp,bottom=148.dp),horizontalAlignment=Alignment.CenterHorizontally,
-            verticalArrangement=Arrangement.spacedBy(8.dp)){
+            // The blank line that the page would have between two paragraphs.
+            verticalArrangement=Arrangement.spacedBy(with(LocalDensity.current){layout.style.lineHeight.toDp()})){
             items(positions.size,key={positions[it]}){i->
                 val n=positions[i]
                 val leaf=remember(n,positions){layout.block(n,positions.getOrNull(i+1)?:b.length)}

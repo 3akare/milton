@@ -112,8 +112,11 @@ private fun checkFlow(book:Book,measurer:TextMeasurer,font:FontFamily){
             pos=leaf.next
         }
         check(read.toString().filterNot{it.isWhitespace()}==source)
-        val continuous=book.starts.mapIndexed{i,at->
-            val part=layout.block(at,book.starts.getOrNull(i+1)?:book.length)
+        val blocks=layout.blocks
+        for(at in blocks.drop(1))check(at in layout.openings||book.text.substring(0,at).takeLastWhile{it.isWhitespace()}.count{it=='\n'}>1||at-blocks.last{it<at}>6000){
+            "The long column breaks inside a paragraph: “${book.text.substring((at-30).coerceAtLeast(0),at)}|${book.text.substring(at).take(20)}”"}
+        val continuous=blocks.mapIndexed{i,at->
+            val part=layout.block(at,blocks.getOrNull(i+1)?:book.length)
             part.content.text.drop(part.prefix)
         }.joinToString("").filterNot{it.isWhitespace()}
         check(continuous==source)
@@ -294,6 +297,14 @@ fun main(){
         tap(196,798)
         hold("collections",8)
         check(s.tab==1)
+        // One can begin without a book in it.
+        tap(361,247)
+        check(s.naming==""){"The plus beside My collections has moved"}
+        s.naming="Papers"
+        hold("naming",8)
+        tap(346,301)
+        check(s.shelves==listOf("Papers")&&s.naming==null)
+        s.dropShelf("Papers")
         // A collection opens in place. A book can leave it from its own menu, and the collection can go.
         s.addShelf("Weekend",s.books[2])
         s.addShelf("Weekend",s.books[3])

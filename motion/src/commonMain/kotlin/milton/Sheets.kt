@@ -7,10 +7,12 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
+import androidx.compose.foundation.text.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
@@ -19,7 +21,9 @@ import androidx.compose.ui.layout.*
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.input.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
@@ -28,13 +32,64 @@ import milton.assets.*
 
 /** A row in a sheet or list. The chosen one carries a check. An arrow would promise another page, and
  * every row here opens a sheet or acts at once. */
-@Composable internal fun Line(label:String,icon:DrawableResource?=null,checked:Boolean=false,fn:()->Unit){
+@Composable internal fun Line(label:String,icon:DrawableResource?=null,checked:Boolean=false,count:Int=0,fn:()->Unit){
     val fine=desk.current
     Row(Modifier.fillMaxWidth().heightIn(min=if(fine)38.dp else 55.dp).press(label,if(fine)1f else .98f,action=fn).hover(),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(fine)11.dp else 14.dp)){
         if(icon!=null)Glyph(icon,if(fine)18 else 21)
         Text(label,Modifier.weight(1f),fontSize=if(fine)14.5.sp else 16.sp)
+        if(count>0)Detail(count.toString(),if(fine)13 else 15)
         if(checked)Glyph(Res.drawable.iccheck,19,muted)
+    }
+}
+/** A place in the book: some of its words, and how far in they are. */
+@Composable internal fun Spot(words:AnnotatedString,place:String,here:Boolean=false,strong:Boolean=false,lines:Int=2,depth:Int=0,go:()->Unit){
+    val fine=desk.current
+    Row(Modifier.fillMaxWidth().heightIn(min=if(fine)32.dp else 48.dp).hover().semantics{selected=here}.press(words.text+". "+place,.985f,action=go)
+        .padding(start=(depth*18).dp,top=if(fine)5.dp else 8.dp,bottom=if(fine)5.dp else 8.dp),verticalAlignment=Alignment.CenterVertically){
+        Text(words,Modifier.weight(1f).padding(end=14.dp),fontSize=if(fine)14.sp else if(depth==0)16.sp else 15.sp,lineHeight=if(fine)19.sp else 22.sp,
+            color=if(here)colors.current.accent else colors.current.ink,fontWeight=if(strong||here)FontWeight.Medium else FontWeight.Normal,
+            maxLines=lines,overflow=TextOverflow.Ellipsis)
+        Detail(place,13)
+    }
+}
+/** The looked-for words stand out in the words around them. */
+internal fun standing(text:String,term:String)=buildAnnotatedString{
+    append(text)
+    var at=if(term.isEmpty())-1 else text.indexOf(term,ignoreCase=true)
+    while(at>=0){addStyle(SpanStyle(fontWeight=FontWeight.Bold),at,at+term.length);at=text.indexOf(term,at+term.length,true)}
+}
+/** Every box to type in: soft, like the buttons around it, with a ring while it listens to the keyboard. */
+@Composable private fun Soft(empty:Boolean,hint:String,inside:Boolean,shape:Shape,lead:DrawableResource?,trail:(@Composable ()->Unit)?,inner:@Composable ()->Unit){
+    val p=colors.current
+    val fine=desk.current
+    Row(Modifier.fillMaxWidth().heightIn(min=if(fine)38.dp else 52.dp).clip(shape).background(p.field)
+        .border(if(inside)1.5.dp else 1.dp,if(inside)p.accent.copy(.8f) else p.ink.copy(.07f),shape)
+        .padding(start=if(fine)12.dp else 16.dp,end=if(trail!=null)2.dp else if(fine)12.dp else 16.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(fine)9.dp else 12.dp)){
+        if(lead!=null)Glyph(lead,if(fine)16 else 20,muted)
+        Box(Modifier.weight(1f).padding(vertical=if(fine)8.dp else 13.dp)){
+            if(empty)Text(hint,fontSize=if(fine)14.5.sp else 16.sp,lineHeight=if(fine)20.sp else 23.sp,color=muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+            inner()
+        }
+        trail?.invoke()
+    }
+}
+@Composable private fun typed()=LocalTextStyle.current.copy(color=colors.current.ink,fontSize=if(desk.current)14.5.sp else 16.sp,lineHeight=if(desk.current)20.sp else 23.sp)
+@Composable internal fun Field(text:String,change:(String)->Unit,hint:String,mod:Modifier=Modifier,lead:DrawableResource?=null,
+    shape:Shape=RoundedCornerShape(if(desk.current)10.dp else 16.dp),done:(()->Unit)?=null,trail:(@Composable ()->Unit)?=null){
+    var inside by remember{mutableStateOf(false)}
+    BasicTextField(text,change,mod.fillMaxWidth().semantics{contentDescription=hint}.onFocusChanged{inside=it.isFocused},singleLine=true,textStyle=typed(),
+        cursorBrush=SolidColor(colors.current.accent),
+        keyboardOptions=KeyboardOptions(imeAction=if(done==null)ImeAction.Search else ImeAction.Done,capitalization=if(done==null)KeyboardCapitalization.None else KeyboardCapitalization.Sentences),
+        keyboardActions=KeyboardActions(onDone={done?.invoke()})){Soft(text.isEmpty(),hint,inside,shape,lead,trail,it)}
+}
+/** The same for more than a line. */
+@Composable internal fun Page(text:TextFieldValue,change:(TextFieldValue)->Unit,hint:String,mod:Modifier=Modifier){
+    var inside by remember{mutableStateOf(false)}
+    BasicTextField(text,change,mod.fillMaxWidth().semantics{contentDescription=hint}.onFocusChanged{inside=it.isFocused},minLines=3,maxLines=8,textStyle=typed(),
+        cursorBrush=SolidColor(colors.current.accent),keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences)){
+        Soft(text.text.isEmpty(),hint,inside,RoundedCornerShape(if(desk.current)10.dp else 16.dp),null,null,it)
     }
 }
 @Composable internal fun Toggle(label:String,value:Boolean,fn:()->Unit){
@@ -55,7 +110,10 @@ import milton.assets.*
 @Composable internal fun Step(label:String,n:Int,change:(Int)->Unit){
     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().padding(vertical=2.dp)){
         Text(label,Modifier.weight(1f),fontSize=if(desk.current)14.5.sp else 16.sp)
-        Row(Modifier.clip(CircleShape).background(colors.current.field),verticalAlignment=Alignment.CenterVertically){
+        // Round the buttons are 48 high for a finger. The shape behind them is slimmer, so that three of them keep apart.
+        val back=colors.current.field
+        val slim=if(desk.current)0.dp else 4.dp
+        Row(Modifier.drawBehind{drawRoundRect(back,Offset(0f,slim.toPx()),size.copy(height=size.height-2*slim.toPx()),androidx.compose.ui.geometry.CornerRadius(size.height/2))},verticalAlignment=Alignment.CenterVertically){
             Tap(Res.drawable.icminus,"Decrease ${label.lowercase()}"){change(-1)}
             Text(n.toString(),Modifier.widthIn(min=34.dp),textAlign=TextAlign.Center,maxLines=1,softWrap=false)
             Tap(Res.drawable.icplus,"Increase ${label.lowercase()}"){change(1)}
@@ -232,11 +290,9 @@ internal fun farewell(b:Book)="“${b.title}” and its notes, highlights and bo
         }
         Panel.Shelves->if(b!=null){
             var name by remember(b){mutableStateOf("")}
-            OutlinedTextField(name,{name=it.take(40)},Modifier.fillMaxWidth(),singleLine=true,
-                placeholder={Text("New collection")})
-            if(name.isNotBlank())Line("Create collection",Res.drawable.icplus){
-                s.addShelf(name,b);name="";s.message="Added to collection";s.panel=null
-            }
+            fun create(){if(name.isNotBlank()){s.addShelf(name,b);name="";s.message="Added to collection";s.panel=null}}
+            Field(name,{name=it.take(40)},"New collection",Modifier.padding(bottom=6.dp),done=::create)
+            if(name.isNotBlank())Line("Create collection",Res.drawable.icplus,fn=::create)
             s.shelves.forEach{label->
                 val key="shelf:$label:"+b.id
                 Line(label,Res.drawable.icfolder,s.item(key)=="1"){s.toggle(key)}
@@ -264,7 +320,7 @@ internal fun farewell(b:Book)="“${b.title}” and its notes, highlights and bo
             PdfContents(s,b,b.pdf)
         }else if(b!=null){
             var term by remember(panel){mutableStateOf("")}
-            if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth().typeAtOnce(s),placeholder={Text("Word or phrase")},singleLine=true)
+            if(panel==Panel.Find)Field(term,{term=it},"Word or phrase",Modifier.padding(bottom=6.dp).typeAtOnce(s),Res.drawable.icsearch)
             if(panel==Panel.Contents&&!s.computer)Line("Highlights & notes",Res.drawable.icnotebookpen){s.panel=Panel.Notes}
             val chapters=b.source?.chapters.orEmpty()
             val hits=remember(b,panel,term){
@@ -279,32 +335,23 @@ internal fun farewell(b:Book)="“${b.title}” and its notes, highlights and bo
                         }
                     }
                     else->if(chapters.isNotEmpty()) (listOf(0)+chapters.map{it.start}).distinct()
-                        else List(b.count){b.offset(it)}
+                        else b.blocks.toList()
                 }
             }
             if(hits.isEmpty()&&term.isNotBlank())Detail("No matches")
-            run{
-                var batch by remember(panel,term){mutableStateOf(0)}
-                if(hits.size>40){
-                    Row(verticalAlignment=Alignment.CenterVertically){
-                        Tap(Res.drawable.icarrowleft,"Previous results"){batch=maxOf(0,batch-1)}
-                        Detail("${batch*40+1} – ${minOf(hits.size,batch*40+40)} of ${hits.size}")
-                        Tap(Res.drawable.icarrowright,"Next results"){batch=minOf((hits.size-1)/40,batch+1)}
-                    }
-                }
-                hits.drop(batch*40).take(40).forEach{n->
-                    val info=when(panel){
-                        Panel.Contents->chapters.find{it.start==n}?.title ?: if(n==0)"Beginning" else ""
-                        else->""
-                    }.ifBlank{if(b.pdf!=null)"" else b.text.substring(n,minOf(b.length,n+48)).trim().replace(Regex("\\s+")," ")}
-                    val label=if(panel==Panel.Contents&&chapters.isNotEmpty())info
-                        else b.label(n)+"   "+info.take(65)
-                    Line(label,checked=n==s.position){
-                        s.leap(n,if(panel==Panel.Find)term else "")
-                        s.panel=null
-                    }
+            val here=if(panel==Panel.Contents)hits.indexOfLast{it<=s.position} else -1
+            var shown by remember(panel,term){mutableIntStateOf(maxOf(40,here+20))}
+            hits.take(shown).forEachIndexed{i,n->
+                val name=if(panel==Panel.Contents)chapters.find{it.start==n}?.title ?: if(n==0||n==b.blocks.first())"Beginning" else "" else ""
+                // A book without chapters shows the first words of each part. A search shows the words around it.
+                val from=if(panel==Panel.Find)b.text.lastIndexOf(' ',(n-24).coerceAtLeast(0)).coerceAtLeast(0) else n
+                val words=name.ifBlank{b.text.substring(from,minOf(b.length,n+90)).trim().replace(Regex("\\s+")," ")}
+                Spot(standing(words,term.trim()),b.label(n),i==here,name.isNotBlank()&&chapters.isNotEmpty(),if(name.isBlank()&&panel==Panel.Contents)1 else 2){
+                    s.leap(n,if(panel==Panel.Find)term else "")
+                    s.panel=null
                 }
             }
+            if(hits.size>shown)Line("Show more"){shown+=40}
         }
         Panel.Link->s.link?.let{l->
             val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
@@ -347,8 +394,9 @@ internal fun farewell(b:Book)="“${b.title}” and its notes, highlights and bo
         var name by remember(label){mutableStateOf<String?>(null)}
         HorizontalDivider(Modifier.padding(top=8.dp))
         name?.let{text->
-            OutlinedTextField(text,{name=it.take(40)},Modifier.fillMaxWidth().padding(top=12.dp),singleLine=true,placeholder={Text("Collection name")})
-            if(text.isNotBlank())Line("Save name",Res.drawable.iccheck){s.filter="folder:"+s.renameShelf(label,text)}
+            fun save(){if(text.isNotBlank())s.filter="folder:"+s.renameShelf(label,text)}
+            Field(text,{name=it.take(40)},"Collection name",Modifier.padding(top=12.dp),done=::save)
+            if(text.isNotBlank())Line("Save name",Res.drawable.iccheck,fn=::save)
         }?:Line("Rename collection",Res.drawable.icpencil){name=label}
         Line("Delete collection",Res.drawable.ictrash2){s.panel=Panel.Unshelve}
     }

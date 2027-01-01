@@ -32,7 +32,7 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
     var checked by remember{mutableIntStateOf(0)}
     var readable by remember{mutableStateOf(false)}
     var done by remember{mutableStateOf(false)}
-    OutlinedTextField(term,{term=it},Modifier.fillMaxWidth().typeAtOnce(s),placeholder={Text("Word or phrase")},singleLine=true)
+    Field(term,{term=it},"Word or phrase",Modifier.typeAtOnce(s),Res.drawable.icsearch)
     LaunchedEffect(term){
         hits.clear()
         checked=0
@@ -71,13 +71,10 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
     if(state.isNotEmpty())Box(Modifier.padding(vertical=8.dp).semantics{liveRegion=LiveRegionMode.Polite}){Detail(state)}
     var shown by remember(term){mutableIntStateOf(40)}
     hits.take(shown).forEach{hit->
-        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).press("Page ${hit.page+1}. ${hit.snippet}",.985f){
+        Spot(standing(hit.snippet,term.trim()),"${hit.page+1}"){
             s.leap(hit.page)
             s.found=Found(hit.page,hit.rects)
             s.panel=null
-        }.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Text(hit.snippet,Modifier.weight(1f),fontSize=15.sp,lineHeight=20.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-            Detail("${hit.page+1}",13)
         }
     }
     if(hits.size>shown)Line("Show more"){shown+=40}
@@ -109,14 +106,9 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
         var shown by remember{mutableIntStateOf(maxOf(60,here+20))}
         list.take(shown).forEachIndexed{i,h->
             val depth=h.title.takeWhile{it=='\t'}.length
-            Row(Modifier.fillMaxWidth().heightIn(min=if(desk.current)32.dp else 48.dp).hover().semantics{selected=i==here}.press(h.title.trim(),.985f){
+            Spot(androidx.compose.ui.text.AnnotatedString(h.title.trim()),"${h.start+1}",i==here,depth==0,depth=depth){
                 s.leap(h.start)
                 s.panel=null
-            }.padding(start=(depth*18).dp,top=if(desk.current)5.dp else 8.dp,bottom=if(desk.current)5.dp else 8.dp),verticalAlignment=Alignment.CenterVertically){
-                Text(h.title.trim(),Modifier.weight(1f).padding(end=12.dp),fontSize=if(desk.current)14.sp else if(depth==0)16.sp else 15.sp,
-                    color=if(i==here)colors.current.accent else colors.current.ink,
-                    fontWeight=if(depth==0)FontWeight.Medium else FontWeight.Normal,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Detail("${h.start+1}",13)
             }
         }
         if(list.size>shown)Line("Show more"){shown+=80}

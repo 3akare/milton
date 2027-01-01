@@ -80,6 +80,34 @@ internal data class Book(
             start
         }
     }
+    /** Where a paragraph begins, at or before [at]. Null when that is further back than [far]. */
+    private fun paragraph(at:Int,far:Int):Int? {
+        var i=at
+        var begin=at
+        while(i>0){
+            if(at-i>far)return null
+            var gap=i
+            var lines=0
+            while(gap>0&&text[gap-1].isWhitespace()){gap--;if(text[gap]=='\n')lines++}
+            if(lines>1)return begin
+            i=if(gap<i)gap else i-1
+            if(!text[i].isWhitespace())begin=i
+        }
+        return begin
+    }
+    /** The pieces of a long column. [starts] can fall inside a paragraph, and a line would break there, so each
+     * moves back to where its paragraph begins. Only a paragraph of several screens is still cut. */
+    val blocks by lazy {
+        val most=6000
+        val list=ArrayList<Int>()
+        for(at in starts){
+            val from=paragraph(at,most)
+            if(list.isEmpty())list.add(from?:at)
+            else if(from!=null&&from>list.last())list.add(from)
+            else if(at-list.last()>most)list.add(at)
+        }
+        list.toIntArray()
+    }
     val length get()=if(stub)indexedLength else pdf?.count?:text.length
     fun offset(n:Int)=if(pdf!=null)n else starts[n]
     fun section(position:Int):Int {
@@ -93,7 +121,7 @@ internal data class Book(
     }
     /** The author to show. Files that name none are stored with a stand-in. */
     val writer get()=if(author=="On this device")"" else author
-    fun label(position:Int)=if(pdf!=null)"Page ${position+1}" else "${position*100/length}%"
+    fun label(position:Int)=if(pdf!=null)"Page ${position+1}" else if(position>=length-1)"100%" else "${position*100/length}%"
 
     val kind get()=if(cover==0)id.substringAfterLast('.', "txt").uppercase() else "Sample"
 }

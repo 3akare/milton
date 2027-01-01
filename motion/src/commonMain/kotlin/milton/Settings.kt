@@ -65,7 +65,7 @@ import milton.assets.*
             Row(Modifier.heightIn(min=if(desk.current)38.dp else 55.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(if(desk.current)11.dp else 14.dp)){
                 Glyph(Res.drawable.icfolder,if(desk.current)18 else 21)
                 Text(name,Modifier.weight(1f),fontSize=if(desk.current)14.5.sp else 16.sp,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Tap(Res.drawable.icx,"Stop checking $name"){s.unlink(address)}
+                Box(Modifier.offset(x=if(desk.current)7.dp else 13.dp)){Tap(Res.drawable.icx,"Stop checking $name"){s.unlink(address)}}
             }
         }
         if(s.folders.isNotEmpty()&&!s.scanning)Line("Check for new books",Res.drawable.icsearch){s.scanFolder()}

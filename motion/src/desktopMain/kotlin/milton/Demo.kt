@@ -82,7 +82,7 @@ internal fun recordDemo(){
         touch(PointerEventType.Release,290f,290f)
         wait(12)
         check(s.selection!=null)
-        tap(76,684,22)
+        tap(76,804,22)
         check(s.passages(s.reader!!).isNotEmpty()){"The highlight button has moved"}
         tap(222,798,20)
         check(s.panel==Panel.Appearance)

@@ -62,7 +62,7 @@ internal val DeskEnd=42.dp
     val columnWidth=(maxWidth-s.margin.dp*2).coerceIn(1.dp,680.dp)
     val pixels=with(density){columnWidth.roundToPx().coerceAtLeast(1)}
     val bars=bookTop
-    val height=with(density){(maxHeight-if(s.computer)bars+DeskTop+DeskEnd+56.dp else 208.dp).roundToPx().coerceAtLeast(1)}
+    val height=with(density){(maxHeight-if(s.computer)bars+DeskTop+DeskEnd+56.dp else 214.dp).roundToPx().coerceAtLeast(1)}
     val recent=remember(measurer,textStyle,pixels,height,news){mutableListOf<Layout>()}
     return remember(recent,b,measurer,textStyle,pixels,height,news){
         if(b==null||b.pdf!=null)null else {
@@ -94,7 +94,7 @@ internal val DeskEnd=42.dp
         val pos=s.position.coerceIn(0,b.length-1)
         val zoomed by remember(s){derivedStateOf{s.zoom>1.001f}}
         val next=if(s.continuous && layout!=null){
-            if(s.page+1<b.count)b.offset(s.page+1) else b.length
+            layout.blocks.firstOrNull{it>pos}?:b.length
         }else layout?.page(pos)?.next ?: pos+1
         LaunchedEffect(b,pos,layout,s.reader,zoomed,s.active,s.batterySaver){
             if(s.reader!==b || zoomed || !s.active)return@LaunchedEffect
@@ -130,9 +130,9 @@ internal val DeskEnd=42.dp
         }
         DisposableEffect(s.narrator){onDispose{s.narrator?.early(emptyList())}}
         fun after(at:Int)=if(s.continuous && layout!=null){
-            b.section(at).let{if(it+1<b.count)b.offset(it+1) else b.length}
+            layout.blocks.firstOrNull{it>at}?:b.length
         }else layout?.page(at)?.next?:at+1
-        fun before(at:Int)=if(s.continuous)b.offset((b.section(at)-1).coerceAtLeast(0))
+        fun before(at:Int)=if(s.continuous)layout?.blocks?.lastOrNull{it<at}?:(at-1).coerceAtLeast(0)
             else s.turns.lastOrNull()?:layout?.previous(at)?:at-1
         // Gestures outrun recomposition, so always work from the live position.
         fun turn(direction:Int):Boolean {
@@ -187,6 +187,8 @@ internal val DeskEnd=42.dp
             }
         }
         fun settle(direction:Int,velocity:Float=0f){
+            // A column of words has no pages, so an arrow moves it by one screen.
+            if(s.continuous&&layout!=null&&direction!=0){s.moves.tryEmit(if(direction>0)Move.Page else Move.PageBack);return}
             land()
             val can=if(direction>0)after(s.position)<b.length else direction<0&&s.position>0
             if(s.continuous||!s.motion){
@@ -335,24 +337,30 @@ internal val DeskEnd=42.dp
                 Opens(s,Panel.Appearance,null,"Appearance")
                 if(b.pdf?.printed!=false)Opens(s,Panel.Find,Res.drawable.icsearch,"Find text")
                 Tap(if(saved)Res.drawable.icbookmarkfilled else Res.drawable.icbookmark,if(saved)"Remove bookmark" else "Bookmark page"){s.toggle("bookmark$id");s.recordAnchor()}
-            }else Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg,p.bg.copy(.0f)))).padding(16.dp,10.dp),verticalAlignment=Alignment.CenterVertically){
+            }else Row(Modifier.fillMaxWidth().background(if(s.continuous)Brush.verticalGradient(0f to p.bg,.78f to p.bg,1f to p.bg.copy(0f)) else Brush.verticalGradient(listOf(p.bg,p.bg.copy(.0f)))).padding(16.dp,10.dp),verticalAlignment=Alignment.CenterVertically){
                 Tap(Res.drawable.icx,"Close book",true){s.back()}
                 Text(b.title,Modifier.weight(1f).padding(horizontal=6.dp),fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis,textAlign=TextAlign.Center)
-                if(b.kind !in listOf("CBZ","CBR"))Tap(Res.drawable.icheadphones,"Listen"){s.listen()}
                 val bump=remember{Animatable(1f)}
                 LaunchedEffect(saved){
                     if(saved&&ms==1){bump.animateTo(1.22f,tween(90));bump.animateTo(1f,spring(.63f,620f))}
                     else bump.snapTo(1f)
                 }
-                Box(Modifier.scale(bump.value)){
-                    Tap(if(saved)Res.drawable.icbookmarkfilled else Res.drawable.icbookmark,if(saved)"Remove bookmark" else "Bookmark page",true){s.toggle("bookmark$id");s.recordAnchor()}
+                Row(Modifier.frost()){
+                    if(b.kind !in listOf("CBZ","CBR"))Tap(Res.drawable.icheadphones,"Listen"){s.listen()}
+                    Box(Modifier.scale(bump.value)){
+                        Tap(if(saved)Res.drawable.icbookmarkfilled else Res.drawable.icbookmark,if(saved)"Remove bookmark" else "Bookmark page"){s.toggle("bookmark$id");s.recordAnchor()}
+                    }
                 }
             }
         }
-        AnimatedVisibility(s.chrome,Modifier.align(Alignment.BottomCenter),
+        // On a phone the actions for chosen words take the place of these buttons, so they never cover the page.
+        val picked=s.selection!=null||s.grab!=null||s.held!=null
+        AnimatedVisibility(s.chrome&&(s.computer||!picked),Modifier.align(Alignment.BottomCenter),
             enter=fadeIn(tween(ms*165))+slideInVertically(tween(ms*230)){it/4},
             exit=fadeOut(tween(ms*125))+slideOutVertically(tween(ms*155)){it/5}){
-            Column(Modifier.fillMaxWidth().then(if(s.computer)Modifier.background(p.bg).height(DeskEnd) else Modifier.background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg)))
+            Column(Modifier.fillMaxWidth().then(if(s.computer)Modifier.background(p.bg).height(DeskEnd) else Modifier
+                // A column runs on below the slider, so it has to be gone before it gets there.
+                .then(if(s.continuous)Modifier.background(Brush.verticalGradient(0f to p.bg.copy(0f),.22f to p.bg,1f to p.bg)).padding(top=24.dp) else Modifier.background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg))))
                 .padding(12.dp,12.dp)),horizontalAlignment=Alignment.CenterHorizontally){
                 if(!source)Row(Modifier.widthIn(max=640.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.icarrowleft,if(rtl)"Next page" else "Previous page"){settle(if(rtl)1 else -1)}
@@ -389,17 +397,19 @@ internal val DeskEnd=42.dp
                 }
             }
         }
-        val picked=s.selection!=null||s.grab!=null||s.held!=null
-        AnimatedVisibility(s.origins!=null&&s.chrome&&!picked,Modifier.align(Alignment.BottomCenter).padding(bottom=if(s.computer)56.dp else 134.dp),
+        AnimatedVisibility(s.origins!=null&&s.chrome&&!picked,Modifier.align(Alignment.BottomCenter).padding(bottom=if(s.computer)56.dp else 111.dp),
             enter=fadeIn(tween(ms*160)),exit=fadeOut(tween(ms*120))){
             val last=remember{mutableIntStateOf(0)}
             s.origins?.let{last.intValue=it}
-            Text("Back to "+b.label(last.intValue).replaceFirstChar{it.lowercase()},Modifier.press("Go back"){
+            // Slim, to fit between the page and the slider, with room around it for a finger.
+            Box(Modifier.heightIn(min=if(s.computer)34.dp else 48.dp).press("Go back"){
                 s.origins?.let{s.jump(it)}
                 s.origins=null
-            }.frost().padding(18.dp,12.dp),fontSize=14.sp)
+            },contentAlignment=Alignment.Center){
+                Text("Back to "+b.label(last.intValue).replaceFirstChar{it.lowercase()},Modifier.frost().padding(16.dp,6.dp),fontSize=13.5.sp,lineHeight=19.sp,fontWeight=FontWeight.Medium)
+            }
         }
         if(picked&&s.computer)NearPointer(s){SelectionBar(s,b,Modifier)}
-        else if(picked)SelectionBar(s,b,Modifier.align(Alignment.BottomCenter).padding(bottom=134.dp))
+        else if(picked)SelectionBar(s,b,Modifier.align(Alignment.BottomCenter).padding(bottom=14.dp))
     }
 }

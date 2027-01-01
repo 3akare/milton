@@ -92,12 +92,12 @@ The three destinations share a fixed title position and timed fades. Their lists
 
 ## Try it on Android
 
-1. Press and hold a book cover to open its menu. Favorite it or add it to a named collection. In Collections, tap one to see its books, rename it or delete it. Tap the magnifier in the library to look for a title or author. The active tab slides into place.
+1. Press and hold a book cover to open its menu. Favorite it or add it to a named collection. In Collections, tap + to start one, or tap one to see its books, rename it or delete it. Tap the magnifier in the library to look for a title or author. The active tab slides into place.
 2. Resume Moby Dick. Tap the bookmark in the upper right. Toggle it quickly to check that the confirmation pulse settles. Haptics depend on Android and device settings.
 3. Tap Aa. Switch between light, sepia, dark and black. Adjust type, margins and line spacing. Tap a switch repeatedly. Use Reduce motion to compare. The gear on the library opens the same settings.
 4. Close the sheet and tap the page to hide the tools. Swipe to turn pages. Change the text size and check the first line. The text reader saves your location in the book independently of the screen size, margins and font. Progress is a percentage of the source text. PDFs retain their printed page order.
 5. Use the + button to import a small local file. For PDFs use + and − zoom and the contents icon for thumbnails. For text, use Contents to jump to an EPUB heading and the magnifier to find a passage. Long-press text and adjust the selection handles, then use Highlight or Define. The marker also works on the first paragraph shown. The notebook opens notes at saved locations.
-6. Switch on Continuous scrolling in Aa, also for a PDF or comic. Double-tap or pinch a fixed page to zoom. Drag down from the top toolbar to return to the library. Paged text supports the gesture from the page too.
+6. Switch on Continuous scrolling in Aa, also for a PDF or comic. In a text book the arrows then move by one screen. Double-tap or pinch a fixed page to zoom. Drag down from the top toolbar to return to the library. Paged text supports the gesture from the page too.
 7. Import the same document under a different filename. A matching file digest reopens your existing copy.
 
 ## Navigation and memory

@@ -315,10 +315,7 @@ internal fun State.action(m:Mark)=CustomAccessibilityAction((if(note(m).isNotBla
         }
     }
     Quoted(mark.words,4)
-    OutlinedTextField(field,{field=it;s.putNote(mark,it.text)},
-        Modifier.fillMaxWidth().padding(top=12.dp,bottom=4.dp).focusRequester(focus).semantics{contentDescription="Note"},
-        placeholder={Text("Write a note")},minLines=3,maxLines=8,
-        keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences))
+    Page(field,{field=it;s.putNote(mark,it.text)},"Write a note",Modifier.padding(top=12.dp,bottom=4.dp).focusRequester(focus))
     Act(if(field.text.isBlank())"Remove highlight" else "Remove highlight and note",Res.drawable.ictrash2){
         s.panel=null
         s.unmark(b,mark)

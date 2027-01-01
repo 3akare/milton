@@ -111,13 +111,13 @@ internal fun checkTouch(s:State,scene:ImageComposeScene,density:Float,now:()->Lo
     check(picked!=null){"Holding a word selected nothing"}
     val said=b.text.substring(picked.at,picked.end)
     check(said.trim().all{it.isLetter()}&&said.isNotBlank()){"Holding a word selected “$said”"}
-    tap(Offset(76f,684f),"touchHighlight")
+    tap(Offset(76f,804f),"touchHighlight")
     check(s.passages(b).contains(picked)&&s.selection==null){"${s.passages(b)}"}
     val mark=s.mark(b,picked)
     // Without a note, a tap offers the bar. Add a note from it.
     tap(word,"touchHeld")
     check(s.selection==picked&&s.panel==null){"${s.selection} ${s.panel}"}
-    tap(Offset(124f,684f),"touchNote")
+    tap(Offset(124f,804f),"touchNote")
     check(s.panel==Panel.Note&&s.noting==mark)
     s.putNote(mark,"Written on the page.")
     s.panel=null

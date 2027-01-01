@@ -1,13 +1,13 @@
 # Milton Android handoff
 
-Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-tracker), which lists done, doing and to do for every version. State as of 31 December 2026.
+Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-tracker), which lists done, doing and to do for every version. State as of 1 January 2027.
 
 
 **Latest: [v0.9](https://github.com/3akare/milton/releases/tag/v0.9),** published 31 December 2026. It answers the owner’s feedback on 0.8 and holds everything planned except the cloud and the computer app. Every CI job passed ([record](docs/cloud-build.md#verification-record-for-09)). **The owner tried it on their phone with a large PDF:** the app and the audio are “really good”. Two faults: the first pages took long to appear, and the voice sounded muffled at the start, then cleared.
 
 ## Where things stand
 
-- **Branch:** `claude/pensive-faraday-812wfc` holds v0.9. `claude/gallant-ramanujan-g1uhri` adds the new words, README and picture on top of it; merge it before the next build. Both replace the same test build, so the last push wins. `main` is far behind.
+- **Branch:** everything is on `main`, at the owner’s request of 1 January 2027: v0.9, the plain words and README from `claude/gallant-ramanujan-g1uhri`, the computer app, and the design review (UX-19). Work continues on `claude/pensive-faraday-812wfc`.
 - **Rolling test build:** [Milton.apk](https://github.com/3akare/milton/releases/download/test/Milton.apk), refreshed by each push whose checks pass.
 - **Now:** the [computer app](docs/computer.md), DESK-1. The owner said on 1 January 2027: “Build the desktop app first.”
 - **After it:** 0.9.1 (PERF-3, VOICE-5, LIB-2), then [books in the cloud](docs/cloud-sync.md).
@@ -67,6 +67,7 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **2026-12-30:** Licensing, testing and publishing are not a version of their own. **The licence is MIT.** The owner tests on their phone and reports back if it is bad.
 - **2026-12-30:** **Books in the cloud,** the way Apple Books does it. “Save the book on the cloud, and then when I open the app I should be able to download it.” A book is imported and stays local; the reader can choose to upload it, and any other signed-in device sees it and can download it. **Books only:** no syncing of reading place, notes, highlights, bookmarks or collections; the reader will remember the page. The local database stays. Call the action “Upload to Cloud” or something as calm, not “Upload to Drive”. It goes to a folder for Milton in the reader's own Google Drive, with no server for the owner to run, and Milton goes online only to sign in, upload, list and download. Don't over-engineer it. ([Design](docs/cloud-sync.md).)
 - **2026-12-30:** Sync and the computer app are for later, within about four days. Until then, focus only on getting the Android app running perfectly. **Changed 2027-01-01:** “Build the desktop app first.”
+- **2027-01-01:** “Imagine you are the chief product and UI UX engineer at Apple.” Both the phone and the computer have to be the best looking and the easiest to use. See UX-19 for what that review changed.
 - **2027-01-01:** The computer app needs a sidebar like Apple Books, as in the [agreed design](concepts/Milton-Desktop-hybrid.png), and never the phone’s dock. Look for an agreed design in `concepts/` before drawing anything.
 - **2026-12-30:** The owner heard a sample of the new voice (Supertonic 2, speaker 6) and approved it: “It sounds really good.” They have not heard it in the app.
 - **2026-12-30:** **Any phone must play speech well.** Do not answer with “if your phone can’t keep up”; solve it. Prepare speech before Play is pressed and keep it saved, so coming back plays at once without making it again. 
