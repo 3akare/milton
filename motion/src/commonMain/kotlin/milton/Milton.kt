@@ -33,6 +33,7 @@ private val palettes=listOf(
     Palette(Color(0xFF202226),Color(0xFFF1F0EE),Color(0xFFA4D5FF),Color(0xFC32353B),Color(0xFF3C4048)),
     Palette(Color.Black,Color(0xFFF1F1F1),Color(0xFFB7DCFF),Color(0xFC1E1E20),Color(0xFF28282B))
 )
+internal fun paper(s:State)=palettes[s.theme].bg
 internal val colors=compositionLocalOf{palettes.first()}
 internal val titleFont=staticCompositionLocalOf<FontFamily>{FontFamily.Serif}
 internal val prose=staticCompositionLocalOf<FontFamily>{FontFamily.Serif}
@@ -74,8 +75,11 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
 @Composable internal fun Glyph(r:DrawableResource,n:Int=22,c:Color=colors.current.ink){
     Icon(painterResource(r),null,Modifier.size(n.dp),tint=c)
 }
+/** Shows a button's name when a mouse rests on it. Only a computer has one. */
+internal val hint=staticCompositionLocalOf<(@Composable (String,@Composable ()->Unit)->Unit)?>{null}
 @Composable internal fun Tap(r:DrawableResource,label:String,glass:Boolean=false,fn:()->Unit){
-    Box(Modifier.size(48.dp).press(label,.88f,action=fn).then(if(glass) Modifier.frost() else Modifier),contentAlignment=Alignment.Center){ Glyph(r) }
+    val button=@Composable{Box(Modifier.size(48.dp).press(label,.88f,action=fn).then(if(glass) Modifier.frost() else Modifier),contentAlignment=Alignment.Center){ Glyph(r) }}
+    hint.current?.invoke(label,button)?:button()
 }
 @Composable internal fun H(text:String,n:Int=26,max:Int=2){
     Text(text,fontFamily=titleFont.current,fontSize=n.sp,lineHeight=(n+3).sp,letterSpacing=(-n*.028f).sp,maxLines=max,overflow=TextOverflow.Ellipsis)

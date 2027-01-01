@@ -162,7 +162,9 @@ internal class Eyes(finder:ByteArray,reader:ByteArray,letters:String,threads:Int
                     gaps.filter{(it.first+it.last)/2f in a-3f..b+3f}.maxOfOrNull{it.last-it.first+1}?:0
                 }
                 val letterGap=between.filterIndexed{i,_->text[from+i]!=' '&&text[from+i+1]!=' '}.sorted().let{if(it.isEmpty())0 else it[it.size/2]}
-                val space=maxOf(7,letterGap*2+3)
+                // The spaces it did see show how wide one is here. The white after a T or a 1 is narrower.
+                val seen=between.filterIndexed{i,_->text[from+i]==' '||text[from+i+1]==' '}.filter{it>0}.sorted()
+                val space=maxOf(7,letterGap*2+3,if(seen.size<2)0 else seen[seen.size/2]*3/4)
                 var used=-1
                 for(i in from until to){
                     spaced.append(text[i]);places.add(at[i])

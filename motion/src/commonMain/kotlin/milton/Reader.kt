@@ -211,8 +211,37 @@ import androidx.compose.ui.platform.LocalDensity
             }
         }
         val rtl=s.rtl(b)
+        LaunchedEffect(b,layout,s.continuous){
+            s.moves.collect{m->
+                // A long column scrolls by itself, and so does a PDF page that is taller than the window.
+                val alone=!s.continuous&&b.pdf==null
+                when(m){
+                    Move.Next->settle(1)
+                    Move.Previous->settle(-1)
+                    Move.Page,Move.Down->if(alone)settle(1)
+                    Move.PageBack,Move.Up->if(alone)settle(-1)
+                }
+            }
+        }
         // A busy phone hands over a whole swipe late and at once. Only the touches themselves know how quick it was.
         val gesture=Modifier.pointerInput(slide){
+            awaitPointerEventScope{
+                var last=0L
+                var armed=true
+                var sum=0f
+                while(true){
+                    val e=awaitPointerEvent()
+                    if(e.type!=PointerEventType.Scroll)continue
+                    val c=e.changes.first()
+                    // One push of the wheel or the trackpad turns one page, and never the one that only reached its end.
+                    if(c.uptimeMillis-last>220){armed=true;sum=0f}
+                    last=c.uptimeMillis
+                    if(c.isConsumed){armed=false;continue}
+                    sum+=c.scrollDelta.x+c.scrollDelta.y
+                    if(armed&&kotlin.math.abs(sum)*s.wheel>=40f){armed=false;settle(if(sum>0)1 else -1)}
+                }
+            }
+        }.pointerInput(slide){
             awaitEachGesture{
                 val down=awaitFirstDown(false,PointerEventPass.Initial)
                 do{
@@ -309,7 +338,7 @@ import androidx.compose.ui.platform.LocalDensity
             exit=fadeOut(tween(ms*125))+slideOutVertically(tween(ms*155)){it/5}){
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg)))
                 .padding(12.dp,12.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                if(!source)Row(verticalAlignment=Alignment.CenterVertically){
+                if(!source)Row(Modifier.widthIn(max=640.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.icarrowleft,if(rtl)"Next page" else "Previous page"){settle(if(rtl)1 else -1)}
                     var target by remember(pos){mutableStateOf(pos.toFloat())}
                     var scrubbing by remember(pos){mutableStateOf(false)}

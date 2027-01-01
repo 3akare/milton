@@ -87,7 +87,7 @@ import milton.assets.*
 @Composable internal fun Feel(s:State){
     Toggle("Reduce motion",s.reduce||s.systemReduce){if(!s.systemReduce){s.reduce=!s.reduce;s.preferences()}}
     if(s.systemReduce)Detail("Animations are disabled in system settings.")
-    Toggle("Haptic feedback",s.feedback){s.feedback=!s.feedback;s.tick();s.preferences()}
+    if(!s.computer)Toggle("Haptic feedback",s.feedback){s.feedback=!s.feedback;s.tick();s.preferences()}
 }
 /** What the open book can change without leaving it. [Settings] holds the same choices and the rest. */
 @Composable private fun Appearance(s:State){
@@ -251,7 +251,7 @@ import milton.assets.*
                         PdfContents(s,b,b.pdf)
                     }else if(b!=null){
                         var term by remember(panel){mutableStateOf("")}
-                        if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
+                        if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth().typeAtOnce(s),placeholder={Text("Search text")},singleLine=true)
                         if(panel==Panel.Contents)Line("Highlights & notes",Res.drawable.icnotebookpen){s.panel=Panel.Notes}
                         val chapters=b.source?.chapters.orEmpty()
                         val hits=remember(b,panel,term){
@@ -319,9 +319,9 @@ import milton.assets.*
     val recent=remember(s.history){s.history.withIndex().associate{it.value to it.index}}
     val list=s.books.filter{s.listed(it)}.sortedBy{recent[it.id]?:Int.MAX_VALUE}
     if(list.isEmpty())Text(when(s.filter){
-        "Favorites"->"Tap ⋯ on a book, then Add to favorites."
+        "Favorites"->(if(s.computer)"Click" else "Tap")+" ⋯ on a book, then Add to favorites."
         "Highlights & notes"->"Hold a word in a book to highlight it or add a note."
-        else->"Tap ⋯ on a book, then Add to collection."
+        else->(if(s.computer)"Click" else "Tap")+" ⋯ on a book, then Add to collection."
     },Modifier.padding(vertical=8.dp),color=muted,fontSize=14.sp,lineHeight=20.sp)
     list.take(300).forEach{book->
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){

@@ -33,7 +33,7 @@ import milton.assets.*
                     lineHeight=(s.size*(1.22+s.spacing*.095)).sp,maxLines=4,overflow=TextOverflow.Ellipsis)
                 Scrolling(s)
             }
-            Section("Touch and motion"){Feel(s)}
+            Section(if(s.computer)"Motion" else "Touch and motion"){Feel(s)}
             s.backUp?.let{save->Section("Backup"){
                 if(s.busy.isNotEmpty())Text(s.busy,Modifier.padding(vertical=17.dp))
                 else{

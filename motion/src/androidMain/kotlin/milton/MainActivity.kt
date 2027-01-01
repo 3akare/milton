@@ -6,7 +6,6 @@ import java.io.FileInputStream
 import android.util.Base64
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.zip.ZipFile
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.*
@@ -187,51 +186,10 @@ class MainActivity:ComponentActivity(){
     /** The phone was short of memory. The file itself may be fine. */
     private class Crowded(cause:Throwable):java.io.IOException("Not enough memory for this file",cause)
     /** A damaged or hostile file can exhaust the stack or the memory. That refuses the file. It must not end the app. */
-    private suspend fun decode(f:File,title:String):Book=try{read(f,title)}
+    private suspend fun decode(f:File,title:String):Book=try{readBook(f,title,engine.pool,cacheDir,picturesOf(f.name)){Pages(it,engine,File(cacheDir,"scan-"+it.name))}}
         catch(e:StackOverflowError){throw java.io.IOException("Nested too deeply",e)}
         catch(e:OutOfMemoryError){engine.pool.clear();throw Crowded(e)}
-    private suspend fun read(f:File,title:String):Book {
-        val pdf=when(f.extension){
-            "pdf"->Pages(f,engine,File(cacheDir,"scan-"+f.name))
-            "cbz","cbr"->Comics(f,engine.pool,File(cacheDir,"comic-"+f.name))
-            else->null
-        }
-        val edition=when(f.extension){"epub"->edition(f);"fb2"->fiction(f);"md"->markdown(decodeText(f.readBytes()));"docx"->wordFile(f);"odt"->openText(f);"rtf"->richText(f.readBytes())
-            "html"->webPage(f.readBytes());else->null}
-        val words=if(f.extension in setOf("txt","md"))decoded(f.readBytes()) else null
-        val beside=picturesOf(f.name)
-        val source=(edition?.source ?: words?.let{plainText(it.text)})?.let{x->
-            // Only pictures that were copied in take up room on a page.
-            if(f.extension=="md"&&x.pictures.isNotEmpty())TextSource(x.text,x.marks,x.chapters,x.pictures.filter{File(beside,pictureName(it.path)).isFile},x.quiet,x.links) else x
-        }
-        val pages=if(source==null)emptyList() else splitPages(source.text)
-        val cover=try {
-            when {
-                pdf is Comics->pdf.cover()
-                pdf!=null->pdf.render(0,260)
-                edition?.cover==null->null
-                f.extension=="fb2"->decodePicture(Base64.decode(edition.cover,Base64.DEFAULT),300)
-                else->ZipFile(f).use{decodePicture(it.readBounded(edition.cover,5000000),300)}
-            }
-        }catch(e:CancellationException){throw e}catch(_:Exception){null}
-        val imageLoader:(suspend (String)->androidx.compose.ui.graphics.ImageBitmap)?=
-            if(source?.pictures.isNullOrEmpty())null else {path->withContext(Dispatchers.IO) {
-                decodePicture(when(f.extension){
-                    "fb2"->fictionPicture(f,path)
-                    "rtf"->richPicture(f,path)
-                    "md"->File(beside,pictureName(path)).readBytes()
-                    else->ZipFile(f).use{it.readBounded(path)}
-                },800)
-            }}
-        val b=Book(f.name,edition?.title.orEmpty().ifBlank{title},edition?.author.orEmpty().ifBlank{"On this device"},
-            0,title,pages,pdf,source,cover,imageLoader,rtl=edition?.rtl==true||(pdf as? Comics)?.rtl==true,
-            raw=if(f.extension=="md")words!!.text else "",guess=words?.guess.orEmpty())
-        require(b.count in 1..5000)
-        if(pdf==null)b.starts
-        return b
-    }
     private fun picturesOf(id:String)=File(filesDir,"pictures/$id")
-    private fun pictureName(path:String)=path.hashCode().toUInt().toString(16)
     /** Copy the pictures a Markdown file names from the linked folder it lives in. Nothing else on the phone is read. */
     private suspend fun gather(id:String,from:Entry){
         val home=picturesOf(id)

@@ -429,7 +429,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
             ready={ready=true},
             reached=::reached,
             ended={finished()},
-            failed={error="Audio unavailable. Check free space and tap play to retry.";s.playing=false})
+            failed={error="Audio unavailable. Check free space and press play to try again.";s.playing=false})
         drive()
     }
     fun seek(to:Int,play:Boolean=true,following:Boolean=false){
@@ -531,7 +531,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
         }
         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
             if(list.isEmpty())Text(error,textAlign=TextAlign.Center)
-            else LazyColumn(Modifier.fillMaxSize(),state=scroll,contentPadding=PaddingValues(top=24.dp,bottom=240.dp)){
+            else LazyColumn(Modifier.widthIn(max=760.dp).fillMaxSize(),state=scroll,contentPadding=PaddingValues(top=24.dp,bottom=240.dp)){
                 itemsIndexed(list,key={_,line->line.key}){i,cue->
                     val active=index==i
                     if(b.pdf!=null&&list.getOrNull(i-1)?.page!=cue.page)Text(b.label(cue.page),Modifier.fillMaxWidth().padding(14.dp,18.dp,14.dp,4.dp),color=muted,fontSize=13.sp)

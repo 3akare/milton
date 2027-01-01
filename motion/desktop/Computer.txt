@@ -1,0 +1,38 @@
+Milton for computers
+
+Milton's own code is under the MIT licence, in Milton.txt. Reading.txt names what Milton includes on every device.
+On a computer these differ:
+
+PDFium, in place of Android's own copy of it, the PDFium authors
+https://pdfium.googlesource.com/pdfium/
+BSD and Apache License 2.0. Its licences are in the files that begin with PDFium.
+
+Apache PDFBox 2.0.35, in place of PDFBox-Android
+https://pdfbox.apache.org/
+Apache License 2.0, in Apache-2.0.txt. Its NOTICE and further licences are in PDFBox.txt.
+
+Java Native Access 5.17.0
+https://github.com/java-native-access/jna
+Apache License 2.0 or LGPL 2.1. Milton uses it under the Apache License 2.0.
+
+Skia, through Skiko and Compose Multiplatform, Google and JetBrains
+https://skia.org/
+Copyright (c) 2011 Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met: Redistributions of source code must retain the above copyright notice, this list of
+conditions and the following disclaimer. Redistributions in binary form must reproduce the above copyright notice, this
+list of conditions and the following disclaimer in the documentation and/or other materials provided with the
+distribution. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or
+promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The Java runtime is OpenJDK from Eclipse Temurin, under the GNU General Public License, version 2, with the Classpath
+Exception. Its licences are in the runtime's own legal folder.

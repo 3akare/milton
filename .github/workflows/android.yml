@@ -28,6 +28,8 @@ defaults:
 
 jobs:
   checks:
+    # "[computer]" in a commit message is for the computer app's own workflow.
+    if: ${{ !contains(github.event.head_commit.message || '', '[computer') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -41,6 +43,7 @@ jobs:
           path: |
             motion/.voices/reading-*.zip
             motion/.voices/onnxruntime-*.aar
+            motion/.voices/sherpa-*.aar
           key: reading-${{ hashFiles('motion/prepare-voices.py') }}
       - run: python3 prepare-voices.py --reading
       - run: ./gradlew --max-workers=2 previewMotion
@@ -53,6 +56,7 @@ jobs:
           if-no-files-found: ignore
 
   apk:
+    if: ${{ !contains(github.event.head_commit.message || '', '[computer') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:

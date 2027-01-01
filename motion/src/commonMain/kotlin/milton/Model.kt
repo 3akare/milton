@@ -98,6 +98,8 @@ internal data class Book(
 
 internal enum class Panel { Appearance, Sort, Options, Notes, Note, Contents, Find, Shelves, Shelf, Unshelve, Remove, Link, Sleep }
 internal data class Passage(val at:Int,val end:Int)
+/** What a key on a computer does to the page. [Page] and [PageBack] go a screen at a time. */
+internal enum class Move { Next, Previous, Page, PageBack, Down, Up }
 internal class State(
     val load:(String)->String?={null},
     val save:(String,String)->Unit={_,_->},
@@ -107,6 +109,11 @@ internal class State(
     val books=mutableStateListOf<Book>().apply { addAll(samples()) }
     /** Linked folders, as address to name. */
     val folders=mutableStateMapOf<String,String>()
+    /** Milton runs on a computer, with a mouse, a keyboard and no vibration. */
+    var computer=false
+    /** Pixels for one step of the mouse wheel. */
+    var wheel=48f
+    val moves=kotlinx.coroutines.flow.MutableSharedFlow<Move>(0,2,kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
     var backUp:(()->Unit)?=null
     var version=""
     var restore:()->Unit={}
@@ -364,6 +371,16 @@ internal class State(
         if(item(key)==s)return
         cache[key]=s
         save(key,s)
+    }
+    /** Read everything again, after a restore has changed what is saved. */
+    fun reload(){
+        cache.clear()
+        size=number("size",20);spacing=number("spacing",3);margin=number("margin",24)
+        chosen=number("theme",0)
+        auto=load("auto")?.let{it=="true"}?:(chosen==0)
+        sans=load("sans")=="true";reduce=load("reduce")=="true";tint=load("tint")=="true"
+        continuous=load("continuous")=="true"
+        recent=load("recent")?:"2701"
     }
     fun tick(){if(feedback) haptic()}
     fun toggle(key:String){

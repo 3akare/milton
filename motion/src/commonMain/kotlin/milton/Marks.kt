@@ -160,6 +160,36 @@ internal fun Modifier.grabHandles(s:State,n:Int,toPage:(Offset)->Offset):Modifie
     }
 }
 
+/** Drag over words with a mouse to select them, as anywhere on a computer. A drag that starts elsewhere still moves a single page. */
+internal fun Modifier.mouseSelect(s:State,b:Book,n:Int,toPage:(Offset)->Offset):Modifier=composed{
+    val map by rememberUpdatedState(toPage)
+    pointerInput(s,b,n){
+        awaitEachGesture{
+            val down=awaitFirstDown(false,PointerEventPass.Initial)
+            if(down.type!=PointerType.Mouse||down.isConsumed||!currentEvent.buttons.isPrimaryPressed)return@awaitEachGesture
+            val text=b.pdf?.known(n)?:return@awaitEachGesture
+            val from=map(down.position)
+            // In a column nothing else uses a drag, so it can start in a margin.
+            if(!s.continuous&&text.rows.none{it.to>it.from&&it.box.inflate(.008f).contains(from)})return@awaitEachGesture
+            val first=text.nearest(from)?:return@awaitEachGesture
+            var selecting=false
+            while(true){
+                val c=awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull{it.id==down.id}?:break
+                if(!selecting&&(c.position-down.position).getDistance()>3.dp.toPx()){selecting=true;s.held=null}
+                if(selecting){
+                    text.nearest(map(c.position))?.let{i->
+                        val next=Grab(n,text,minOf(i,first),maxOf(i,first)+1)
+                        if(next!=s.grab)s.grab=next
+                    }
+                    s.chrome=true
+                    c.consume()
+                }
+                if(!c.pressed)break
+            }
+        }
+    }
+}
+
 /** Highlights, the search hit and the selection, drawn in page coordinates. */
 @Composable internal fun pageMarks(s:State,b:Book,n:Int):DrawScope.()->Unit {
     val raw=s.item("quads:"+b.id)
@@ -299,10 +329,10 @@ internal fun State.action(m:Mark)=CustomAccessibilityAction((if(note(m).isNotBla
 @Composable internal fun MarkList(s:State,b:Book){
     val list by remember(b){derivedStateOf{s.entries(b)}}
     if(list.isEmpty()){
-        Text("Hold a word in the book to highlight it or add a note.",Modifier.padding(vertical=8.dp),fontSize=16.sp,lineHeight=23.sp,color=muted)
+        Text(if(s.computer)"Select words in the book to highlight them or add a note." else "Hold a word in the book to highlight it or add a note.",Modifier.padding(vertical=8.dp),fontSize=16.sp,lineHeight=23.sp,color=muted)
         return
     }
-    s.share?.let{send->Act("Share highlights & notes",Res.drawable.iccopy){send(b.title,s.written(b))}}
+    s.share?.let{send->Act(if(s.computer)"Save highlights & notes" else "Share highlights & notes",Res.drawable.iccopy){send(b.title,s.written(b))}}
     var shown by remember(b){mutableIntStateOf(40)}
     list.take(shown).forEach{e->
         val place=b.label(e.at)

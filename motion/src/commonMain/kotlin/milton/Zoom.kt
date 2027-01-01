@@ -26,6 +26,10 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.collectLatest
 
 internal const val MaxZoom=6f
+/** The widest a page gets before the reader zooms in. In a wide window it stays a comfortable size. */
+internal val Sheetful=860.dp
+private fun wheelZoom(y:Float)=kotlin.math.exp(-y.coerceIn(-3f,3f)*.12f)
+internal fun PointerEvent.zooms()=keyboardModifiers.isCtrlPressed||keyboardModifiers.isMetaPressed
 
 /** What is on screen, as fractions of the page, at [width] device pixels per page. */
 internal data class Visible(val box:Rect,val width:Float)
@@ -117,15 +121,18 @@ internal fun pageFilter(p:Palette,theme:Int):ColorFilter? {
     var y by mutableFloatStateOf(0f)
     var width by mutableFloatStateOf(1f)
     var height by mutableFloatStateOf(1f)
+    /** The widest the page may be at its normal size. */
+    var most=Float.MAX_VALUE
+    val paper get()=minOf(width,most)
     var ratio by mutableFloatStateOf(1.414f)
     var top=0f
     var bottom=0f
     var busy by mutableStateOf(false)
     private var job:Job?=null
     val zoom get()=if(live())s.zoom else 1f
-    private fun spanX(z:Float):ClosedFloatingPointRange<Float> = (width*z).let{if(it<=width+.5f)(width-it)/2..(width-it)/2 else width-it..0f}
+    private fun spanX(z:Float):ClosedFloatingPointRange<Float> = (paper*z).let{if(it<=width+.5f)(width-it)/2..(width-it)/2 else width-it..0f}
     private fun spanY(z:Float):ClosedFloatingPointRange<Float> {
-        val page=width*ratio*z
+        val page=paper*ratio*z
         val room=height-top-bottom
         return if(page<=room)(top+(room-page)/2).let{it..it} else height-bottom-page..top
     }
@@ -202,11 +209,11 @@ internal fun pageFilter(p:Palette,theme:Int):ColorFilter? {
             launch{AnimationState(y,velocity.y).animateDecay(spec){y=value.coerceIn(spanY(z));if(y!=value)cancelAnimation()}}
         }
     }
-    fun toPage(p:Offset)=Offset((p.x-atX())/(width*zoom),(p.y-atY())/(width*ratio*zoom))
+    fun toPage(p:Offset)=Offset((p.x-atX())/(paper*zoom),(p.y-atY())/(paper*ratio*zoom))
     fun visible():Visible? {
         if(!live()||busy||width<=1f)return null
         val z=zoom
-        val w=width*z
+        val w=paper*z
         val h=w*ratio
         val a=atX(z)
         val b=atY(z)
@@ -227,7 +234,7 @@ private fun zoomActions(s:State)=Modifier.semantics{
     val scope=rememberCoroutineScope()
     val density=LocalDensity.current
     val motion by rememberUpdatedState(s.motion)
-    with(density){zoomer.top=70.dp.toPx();zoomer.bottom=70.dp.toPx()}
+    with(density){zoomer.top=70.dp.toPx();zoomer.bottom=70.dp.toPx();zoomer.most=Sheetful.toPx()}
     LaunchedEffect(zoomer){snapshotFlow{listOf(s.zoom,zoomer.width,zoomer.height,zoomer.ratio)}.collect{zoomer.clamp()}}
     LaunchedEffect(zoomer,s.zoomStep){
         val step=s.zoomStep
@@ -237,13 +244,26 @@ private fun zoomActions(s:State)=Modifier.semantics{
             zoomer.animateTo(scope,stepped(s.zoom,step),middle,motion=motion)
         }
     }
+    if(current)LaunchedEffect(zoomer){
+        s.moves.collect{m->
+            val step=with(density){when(m){Move.Down->90.dp.toPx();Move.Up->-90.dp.toPx();Move.Page->zoomer.height*.8f;Move.PageBack->-zoomer.height*.8f;else->0f}}
+            if(step==0f)return@collect
+            zoomer.stop()
+            val from=zoomer.y
+            zoomer.pan(Offset(0f,-step))
+            val to=zoomer.y
+            // At the end of the page, go to the next one.
+            if(to==from)s.moves.tryEmit(if(step>0)Move.Next else Move.Previous)
+            else if(motion)animate(from,to,animationSpec=tween(130)){y,_->zoomer.y=y}
+        }
+    }
     val marks=pageMarks(s,b,n)
     val filter=if(s.tint&&pdf.printed)pageFilter(colors.current,s.theme) else null
     Box(Modifier.fillMaxSize().then(if(current)zoomActions(s) else Modifier).onSizeChanged{
         zoomer.width=it.width.toFloat().coerceAtLeast(1f)
         zoomer.height=it.height.toFloat()
         zoomer.clamp()
-    }.then(if(current)Modifier.grabHandles(s,n){zoomer.toPage(it)} else Modifier)
+    }.then(if(current)Modifier.grabHandles(s,n){zoomer.toPage(it)}.mouseSelect(s,b,n){zoomer.toPage(it)} else Modifier)
     .pointerInput(zoomer){
         detectTapGestures(onTap={at->pageTap(s,b,n,zoomer.toPage(at))},onDoubleTap={at->
             s.tick()
@@ -254,11 +274,30 @@ private fun zoomActions(s:State)=Modifier.semantics{
                 if(column==null||column.width>.8f)zoomer.animateTo(scope,2.4f,at,motion=motion)
                 else {
                     val z=(1f/(column.width+.05f)).coerceIn(1.4f,4f)
-                    val focus=Offset(zoomer.x+column.center.x*zoomer.width,at.y)
+                    val focus=Offset(zoomer.atX()+column.center.x*zoomer.paper,at.y)
                     zoomer.animateTo(scope,z,focus,Offset(zoomer.width/2,at.y),motion)
                 }
             }
         },onLongPress={at->scope.launch{grabWord(s,b,n,zoomer.toPage(at))}})
+    }.pointerInput(zoomer){
+        awaitPointerEventScope{
+            while(true){
+                val e=awaitPointerEvent()
+                if(e.type!=PointerEventType.Scroll||!live)continue
+                val c=e.changes.first()
+                zoomer.stop()
+                if(e.zooms()){
+                    zoomer.pinch(c.position,Offset.Zero,wheelZoom(c.scrollDelta.y).coerceIn(1f/zoomer.zoom,MaxZoom/zoomer.zoom))
+                    zoomer.clamp()
+                    c.consume()
+                }else{
+                    val before=Offset(zoomer.x,zoomer.y)
+                    zoomer.pan(-c.scrollDelta*s.wheel*density.density)
+                    // Left over for turning the page once its end is reached.
+                    if(Offset(zoomer.x,zoomer.y)!=before)c.consume()
+                }
+            }
+        }
     }.pointerInput(zoomer){
         awaitEachGesture{
             val down=awaitFirstDown(false)
@@ -313,7 +352,7 @@ private fun zoomActions(s:State)=Modifier.semantics{
         }
     }){
         PageImage(pdf,n,Modifier.markActions(s,b,n).layout{m,c->
-            val w=c.maxWidth
+            val w=zoomer.paper.roundToInt().coerceIn(1,c.maxWidth)
             val h=(w*zoomer.ratio).roundToInt().coerceAtLeast(1)
             val placed=m.measure(Constraints.fixed(w,h))
             layout(c.maxWidth,c.maxHeight){
@@ -330,6 +369,17 @@ private fun zoomActions(s:State)=Modifier.semantics{
     }
 }
 
+/** The keys that scroll a long column. */
+@Composable internal fun ScrollKeys(s:State,list:LazyListState){
+    val density=LocalDensity.current
+    LaunchedEffect(list){
+        s.moves.collect{m->
+            val page=list.layoutInfo.viewportSize.height*.82f
+            val step=with(density){when(m){Move.Down->90.dp.toPx();Move.Up->-90.dp.toPx();Move.Page->page;Move.PageBack->-page;else->0f}}
+            if(step!=0f)list.animateScrollBy(step,tween(if(!s.motion)1 else if(kotlin.math.abs(step)==page)220 else 90,easing=if(kotlin.math.abs(step)==page)FastOutSlowInEasing else LinearEasing))
+        }
+    }
+}
 private fun stepped(zoom:Float,step:Int)=(zoom*if(step>0)1.5f else 1/1.5f).let{if(it<1.2f)1f else it.coerceAtMost(MaxZoom)}
 
 /** Every fixed page in one column. The whole column zooms around the fingers. */
@@ -345,7 +395,9 @@ private fun stepped(zoom:Float,step:Int)=(zoom*if(step>0)1.5f else 1/1.5f).let{i
     var pinch by remember{mutableFloatStateOf(1f)}
     var origin by remember{mutableStateOf(Offset.Zero)}
     var drift by remember{mutableStateOf(Offset.Zero)}
-    fun bound(v:Float,z:Float=committed)=if(z<=1f)0f else v.coerceIn(base-base*z,0f)
+    val most=with(density){Sheetful.roundToPx()}
+    fun paper()=minOf(base,most)
+    fun bound(v:Float,z:Float=committed)=(paper()*z).let{if(it<=base)(base-it)/2 else v.coerceIn(base-it,0f)}
     key(s.requestScroll){
         val state=rememberLazyListState(s.position)
         LaunchedEffect(state){
@@ -360,11 +412,11 @@ private fun stepped(zoom:Float,step:Int)=(zoom*if(step>0)1.5f else 1/1.5f).let{i
             }.collect{i->if(i!=null&&s.reader===b&&i!=s.position)s.jump(i,fromScroll=true)}
         }
         suspend fun commit(center:Offset,factor:Float,move:Offset=Offset.Zero){
-            val z=(committed*factor).coerceIn(1f,MaxZoom).let{if(it<1.03f)1f else it}
+            val z=(committed*factor).coerceIn(1f,MaxZoom).let{if(it<1.03f&&factor<1f)1f else it}
             val real=z/committed
             val anchor=center-move
             val item=state.layoutInfo.visibleItemsInfo.lastOrNull{it.offset<=anchor.y}
-            shift=bound(center.x-(anchor.x-shift)*real,z)
+            shift=bound(center.x-(anchor.x-bound(shift))*real,z)
             if(item!=null){
                 val into=((anchor.y-item.offset)/item.size.coerceAtLeast(1)).coerceIn(0f,1f)*item.size*real
                 state.requestScrollToItem(item.index,(into-center.y+state.layoutInfo.beforeContentPadding+state.layoutInfo.viewportStartOffset).roundToInt())
@@ -381,9 +433,24 @@ private fun stepped(zoom:Float,step:Int)=(zoom*if(step>0)1.5f else 1/1.5f).let{i
                 commit(Offset(base/2f,state.layoutInfo.viewportSize.height/2f),stepped(committed,step)/committed)
             }
         }
+        ScrollKeys(s,state)
         LaunchedEffect(Unit){snapshotFlow{s.zoom}.collect{if(it==1f&&committed!=1f&&pinch==1f){committed=1f;shift=0f}}}
         Box(Modifier.fillMaxSize().then(zoomActions(s)).clipToBounds().onSizeChanged{base=it.width.coerceAtLeast(1)}
         .pointerInput(state){
+            awaitPointerEventScope{
+                while(true){
+                    val e=awaitPointerEvent(PointerEventPass.Initial)
+                    if(e.type!=PointerEventType.Scroll)continue
+                    val c=e.changes.first()
+                    if(e.zooms()){
+                        val at=c.position
+                        val factor=wheelZoom(c.scrollDelta.y)
+                        c.consume()
+                        scope.launch{commit(at,factor)}
+                    }else if(c.scrollDelta.x!=0f&&committed>1f)shift=bound(bound(shift)-c.scrollDelta.x*s.wheel*density.density)
+                }
+            }
+        }.pointerInput(state){
             // Watch from outside the list. Two fingers belong to the pinch and a
             // sideways drag moves a zoomed column without stopping its scroll.
             awaitEachGesture{
@@ -403,7 +470,7 @@ private fun stepped(zoom:Float,step:Int)=(zoom*if(step>0)1.5f else 1/1.5f).let{i
                     }else if(!pinching && committed>1f){
                         val move=held.first().positionChange()
                         total+=move
-                        if(total.getDistance()>viewConfiguration.touchSlop)shift=bound(shift+move.x)
+                        if(total.getDistance()>viewConfiguration.touchSlop)shift=bound(bound(shift)+move.x)
                     }
                     if(pinching)event.changes.forEach{it.consume()}
                 }
@@ -422,8 +489,8 @@ private fun stepped(zoom:Float,step:Int)=(zoom*if(step>0)1.5f else 1/1.5f).let{i
                 items(b.count,key={it}){n->
                     val ratio=ratios[n]?:pdf.ratio(n)
                     val marks=pageMarks(s,b,n)
-                    fun toPage(at:Offset)=Offset((at.x-bound(shift))/(base*committed),at.y/(base*committed*ratio))
-                    PageImage(pdf,n,Modifier.fillMaxWidth().markActions(s,b,n).grabHandles(s,n){toPage(it)}.pointerInput(pdf,n,ratio){
+                    fun toPage(at:Offset)=Offset((at.x-bound(shift))/(paper()*committed),at.y/(paper()*committed*ratio))
+                    PageImage(pdf,n,Modifier.fillMaxWidth().markActions(s,b,n).grabHandles(s,n){toPage(it)}.mouseSelect(s,b,n){toPage(it)}.pointerInput(pdf,n,ratio){
                         detectTapGestures(onTap={at->pageTap(s,b,n,toPage(at))},onDoubleTap={at->
                             s.tick()
                             val item=state.layoutInfo.visibleItemsInfo.find{it.index==n}
@@ -431,13 +498,13 @@ private fun stepped(zoom:Float,step:Int)=(zoom*if(step>0)1.5f else 1/1.5f).let{i
                             scope.launch{commit(Offset(at.x,y),if(committed>1.02f)1/committed else 2.2f)}
                         },onLongPress={at->scope.launch{grabWord(s,b,n,toPage(at))}})
                     }.layout{m,c->
-                        val w=(c.maxWidth*committed).roundToInt()
+                        val w=(minOf(c.maxWidth,most)*committed).roundToInt()
                         val placed=m.measure(Constraints.fixed(w,(w*ratio).roundToInt().coerceAtLeast(1)))
                         layout(c.maxWidth,placed.height){placed.place(bound(shift).roundToInt(),0)}
                     },filter,visible={
                         val item=state.layoutInfo.visibleItemsInfo.find{it.index==n}
                         if(state.isScrollInProgress||pinch!=1f||item==null||item.size<=0)null else {
-                            val w=base*committed
+                            val w=paper()*committed
                             val h=item.size.toFloat()
                             val offset=item.offset-state.layoutInfo.viewportStartOffset
                             val screen=state.layoutInfo.viewportSize.height

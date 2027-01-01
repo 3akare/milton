@@ -1,5 +1,6 @@
 package milton
 
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -16,6 +17,13 @@ import milton.assets.*
 
 private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:List<androidx.compose.ui.geometry.Rect>)
 
+/** With a keyboard, a field is ready as soon as it opens. On a phone that would raise one over the page. */
+@Composable internal fun Modifier.typeAtOnce(s:State):Modifier {
+    if(!s.computer)return this
+    val focus=remember{androidx.compose.ui.focus.FocusRequester()}
+    LaunchedEffect(Unit){runCatching{focus.requestFocus()}}
+    return focusRequester(focus)
+}
 /** Search a PDF page by page, nearest pages first shown in page order. Results
  * appear as they are found and a new term cancels the old search. */
 @Composable internal fun PdfFind(s:State,b:Book,pdf:Pdf){
@@ -24,7 +32,7 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
     var checked by remember{mutableIntStateOf(0)}
     var readable by remember{mutableStateOf(false)}
     var done by remember{mutableStateOf(false)}
-    OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
+    OutlinedTextField(term,{term=it},Modifier.fillMaxWidth().typeAtOnce(s),placeholder={Text("Search text")},singleLine=true)
     LaunchedEffect(term){
         hits.clear()
         checked=0

@@ -1,10 +1,20 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
 plugins {
     kotlin("multiplatform") version "2.1.21"
     id("org.jetbrains.kotlin.plugin.compose") version "2.1.21"
     id("org.jetbrains.compose") version "1.8.2"
     id("com.android.application") version "8.7.2"
 }
+val edition="0.9"
 val rar=listOf("com.github.junrar:junrar:8.1.2","org.slf4j:slf4j-api:2.0.17")
+// The computer app brings one ONNX Runtime, with the voice. This is its Java side without five more copies.
+val scans by configurations.creating
+dependencies{scans("com.microsoft.onnxruntime:onnxruntime:1.28.0")}
+val scansJava=tasks.register<Jar>("scansJava"){
+    archiveBaseName="onnxruntime-java"
+    from({zipTree(scans.singleFile)}){exclude("ai/onnxruntime/native/**","META-INF/maven/**")}
+}
 // Reads saved web pages and mends broken EPUB chapters.
 val web="org.jsoup:jsoup:1.18.3"
 kotlin {
@@ -35,7 +45,17 @@ kotlin {
             implementation("com.tom-roush:pdfbox-android:2.0.27.0")
             rar.forEach{implementation(it)}
         }
-        val desktopMain by getting { dependencies { implementation(compose.desktop.currentOs);implementation("com.microsoft.onnxruntime:onnxruntime:1.28.0");implementation(web);rar.forEach{implementation(it)};markdown.forEach{implementation(it)} } }
+        val desktopMain by getting { dependencies {
+            implementation(compose.desktop.currentOs)
+            implementation(files(scansJava))
+            implementation(files(".voices/sherpa.jar"))
+            implementation("net.java.dev.jna:jna:5.17.0")
+            implementation("org.apache.pdfbox:pdfbox:2.0.35")
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
+            implementation(web)
+            rar.forEach{implementation(it)}
+            markdown.forEach{implementation(it)}
+        } }
     }
 }
 android {
@@ -57,7 +77,7 @@ android {
         checkDependencies = false
         lintConfig = file("lint.xml")
     }
-    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=9; versionName="0.9" }
+    defaultConfig { applicationId="app.readmilton.study"; minSdk=28; targetSdk=35; versionCode=9; versionName=edition }
     buildTypes {
         getByName("release") {
             isMinifyEnabled=true
@@ -68,16 +88,58 @@ android {
     compileOptions { sourceCompatibility=JavaVersion.VERSION_21; targetCompatibility=JavaVersion.VERSION_21 }
 }
 compose.resources { packageOfResClass="milton.assets" }
-compose.desktop { application { mainClass = "milton.DesktopKt" } }
+compose.desktop { application {
+    mainClass = "milton.DesktopKt"
+    // The voice's library is found beside the app.
+    jvmArgs("-Dmilton.version=$edition","-Djava.library.path=\$APPDIR/resources","-Xmx2g")
+    nativeDistributions {
+        targetFormats(TargetFormat.Msi,TargetFormat.Dmg,TargetFormat.Deb)
+        packageName="Milton"
+        packageVersion=edition+".0"
+        description="Read and listen to your own books"
+        vendor="Milton"
+        modules("java.naming","jdk.unsupported")
+        appResourcesRootDir=layout.projectDirectory.dir(".voices/desktop")
+        for((name,type) in listOf("pdf" to "application/pdf","epub" to "application/epub+zip","fb2" to "application/x-fictionbook+xml","cbz" to "application/vnd.comicbook+zip","cbr" to "application/vnd.comicbook-rar"))
+            fileAssociation(type,name,"Book")
+        windows{
+            iconFile=file("desktop/milton.ico")
+            menu=true;shortcut=true
+            // Needs no administrator. An update finds the old one by this ID.
+            perUserInstall=true
+            upgradeUuid="6f0d1b52-3a0c-4a86-9d5f-6b1c7a4de0f9"
+        }
+        macOS{
+            iconFile=file("desktop/milton.icns")
+            bundleID="app.readmilton.desktop"
+            // A Mac package refuses a version that starts with zero.
+            packageVersion="1"+edition.removePrefix("0")+".0"
+            minimumSystemVersion="14.0"
+        }
+        linux{iconFile=file("desktop/milton.png");menuGroup="Office"}
+    }
+    buildTypes.release.proguard{isEnabled=false}
+} }
 
 // Reading a scan runs apart: its native library and the one that draws the screens can crash in one process.
 val previewEyes=tasks.register<JavaExec>("previewEyes") {
     dependsOn("desktopMainClasses")
     val main=kotlin.targets["desktop"].compilations["main"]
-    classpath(main.output.allOutputs,main.runtimeDependencyFiles)
+    classpath(main.output.allOutputs,main.runtimeDependencyFiles,scans)
     mainClass.set("milton.PreviewKt")
     systemProperty("java.awt.headless","true")
     environment("MILTON_PART","eyes")
+}
+// The computer app's library, PDF engine, scan reader and voice together. Needs prepare-voices.py --desktop first.
+tasks.register<JavaExec>("tryComputer") {
+    dependsOn("desktopMainClasses")
+    val main=kotlin.targets["desktop"].compilations["main"]
+    classpath(main.output.allOutputs,main.runtimeDependencyFiles)
+    mainClass.set("milton.Trial")
+    val native=System.getProperty("os.name").let{if(it.startsWith("Windows"))"windows-x64" else if(it.startsWith("Mac"))"macos-arm64" else "linux-x64"}
+    systemProperty("java.library.path",file(".voices/desktop/$native").path)
+    systemProperty("milton.version",edition)
+    args((System.getenv("MILTON_TRIAL")?:"build/trial checks/fixtures/scan.pdf checks/fixtures/reading.txt checks/fixtures/paper.pdf").split(' '))
 }
 tasks.register<JavaExec>("previewMotion") {
     dependsOn(previewEyes)

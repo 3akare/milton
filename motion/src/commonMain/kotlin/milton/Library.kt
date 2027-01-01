@@ -137,7 +137,7 @@ import milton.assets.*
                             HorizontalDivider()
                             Spacer(Modifier.height(16.dp))
                             H("My collections",23)
-                            if(s.shelves.isEmpty())Text("To start one, tap ⋯ on a book, then Add to collection.",Modifier.padding(vertical=8.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)
+                            if(s.shelves.isEmpty())Text("To start one, ${if(s.computer)"click" else "tap"} ⋯ on a book, then Add to collection.",Modifier.padding(vertical=8.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)
                             s.shelves.forEach{name->Line(name,Res.drawable.icfolder){show("folder:"+name)}}
                         }
                     }else{

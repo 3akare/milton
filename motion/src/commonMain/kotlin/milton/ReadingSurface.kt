@@ -194,6 +194,7 @@ internal fun Modifier.pageTaps(s:State)=pointerInput(s){
                 if(i!=null && s.reader===b && positions[i]!=s.position)s.jump(positions[i],fromScroll=true)
             }
         }
+        ScrollKeys(s,state)
         LazyColumn(state=state,modifier=Modifier.fillMaxSize().pageTaps(s),
             contentPadding=PaddingValues(top=76.dp,bottom=148.dp),horizontalAlignment=Alignment.CenterHorizontally,
             verticalArrangement=Arrangement.spacedBy(8.dp)){
