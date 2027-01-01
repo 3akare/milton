@@ -4,7 +4,7 @@
 
 Android ships first. **v0.9 is the latest release.**
 
-**Roadmap.** 0.9 was published on 31 December 2026 and the owner has not tried it yet. **0.9 is everything except the cloud and the computer app:** the feedback on 0.8 ([plan](v0.9-plan.md)) and all the work proposed earlier for 0.9. The owner approved it on 30 December 2026: “Finish it all up.” [Books in the cloud](cloud-sync.md) and the computer app are parked until about 3 January 2027. Licences, upgrades, privacy and release checks are part of every release, not a version of their own.
+**Roadmap.** 0.9 was published on 31 December 2026. The owner tried it on 1 January 2027 and likes it. **0.9 is everything except the cloud and the computer app:** the feedback on 0.8 ([plan](v0.9-plan.md)) and all the work proposed earlier for 0.9. The owner approved it on 30 December 2026: “Finish it all up.” [Books in the cloud](cloud-sync.md) and the computer app are parked until about 3 January 2027. Licences, upgrades, privacy and release checks are part of every release, not a version of their own.
 
 ## Delivery tracker
 
@@ -17,7 +17,8 @@ States: **Queued**, **Ready**, **In progress**, **Blocked**, **Host verified**, 
 | Version | Done | Doing | To do |
 | --- | --- | --- | --- |
 | 0.8, feedback on 0.7 | Published. Every CI job passed. The owner tried it: looks good, audio still too slow and choppy | None | None. What is left moved to 0.9 |
-| 0.9, feedback on 0.8 | [Published](https://github.com/3akare/milton/releases/tag/v0.9). Every CI job passed ([record](cloud-build.md#verification-record-for-09)) | None | The owner tries it on their phone |
+| 0.9, feedback on 0.8 | [Published](https://github.com/3akare/milton/releases/tag/v0.9). Every CI job passed ([record](cloud-build.md#verification-record-for-09)) | None | None. The owner tried it: audio “really good” |
+| 0.9.1, feedback on 0.9 | None | None | PERF-3, VOICE-5, LIB-2 |
 | Parked | None | None | SYNC-1 to SYNC-3 |
 | 1.0, proposed | None | None | Parked: DESK-1 |
 | Every release | MIT licence, permanent signing key in CI | REL-1, REL-3 to REL-6 | The owner's phone test |
@@ -42,6 +43,14 @@ No row is Device verified.
 | UX-10 | Host verified | **A premium splash screen.** The owner called the old white disc “disgusting”. Now only the sharp Newsreader M on the page color, which lifts and fades into the library. | Seen on the owner’s phone in light and dark. |
 | DATA-2 | Done | **Backup and restore.** Built: one zip with every imported book, notes, highlights, places, collections and settings; merging adds and never removes; damaged, cut-short, foreign and newer files are refused ([format](architecture.md#backup-format)). Host checks pass in CI on 87f094b. The CI emulator restore step failed on 2f0bff4, 9d5562d and 87f094b. When Android’s file picker ignores the test script, the device check now warns **Not checked** and can still pass. | A CI run reports “Backup, uninstall and restore brought back all four books”, or the restore is done by hand on a device. A green run alone is not enough. Later: a large library and a cloud provider on a phone. |
 | REL-2 | Done | **v0.8 is [published](https://github.com/3akare/milton/releases/tag/v0.8)** from dc04c96. All four [CI jobs](https://github.com/3akare/milton/actions/runs/52825938994) passed. On the CI emulator, first sound came after 2.5 s, 9 sentences started in 40 s with the screen off, an update from v0.7 kept the book and page, and restore after a reinstall brought back all four books. | The owner tries it on their phone. |
+
+### 0.9.1: feedback on 0.9
+
+| ID | State | Scope and evidence | Exit check and next action |
+| --- | --- | --- | --- |
+| PERF-3 | Ready | **The first pages of a large PDF appear quickly.** Owner’s phone: even the first 10 pages took time. From reading the code, not measured: about a second after a book opens, Milton also starts reading the whole PDF’s text and loading the voice, while the pages are still being drawn. | Draw the pages first, then start the voice. Time the first 10 pages of a large PDF on the emulator before and after. |
+| VOICE-5 | Ready | **The voice is clear from the first word.** Owner’s phone: muffled at first, then clear. Likely cause, from the code: the first speech is made with 3 or 4 steps instead of 5, to be ready sooner, and is then saved that way. A phone speaker or earpiece waking up could also do it. | Make the opening at full quality when there is time before Play, and remake rough saved speech. Compare recordings. The owner listens. |
+| LIB-2 | Ready | **Milton’s own folder.** The owner’s idea: books in a `Milton` folder they can see, which outlives the app. Android lets an app see files that others put in a folder only after the reader approves it once. | One tap makes and links the folder. Imports are kept there too. Reinstall, approve, and the books come back. |
 
 ### 0.9: feedback on 0.8
 
