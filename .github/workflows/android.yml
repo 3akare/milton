@@ -1,0 +1,213 @@
+name: Android
+
+# A push that changes the app builds an APK and publishes it under Releases.
+# Push finished, locally checked work only: each failed or cancelled run emails the owner.
+on:
+  push:
+    branches: [main, 'claude/**']
+    # Guides never start a build. To publish without an app change, run this by hand with the box ticked.
+    paths: ['motion/**', '!motion/**/*.md']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish this build as v<version>
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}-${{ inputs.release || false }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    working-directory: motion
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - run: python3 checks/catalog.py
+      - run: sudo apt-get update -q && sudo apt-get install -yq fonts-dejavu-core
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            motion/.voices/reading-*.zip
+            motion/.voices/onnxruntime-*.aar
+          key: reading-${{ hashFiles('motion/prepare-voices.py') }}
+      - run: python3 prepare-voices.py --reading
+      - run: ./gradlew --max-workers=2 previewMotion
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: ui-review
+          path: motion/build/review/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      stable: ${{ steps.package.outputs.stable }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: '21', cache: gradle }
+      - name: Android SDK
+        run: |
+          yes 2>/dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            motion/.voices/sherpa-*.aar
+            motion/.voices/*.tbz
+            motion/.voices/reading-*.zip
+            motion/.voices/onnxruntime-*.aar
+          key: voices-${{ hashFiles('motion/prepare-voices.py') }}
+      - run: pip install --break-system-packages -q onnx==1.24.0 numpy==2.6.0
+      - run: python3 prepare-voices.py
+      - run: ./gradlew --max-workers=2 lintRelease assembleRelease
+      - name: Sign and verify
+        id: package
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MILTON_KEYSTORE_BASE64 }}
+          MILTON_KEYSTORE_PASSWORD: ${{ secrets.MILTON_KEYSTORE_PASSWORD }}
+          MILTON_KEY_ALIAS: ${{ secrets.MILTON_KEY_ALIAS || 'milton' }}
+        run: |
+          export MILTON_KEYSTORE="$RUNNER_TEMP/milton.keystore"
+          trap 'rm -f "$MILTON_KEYSTORE"' EXIT
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            stable=true; suffix=
+            printf %s "$KEYSTORE_BASE64" | base64 -d > "$MILTON_KEYSTORE"
+          else
+            stable=false; suffix=-temporary-key
+            echo "::warning::No signing secrets. This APK has a one-off key and cannot update another Milton install."
+            export MILTON_KEYSTORE_PASSWORD=temporary MILTON_KEY_ALIAS=milton
+            keytool -genkeypair -keystore "$MILTON_KEYSTORE" -storetype PKCS12 -storepass temporary \
+              -alias milton -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Milton temporary build'
+          fi
+          version=$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/outputs/apk/release/Milton-release-unsigned.apk \
+            | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+          apk="Milton-$version-${GITHUB_SHA::7}$suffix.apk"
+          mkdir -p build/dist
+          ./sign.sh "build/dist/$apk"
+          python3 checks/verify_package.py "build/dist/$apk"
+          # Only the permanent key can pass the release rules.
+          [ "$stable" = false ] || python3 checks/release.py "build/dist/$apk"
+          (cd build/dist && sha256sum "$apk" > "$apk.sha256")
+          { echo "version=$version"; echo "stable=$stable"; echo "apk=$apk"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.package.outputs.apk }}
+          path: motion/build/dist/
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error
+
+  # Drives the signed APK on an accelerated emulator. Results appear as annotations.
+  device:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: Milton-*, path: dist, merge-multiple: true }
+      - name: Start an emulator
+        run: checks/emulator.sh
+      - name: Open, swipe, listen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          apk=$(ls ../dist/*.apk motion/dist/*.apk dist/*.apk 2>/dev/null | head -1)
+          # The last release must update to this build. Forks have no key and skip it.
+          older=
+          case "$apk" in *temporary-key*) ;; *) gh release download v0.8 -p '*.apk' -O older.apk && older=older.apk;; esac
+          python3 checks/device.py "$apk" device $older || { echo "Emulator log"; tail -30 emulator.log; free -m; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: device-review
+          path: motion/device
+          if-no-files-found: ignore
+
+  # Damaged files, a 5,000-book shelf, interrupted work, memory and idle cost. It takes long, so it runs before
+  # a release or when a commit message says "[stress]".
+  stress:
+    needs: apk
+    if: contains(github.event.head_commit.message, '[stress]') || contains(github.event.head_commit.message, '[release]') || inputs.release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { part: [papers, long, listening, shelf] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: Milton-*, path: dist, merge-multiple: true }
+      - name: Start an emulator
+        run: checks/emulator.sh
+      - run: python3 checks/reliability.py --seed "$(ls ../dist/*.apk dist/*.apk 2>/dev/null | head -1)" --part ${{ matrix.part }}
+
+  # Pushes refresh one rolling test release, so its download link never changes.
+  # "[release]" in the commit message, or the manual tick box, also publishes v<version>.
+  release:
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.checks.result == 'success' && needs.device.result == 'success' && (needs.stress.result == 'success' || needs.stress.result == 'skipped') }}
+    needs: [checks, apk, device, stress]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: milton-release
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: Milton-*, path: dist, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.apk.outputs.version }}
+          STABLE: ${{ needs.apk.outputs.stable }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          TICKED: ${{ inputs.release || false }}
+        run: |
+          mkdir out
+          mv dist/*.apk out/Milton.apk
+          note="Milton $VERSION for Android 9 and newer. Built from $GITHUB_SHA."
+          note="$note
+
+          Milton's code is MIT. The voice is Supertonic 2 by Supertone, under the BigScience Open RAIL-M License, whose use restrictions apply to everyone who uses the voice. Its text and all other credits are inside the app package."
+          if [ "$STABLE" != true ]; then
+            note="$note
+
+          Signed with a one-off key. It cannot update another installed Milton, and removing an installed copy deletes its library and notes."
+          fi
+          # The guide's "What changed" list for this version, in plain words.
+          news=$(gh api "repos/$GH_REPO/contents/motion/README.md?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' | sed -n "/^## What changed in $VERSION$/,/^## /p" | sed '1d;$d' || true)
+          [ -z "$news" ] || note="$news
+
+          $note"
+          if [ "$TICKED" = true ] || [[ "$MESSAGE" == *"[release]"* ]]; then
+            if gh release view "v$VERSION" >/dev/null 2>&1; then
+              echo "::error::v$VERSION is already published. Raise versionCode and versionName first."
+              exit 1
+            fi
+            cp out/Milton.apk "Milton-$VERSION.apk"
+            gh release create "v$VERSION" "Milton-$VERSION.apk" --prerelease --target "$GITHUB_SHA" --title "Milton $VERSION" --notes "$note"
+          fi
+          gh release delete test --cleanup-tag --yes 2>/dev/null || true
+          gh release create test out/Milton.apk --prerelease --target "$GITHUB_SHA" --title "Latest test build ($VERSION)" --notes "$note"

@@ -23,6 +23,8 @@ internal class Layout(
     private val source=book.text
     private val marks=book.source?.marks.orEmpty()
     private val cache=mutableMapOf<Int,Leaf>()
+    private val kept=marks.filter{it.tag=="pre"}
+    private fun keeps(at:Int)=kept.any{at in it.start until it.end}
     private val breaks by lazy {
         // A title, subtitle and byline should stay together on the same leaf.
         val headings=marks.filter{it.tag.startsWith("h")}
@@ -51,6 +53,18 @@ internal class Layout(
         val leaf=withContext(Dispatchers.Default){measure(from)}
         if(from !in cache)keep(from,leaf)
     }
+    /** Prepare the page behind, measuring off the main thread like [warm]. */
+    suspend fun warmPrevious(from:Int,known:Int?){
+        if(from<=0)return
+        if(known!=null){warm(known);return}
+        var a=earlier(from)
+        while(true){
+            warm(a)
+            val leaf=page(a)
+            if(leaf.next>=from)return
+            a=leaf.next
+        }
+    }
     fun block(from:Int,stop:Int):Leaf=measure(from,stop-from,true)
     private fun measure(from:Int,window:Int=lookahead,continuous:Boolean=false):Leaf {
         val heading=if(from in breaks)marks.firstOrNull{
@@ -68,7 +82,11 @@ internal class Layout(
         var i=from
         while(i<limit){
             offsets[chars.length]=i
-            if(source[i].isWhitespace()){
+            if(source[i].isWhitespace() && kept.isNotEmpty() && keeps(i)){
+                // A page never opens with blank lines, but keeps its indentation.
+                if(chars.isNotEmpty()||source[i]!='\n')chars.append(source[i])
+                i++
+            }else if(source[i].isWhitespace()){
                 val start=i
                 var breaks=0
                 while(i<limit&&source[i].isWhitespace()){
@@ -109,11 +127,16 @@ internal class Layout(
                 val lo=boundary(maxOf(from,mark.start))
                 val hi=boundary(minOf(limit,mark.end))
                 if(lo>=hi)continue
+                if(mark.tag=="pre")continue
                 val span=when(mark.tag){
                     "strong","b" -> SpanStyle(fontWeight=FontWeight.Bold)
                     "em","i","blockquote" -> SpanStyle(fontStyle=FontStyle.Italic)
                     "sup","sub" -> SpanStyle(fontSize=style.fontSize*.7f,
                         baselineShift=if(mark.tag=="sup")BaselineShift.Superscript else BaselineShift.Subscript)
+                    "code" -> SpanStyle(fontFamily=FontFamily.Monospace,fontSize=style.fontSize*.84f,background=androidx.compose.ui.graphics.Color(0x1F808890))
+                    "t2" -> SpanStyle(fontFamily=news,fontSize=style.fontSize*1.26f,letterSpacing=(-.3).sp)
+                    "t3" -> SpanStyle(fontFamily=news,fontSize=style.fontSize*1.13f,letterSpacing=(-.2).sp)
+                    "t4","t5","t6" -> SpanStyle(fontWeight=FontWeight.Bold)
                     "small" -> SpanStyle(fontSize=style.fontSize*.86f)
                     "caps" -> SpanStyle(fontFeatureSettings="smcp")
                     "s","strike" -> SpanStyle(textDecoration=TextDecoration.LineThrough)
@@ -149,23 +172,32 @@ internal class Layout(
         }
         val cut=(end-start).coerceIn(0,chars.length)
         var next=if(cut==chars.length)limit else offsets[cut]
+        val reached=next
         while(next<source.length&&source[next].isWhitespace())next++
+        if(kept.isNotEmpty()&&next<source.length&&next>reached&&keeps(next-1)){
+            // Step back to the start of an indented line.
+            while(next>reached&&source[next-1]!='\n'&&source[next-1].isWhitespace())next--
+        }
         // A trailing newline would create a phantom empty line when the leaf is laid out again.
         while(end>start && text[end-1].isWhitespace())end--
         val visible=text.subSequence(0,end)
         val para=visible.text.indexOf("\n\n",start)
         return Leaf(visible,next.coerceAtLeast(from+1),start,if(para<0)end else para,offsets.copyOf(end-start+1),pictures)
     }
-    // On a cold resume or after changing type, work forward from a nearby break.
-    // A reflowed page can overlap the old anchor, but must never skip a passage.
-    fun previous(from:Int):Int{
-        if(from==0)return 0
+    private fun earlier(from:Int):Int{
         var a=maxOf(0,from-4800)
         if(a!=0){
             val boundary=source.indexOf(' ',a)
             if(boundary in a until (from-1))a=boundary+1
             if(source[a].isLowSurrogate())a--
         }
+        return a
+    }
+    // On a cold resume or after changing type, work forward from a nearby break.
+    // A reflowed page can overlap the old anchor, but must never skip a passage.
+    fun previous(from:Int):Int{
+        if(from==0)return 0
+        var a=earlier(from)
         while(true){
             val leaf=page(a)
             if(leaf.next>=from)return a

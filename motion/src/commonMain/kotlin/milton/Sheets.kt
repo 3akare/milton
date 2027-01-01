@@ -26,15 +26,17 @@ import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.*
 import milton.assets.*
 
+/** A row in a sheet or list. The chosen one carries a check. An arrow would promise another page, and
+ * every row here opens a sheet or acts at once. */
 @Composable internal fun Line(label:String,icon:DrawableResource?=null,checked:Boolean=false,fn:()->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=55.dp).press(label,.98f,action=fn),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
         if(icon!=null)Glyph(icon,21)
         Text(label,Modifier.weight(1f),fontSize=16.sp)
-        Glyph(if(checked)Res.drawable.iccheck else Res.drawable.icchevronright,19,muted)
+        if(checked)Glyph(Res.drawable.iccheck,19,muted)
     }
 }
-@Composable private fun Toggle(label:String,value:Boolean,fn:()->Unit){
+@Composable internal fun Toggle(label:String,value:Boolean,fn:()->Unit){
     val p=colors.current
     val t by animateFloatAsState(if(value)1f else 0f,if(moving.current)spring(.84f,710f) else snap())
     Row(Modifier.fillMaxWidth().heightIn(min=56.dp).semantics { role=Role.Switch;toggleableState=ToggleableState(value);stateDescription=if(value)"On" else "Off" }.press(label,.986f,action=fn),
@@ -47,17 +49,18 @@ import milton.assets.*
         }
     }
 }
-@Composable private fun Step(label:String,n:Int,change:(Int)->Unit){
+@Composable internal fun Step(label:String,n:Int,change:(Int)->Unit){
     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().padding(vertical=2.dp)){
         Text(label,Modifier.weight(1f))
         Row(Modifier.clip(CircleShape).background(colors.current.field),verticalAlignment=Alignment.CenterVertically){
             Tap(Res.drawable.icminus,"Decrease $label"){change(-1)}
-            Text(n.toString(),Modifier.width(34.dp),textAlign=TextAlign.Center)
+            Text(n.toString(),Modifier.widthIn(min=34.dp),textAlign=TextAlign.Center,maxLines=1,softWrap=false)
             Tap(Res.drawable.icplus,"Increase $label"){change(1)}
         }
     }
 }
-@Composable private fun Appearance(s:State){
+@Composable internal fun Themes(s:State){
+    Toggle("Use system theme",s.auto){val now=s.theme;if(s.auto)s.theme=now else s.auto=true;s.preferences()}
     Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         listOf("Light","Sepia","Dark","OLED").forEachIndexed{i,name->
             val bg=listOf(Color.White,Color(0xFFF7EBD1),Color(0xFF292B30),Color.Black)[i]
@@ -67,22 +70,38 @@ import milton.assets.*
                 .padding(4.dp).clip(RoundedCornerShape(13.dp)).background(bg).padding(vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
                 val ink=if(i<2)Color(0xFF17191C) else Color.White
                 Text("Aa",fontFamily=titleFont.current,fontSize=24.sp,color=ink)
-                Text(name,fontSize=12.sp,color=ink)
+                Text(name,fontSize=(12/(LocalDensity.current.fontScale/1.3f).coerceAtLeast(1f)).sp,color=ink,maxLines=1,softWrap=false)
             }
         }
     }
-    if(s.reader!=null&&s.reader?.pdf==null){
-        Step("Text size",s.size){s.size=(s.size+it).coerceIn(14,34);s.preferences()}
-        Step("Line spacing",s.spacing){s.spacing=(s.spacing+it).coerceIn(1,6);s.preferences()}
-        Step("Margins",s.margin){s.margin=(s.margin+4*it).coerceIn(12,48);s.preferences()}
-        Toggle("Sans serif",s.sans){s.sans=!s.sans;s.preferences()}
-    }
-    if(s.reader!=null)Toggle("Continuous scrolling",s.continuous){
-        s.continuous=!s.continuous;s.zoom=1f;s.clearSelection();s.preferences();s.tick()
-    }
+}
+@Composable internal fun Type(s:State){
+    Step("Text size",s.size){s.size=(s.size+it).coerceIn(14,34);s.preferences()}
+    Step("Line spacing",s.spacing){s.spacing=(s.spacing+it).coerceIn(1,6);s.preferences()}
+    Step("Margins",s.margin){s.margin=(s.margin+4*it).coerceIn(12,48);s.preferences()}
+    Toggle("Sans serif",s.sans){s.sans=!s.sans;s.preferences()}
+}
+@Composable internal fun Scrolling(s:State)=Toggle("Continuous scrolling",s.continuous){
+    s.continuous=!s.continuous;s.zoom=1f;s.clearSelection();s.preferences();s.tick()
+}
+@Composable internal fun Feel(s:State){
     Toggle("Reduce motion",s.reduce||s.systemReduce){if(!s.systemReduce){s.reduce=!s.reduce;s.preferences()}}
     if(s.systemReduce)Detail("Animations are disabled in system settings.")
     Toggle("Haptic feedback",s.feedback){s.feedback=!s.feedback;s.tick();s.preferences()}
+}
+/** What the open book can change without leaving it. [Settings] holds the same choices and the rest. */
+@Composable private fun Appearance(s:State){
+    Themes(s)
+    if(s.reader!=null&&s.reader?.pdf==null)Type(s)
+    s.reader?.takeIf{it.raw.isNotEmpty()}?.let{b->Toggle("Show Markdown source",s.source(b)){s.clearSelection();s.put("source:"+b.id,if(s.source(b))"" else "1");s.tick()}}
+    s.reader?.guess?.takeIf{it.isNotEmpty()}?.let{Hint("This file doesn’t say how its letters are stored. Milton reads it as $it.")}
+    if(s.reader?.pdf?.printed==true){
+        Toggle("Match pages to theme",s.tint){s.tint=!s.tint;s.preferences()}
+        if(s.theme==0)Detail("Choose Sepia, Dark or OLED to see tinted pages.")
+    }
+    s.reader?.let{b->if(b.kind in listOf("CBZ","CBR","EPUB","PDF"))Toggle("Pages turn right to left",s.rtl(b)){s.put("rtl:"+b.id,if(s.rtl(b))"0" else "1");s.tick()}}
+    if(s.reader!=null)Scrolling(s)
+    Feel(s)
 }
 @Composable internal fun Sheets(s:State){
     val show=s.panel!=null
@@ -104,7 +123,7 @@ import milton.assets.*
         val panel=s.panel?:held.value?:return@AnimatedVisibility
         val b=if(panel==Panel.Options||panel==Panel.Shelves||panel==Panel.Remove)s.selected else s.reader
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.BottomCenter){
-            Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(.78f).wrapContentHeight(Alignment.Bottom)
+            Column(Modifier.widthIn(max=550.dp).fillMaxWidth().fillMaxHeight(if(panel==Panel.Shelf).9f else .78f).wrapContentHeight(Alignment.Bottom)
                 .padding(10.dp).onSizeChanged{height=it.height.coerceAtLeast(1)}
                 // Track in the stationary parent coordinate space. The first pass lets
                 // a tap reach the handle, but takes over after downward touch slop.
@@ -157,74 +176,46 @@ import milton.assets.*
                         Box(Modifier.size(36.dp,4.dp).background(muted.copy(.32f),CircleShape))
                     }
                     val title=when(panel){
-                        Panel.Appearance,Panel.LibrarySettings->"Appearance"
+                        Panel.Appearance->"Appearance"
                         Panel.Options->b?.title.orEmpty()
-                        Panel.Storage->"Files & storage"
                         Panel.Remove->"Remove local copy?"
-                        Panel.Sort->"Library options"
+                        Panel.Sort->"Sort books"
                         Panel.Shelves->"Add to collection"
-                        Panel.History->"Reading history"
+                        Panel.Shelf->s.filter.removePrefix("folder:")
+                        Panel.Unshelve->"Delete “${s.filter.removePrefix("folder:")}”?"
+                        Panel.Sleep->"Stop reading after"
                         Panel.Find->"Find in book"
                         Panel.Contents->if(b?.pdf!=null)"Pages" else "Contents"
-                        Panel.Edit->"Page note"
-                        Panel.Notes->"Bookmarks & notes"
+                        Panel.Note->"Note"
+                        Panel.Notes->"Highlights & notes"
+                        Panel.Link->if(s.link?.web.isNullOrEmpty())"Note" else "Open this link?"
                     }
-                    Box(Modifier.padding(top=31.dp,bottom=8.dp)){H(title,24,1)}
+                    Box(Modifier.padding(top=31.dp,bottom=8.dp)){H(title,24,if(panel==Panel.Notes)2 else 1)}
                 }
                 key(panel){
                 Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()).padding(bottom=14.dp)){
                 when(panel){
-                    Panel.Appearance,Panel.LibrarySettings->Appearance(s)
+                    Panel.Appearance->Appearance(s)
                     Panel.Sort->{
-                        Detail("Sort by")
                         listOf("Recent","Title","Author").forEachIndexed{i,t->Line(t,checked=s.sort==i){s.sort=i;s.panel=null}}
-                        HorizontalDivider()
-                        if(s.addFolder!=null)Line("Files & storage",Res.drawable.icfolder){s.panel=Panel.Storage}
-                        Line("Appearance & motion",Res.drawable.icslidershorizontal){s.panel=Panel.LibrarySettings}
-                    }
-                    Panel.Storage->{
-                        val imported=s.books.count{it.cover==0}
-                        Detail("$imported imported  ·  ${s.bytes/1048576} MB of book files")
-                        Spacer(Modifier.height(14.dp))
-                        Text("Milton keeps a private copy of each import. Originals stay where they are.")
-                        Spacer(Modifier.height(14.dp))
-                        HorizontalDivider()
-                        if(s.folderName.isEmpty()){
-                            Line("Link a folder",Res.drawable.icfolder){s.addFolder?.invoke()}
-                            Detail("Milton checks the folder and its subfolders when you return to the app.")
-                        }else{
-                            Text(s.folderName,Modifier.padding(vertical=14.dp))
-                            Detail(s.scanInfo)
-                            if(!s.scanning){
-                                Line("Check for new books",Res.drawable.icsearch){s.scanFolder()}
-                                Line("Stop checking this folder",Res.drawable.icx){s.unlink()}
-                            }
-                        }
-                        Line("View imported books",Res.drawable.icbookopen){s.panel=null;s.tab=1;s.filter="My imports"}
                     }
                     Panel.Remove->if(b!=null){
                         Text("Remove “${b.title}” and its reading data from Milton? The original file will stay untouched.")
                         Line("Remove from Milton",Res.drawable.ictrash2){s.panel=null;s.removeBook(b)}
                         Line("Keep book"){s.panel=null}
                     }
-                    Panel.History->{
-                        val lookup=s.books.associateBy{it.id}
-                        val list=s.history.mapNotNull{lookup[it]}
-                        val seconds=list.sumOf{s.seconds(it)}
-                        Detail("${list.size} books  ·  ${seconds/3600} hr ${seconds/60%60} min read")
-                        if(list.isEmpty())Detail("Books will appear here when you open them.")
-                        list.take(100).forEach{book->
-                            Row(Modifier.fillMaxWidth().press(book.title){s.open(book)}.padding(vertical=10.dp),
-                                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
-                                Cover(book,Modifier.width(42.dp))
-                                Column(Modifier.weight(1f)){
-                                    H(book.title,19)
-                                    val time=s.seconds(book)
-                                    Detail("${s.progress(book)}%  ·  "+if(time<60)"$time sec" else "${time/60} min")
-                                }
-                                Glyph(Res.drawable.icchevronright,18)
-                            }
+                    Panel.Shelf->Shelf(s)
+                    Panel.Unshelve->{
+                        val label=s.filter.removePrefix("folder:")
+                        Text("Its books stay in Milton.")
+                        Line("Delete collection",Res.drawable.ictrash2){s.dropShelf(label);s.panel=null}
+                        Line("Keep collection"){s.panel=Panel.Shelf}
+                    }
+                    Panel.Sleep->s.talk?.let{talk->
+                        listOf("15 minutes","30 minutes","1 hour",if(talk.paged)"The end of this page" else "The end of this chapter").forEachIndexed{i,label->
+                            Line(label,checked=talk.nap==i+1){talk.sleep(i+1);s.panel=null}
                         }
+                        Line("Keep reading",checked=talk.nap==0){talk.sleep(0);s.panel=null}
                     }
                     Panel.Shelves->if(b!=null){
                         var name by remember(b){mutableStateOf("")}
@@ -240,38 +231,31 @@ import milton.assets.*
                     }
                     Panel.Options->if(b!=null){
                         Detail(b.author+"  ·  "+b.kind)
-                        Line("Read",Res.drawable.icbookopen){s.open(b)}
+                        if(s.within.isNotEmpty())Line("Remove from “${s.within}”",Res.drawable.icminus){
+                            s.put("shelf:${s.within}:"+b.id,"")
+                            s.tick()
+                            s.panel=Panel.Shelf
+                        }
                         Line("Add to collection",Res.drawable.icfolder){s.panel=Panel.Shelves}
                         val key="favorite"+b.id
                         val on=s.item(key)=="1"
                         Line(if(on)"Remove from favorites" else "Add to favorites",if(on)Res.drawable.icheartfilled else Res.drawable.icheart){s.toggle(key)}
-                        Line("Bookmarks & notes",Res.drawable.icbookmark){s.open(b,true)}
+                        Line("Highlights & notes",Res.drawable.icnotebookpen){s.open(b,true)}
                         if(b.cover==0)Line("Remove from Milton",Res.drawable.ictrash2){s.panel=Panel.Remove}
                     }
-                    Panel.Notes,Panel.Contents,Panel.Find->if(b!=null){
+                    Panel.Notes->if(b!=null)MarkList(s,b)
+                    Panel.Note->if(b!=null)NoteSheet(s,b)
+                    Panel.Contents,Panel.Find->if(b!=null&&b.pdf!=null&&panel==Panel.Find)PdfFind(s,b,b.pdf)
+                    else if(b!=null&&b.pdf!=null&&panel==Panel.Contents){
+                        Line("Highlights & notes",Res.drawable.icnotebookpen){s.panel=Panel.Notes}
+                        PdfContents(s,b,b.pdf)
+                    }else if(b!=null){
                         var term by remember(panel){mutableStateOf("")}
                         if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
-                        if(panel==Panel.Notes){
-                            Line("Edit note for ${b.label(s.position)}",Res.drawable.icpencil){s.editing=s.item("note"+b.key(s.position));s.panel=Panel.Edit}
-                            val pins=s.pins(b)
-                            if(pins.isNotEmpty())Detail("Saved passages")
-                            pins.forEach{pin->
-                                Row(verticalAlignment=Alignment.CenterVertically){
-                                    Column(Modifier.weight(1f).press("Return to passage"){
-                                        s.listen(pin.at,pin.start,false)
-                                    }.padding(vertical=10.dp)){
-                                        Text(pin.label,maxLines=2,overflow=TextOverflow.Ellipsis)
-                                        Detail(b.label(pin.at),12)
-                                    }
-                                    Tap(Res.drawable.icbookmarkfilled,"Remove passage"){s.pin(b,pin.at,pin.start,pin.label)}
-                                }
-                            }
-                            Detail("Saved pages")
-                        }else if(panel==Panel.Contents)Line("Bookmarks & notes",Res.drawable.icbookmark){s.panel=Panel.Notes}
+                        if(panel==Panel.Contents)Line("Highlights & notes",Res.drawable.icnotebookpen){s.panel=Panel.Notes}
                         val chapters=b.source?.chapters.orEmpty()
                         val hits=remember(b,panel,term){
                             when(panel){
-                                Panel.Notes->s.saved(b)
                                 Panel.Find->if(term.isBlank())emptyList() else buildList{
                                     var offset=0
                                     while(size<1000){
@@ -285,26 +269,8 @@ import milton.assets.*
                                     else List(b.count){b.offset(it)}
                             }
                         }
-                        if(hits.isEmpty() && !(panel==Panel.Notes&&s.pins(b).isNotEmpty()))Detail(if(panel==Panel.Notes)"Bookmark a page or add a note to save it here." else if(term.isEmpty())"Enter a word or phrase." else "No matches")
-                        if(b.pdf!=null&&panel==Panel.Contents){
-                            val slice=remember(s.page){mutableStateOf(s.page/9)}
-                            val first=slice.value*9
-                            Row(verticalAlignment=Alignment.CenterVertically){
-                                Tap(Res.drawable.icarrowleft,"Earlier thumbnails"){slice.value=maxOf(slice.value-1,0)}
-                                Detail("${first+1} – ${minOf(first+9,b.count)} of ${b.count}")
-                                Tap(Res.drawable.icarrowright,"Later thumbnails"){slice.value=minOf(slice.value+1,(b.count-1)/9)}
-                            }
-                            hits.drop(first).take(9).chunked(3).forEach{row->
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                    row.forEach{n->
-                                        Column(Modifier.weight(1f).press("Page ${n+1}"){s.move(n);s.panel=null}){
-                                            PdfView(b.pdf,n,160,Modifier.fillMaxWidth().height(100.dp))
-                                            Detail("Page ${n+1}")
-                                        }
-                                    }
-                                }
-                            }
-                        }else {
+                        if(hits.isEmpty())Detail(if(term.isEmpty())"Enter a word or phrase." else "No matches")
+                        run{
                             var batch by remember(panel,term){mutableStateOf(0)}
                             if(hits.size>40){
                                 Row(verticalAlignment=Alignment.CenterVertically){
@@ -316,22 +282,28 @@ import milton.assets.*
                             hits.drop(batch*40).take(40).forEach{n->
                                 val info=when(panel){
                                     Panel.Contents->chapters.find{it.start==n}?.title ?: if(n==0)"Beginning" else ""
-                                    Panel.Notes->s.item("note"+b.key(n))
                                     else->""
                                 }.ifBlank{if(b.pdf!=null)"" else b.text.substring(n,minOf(b.length,n+48)).trim().replace(Regex("\\s+")," ")}
                                 val label=if(panel==Panel.Contents&&chapters.isNotEmpty())info
                                     else b.label(n)+"   "+info.take(65)
                                 Line(label,checked=n==s.position){
-                                    s.jump(n,query=if(panel==Panel.Find)term else "")
+                                    s.leap(n,if(panel==Panel.Find)term else "")
                                     s.panel=null
                                 }
                             }
                         }
                     }
-                    Panel.Edit->if(b!=null){
-                        OutlinedTextField(s.editing,{s.editing=it.take(2000)},Modifier.fillMaxWidth(),minLines=3,maxLines=6,placeholder={Text("Write a thought…")})
-                        Line("Save note",Res.drawable.iccheck){s.put("note"+b.key(s.position),s.editing.trim());s.recordAnchor();s.panel=null;s.tick()}
-                        Line("Delete note",Res.drawable.ictrash2){s.put("note"+b.key(s.position),"");s.recordAnchor();s.panel=null}
+                    Panel.Link->s.link?.let{l->
+                        val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
+                        if(l.web.isNotEmpty()){
+                            Text(l.web,maxLines=6,overflow=TextOverflow.Ellipsis)
+                            Hint("This leaves Milton and may use the internet.")
+                            s.browse?.let{go->Line("Open outside Milton"){s.panel=null;go(l.web)}}
+                            Line("Copy link"){clipboard.setText(androidx.compose.ui.text.AnnotatedString(l.web));s.message="Copied";s.panel=null}
+                        }else if(b!=null){
+                            Text(remember(l,b){s.noteAt(b,l.to)},fontFamily=if(s.sans)androidx.compose.ui.text.font.FontFamily.SansSerif else prose.current,fontSize=17.sp,lineHeight=25.sp)
+                            Line("Go to this note"){s.panel=null;s.leap(l.to)}
+                        }
                     }
                 }
             }
@@ -340,3 +312,40 @@ import milton.assets.*
     }
     }
 }
+
+/** Books of one list, latest first: favorites, books with highlights or notes, or a collection. */
+@Composable private fun Shelf(s:State){
+    val label=s.filter.removePrefix("folder:").takeIf{s.filter.startsWith("folder:")}
+    val recent=remember(s.history){s.history.withIndex().associate{it.value to it.index}}
+    val list=s.books.filter{s.listed(it)}.sortedBy{recent[it.id]?:Int.MAX_VALUE}
+    if(list.isEmpty())Text(when(s.filter){
+        "Favorites"->"Tap ⋯ on a book, then Add to favorites."
+        "Highlights & notes"->"Hold a word in a book to highlight it or add a note."
+        else->"Tap ⋯ on a book, then Add to collection."
+    },Modifier.padding(vertical=8.dp),color=muted,fontSize=14.sp,lineHeight=20.sp)
+    list.take(300).forEach{book->
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.weight(1f).press(book.title){s.open(book,s.filter=="Highlights & notes")}.padding(vertical=10.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)){
+                Cover(book,Modifier.width(42.dp))
+                Column(Modifier.weight(1f)){
+                    H(book.title,19,2)
+                    Detail(listOfNotNull(book.author.takeIf{it.isNotBlank()&&it!="On this device"},s.progress(book).takeIf{it>0}?.let{"$it%"}).joinToString("  ·  ").ifEmpty{book.kind})
+                }
+            }
+            Tap(Res.drawable.icellipsis,"Options for "+book.title){s.selected=book;s.within=label.orEmpty();s.panel=Panel.Options}
+        }
+    }
+    if(label!=null){
+        var name by remember(label){mutableStateOf<String?>(null)}
+        HorizontalDivider(Modifier.padding(top=8.dp))
+        name?.let{text->
+            OutlinedTextField(text,{name=it.take(40)},Modifier.fillMaxWidth().padding(top=12.dp),singleLine=true,placeholder={Text("Collection name")})
+            if(text.isNotBlank())Line("Save name",Res.drawable.iccheck){s.filter="folder:"+s.renameShelf(label,text)}
+        }?:Line("Rename collection",Res.drawable.icpencil){name=label}
+        Line("Delete collection",Res.drawable.ictrash2){s.panel=Panel.Unshelve}
+    }
+}
+
+/** An explanation, always shown in full. */
+@Composable internal fun Hint(text:String)=Text(text,Modifier.padding(vertical=4.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)

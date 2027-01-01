@@ -83,7 +83,19 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
 @Composable internal fun Detail(t:String,n:Int=14){
     Text(t,fontSize=n.sp,lineHeight=(n+4).sp,color=muted,maxLines=2,overflow=TextOverflow.Ellipsis)
 }
-@Composable internal fun artwork(b:Book)=b.artwork?.let{remember(it){BitmapPainter(it)}}?:
+/** Load a cover when it first appears, then keep it in a bounded cache. */
+@Composable private fun coverImage(b:Book):ImageBitmap? {
+    if(b.cover!=0)return null
+    val (cache,load)=coverSource.current?:return null
+    var image by remember(b.id){mutableStateOf(cache.peek(b.id))}
+    if(image==null)LaunchedEffect(b.id){
+        val loaded=try{load(b.id)}catch(e:CancellationException){throw e}catch(_:Exception){null}
+        if(loaded!=null){cache.keep(b.id,loaded);image=loaded}
+    }
+    return image
+}
+internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->ImageBitmap?>?>{null}
+@Composable internal fun artwork(b:Book)=(b.artwork?:coverImage(b))?.let{remember(it){BitmapPainter(it)}}?:
     when(b.cover){
         1->Res.drawable.cover1;2->Res.drawable.cover2;3->Res.drawable.cover3
         4->Res.drawable.cover4;5->Res.drawable.cover5;6->Res.drawable.cover6;else->null
@@ -93,12 +105,45 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
     val image=artwork(b)
     val shape=RoundedCornerShape(3.dp,6.dp,6.dp,3.dp)
     Box(mod.aspectRatio(2/3f).shadow(5.dp,shape).clip(shape).background(Color(0xFF24405A))){
-        if(image!=null) Image(image,null,Modifier.fillMaxSize(),contentScale=if(b.artwork==null)ContentScale.Crop else ContentScale.Fit)
+        if(image!=null) Image(image,null,Modifier.fillMaxSize(),contentScale=if(b.cover!=0)ContentScale.Crop else ContentScale.Fit)
         else Column(Modifier.padding(8.dp),verticalArrangement=Arrangement.Center){
             Glyph(Res.drawable.icfiletext,24,Color.White)
             Text(b.title,color=Color.White,fontFamily=titleFont.current,fontSize=18.sp,maxLines=5)
         }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(.26f),.02f to Color.Transparent,.04f to Color.White.copy(.14f),.05f to Color.Black.copy(.2f),.08f to Color.Transparent)))
+    }
+}
+/** The share read, inside the ring that shows it. */
+@Composable internal fun Ring(n:Int){
+    val fraction by animateFloatAsState(n/100f,if(moving.current)tween(420) else snap())
+    val p=colors.current
+    // Grow with large text, up to a point, so the number always fits inside.
+    val scale=androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f,1.4f)
+    Box(Modifier.size((52*scale).dp).drawBehind{
+        val line=3.5.dp.toPx()
+        val at=Offset(line/2,line/2)
+        val area=androidx.compose.ui.geometry.Size(size.width-line,size.height-line)
+        drawArc(p.ink.copy(.13f),0f,360f,false,at,area,style=androidx.compose.ui.graphics.drawscope.Stroke(line))
+        if(fraction>0f)drawArc(p.accent,-90f,360*fraction,false,at,area,
+            style=androidx.compose.ui.graphics.drawscope.Stroke(line,cap=StrokeCap.Round))
+    },contentAlignment=Alignment.Center){
+        val fit=scale/androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val size=(if(n<100)17 else 15)*fit
+        // Text boxes leave uneven room above and below digits, so center the digits themselves.
+        Layout({
+            Text(n.toString(),fontSize=size.sp,fontWeight=FontWeight.Medium,maxLines=1,softWrap=false,
+                style=androidx.compose.ui.text.TextStyle(fontFeatureSettings="tnum"))
+            Text("%",fontSize=(8*fit).sp,fontWeight=FontWeight.Medium,color=muted,maxLines=1,softWrap=false)
+        },Modifier.fillMaxSize().clearAndSetSemantics{contentDescription="$n% read"}){parts,limits->
+            val (digits,sign)=parts.map{it.measure(androidx.compose.ui.unit.Constraints())}
+            val gap=1.dp.roundToPx()
+            val base=(limits.maxHeight/2f+size.sp.toPx()*.356f).toInt()
+            layout(limits.maxWidth,limits.maxHeight){
+                val left=(limits.maxWidth-digits.width-gap-sign.width)/2
+                digits.place(left,base-digits[androidx.compose.ui.layout.FirstBaseline])
+                sign.place(left+digits.width+gap,base-sign[androidx.compose.ui.layout.FirstBaseline])
+            }
+        }
     }
 }
 @Composable internal fun Progress(n:Int,width:Int){
@@ -111,6 +156,8 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
     }
 }
 @Composable internal fun Milton(s:State,import:()->Unit){
+    val dark=androidx.compose.foundation.isSystemInDarkTheme()
+    if(s.systemDark!=dark)s.systemDark=dark
     val dest=palettes[s.theme]
     @Composable fun tone(c:Color)=animateColorAsState(c,if(s.motion)tween(210) else snap()).value
     val palette=Palette(tone(dest.bg),tone(dest.ink),tone(dest.accent),tone(dest.glass),tone(dest.field))
@@ -118,7 +165,7 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
     val novel=FontFamily(Font(Res.font.novel))
     MaterialTheme(colorScheme=if(s.theme<2)lightColorScheme(primary=palette.accent) else darkColorScheme(primary=palette.accent)){
         CompositionLocalProvider(colors provides palette,LocalContentColor provides palette.ink,
-            moving provides s.motion,titleFont provides news,prose provides novel){
+            moving provides s.motion,coverSource provides s.loadCover?.let{s.covers to it},titleFont provides news,prose provides novel){
             BoxWithConstraints(Modifier.fillMaxSize().background(palette.bg).safeDrawingPadding().imePadding()){
                 val book=s.reader?:s.books.firstOrNull{it.id==s.recent&&!it.stub}
                 val layout=readingLayout(s,book)
@@ -193,7 +240,7 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
                     if(!s.motion)snap() else if(targetState)tween(95) else tween(120,delayMillis=35)
                 },label="Shelf visibility"){if(it)0f else 1f}
                 Box(Modifier.fillMaxSize().onGloballyPositioned{root.value=it.positionInRoot()}
-                    .graphicsLayer{alpha=maxOf(shelfAlpha,(pull/screenHeight*3f).coerceIn(0f,1f))}
+                    .graphicsLayer{alpha=maxOf(shelfAlpha,(pull/screenHeight*3f).coerceIn(0f,1f),s.leaving.coerceIn(0f,1f))}
                     .then(if(s.reader!=null)Modifier.clearAndSetSemantics{} else Modifier)){
                     Library(s,shelfBook,import)
                 }
@@ -205,7 +252,7 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
                         val painter=if(hasCover&&s.motion)artwork(book) else null
                         Box(Modifier.fillMaxSize().then(swipe).graphicsLayer{
                             val t=travel.coerceIn(0f,1f)
-                            val shrink=if(s.motion)(pull/screenHeight).coerceIn(0f,.28f) else 0f
+                            val shrink=if(s.motion)maxOf(pull/screenHeight,s.leaving*.12f).coerceIn(0f,.28f) else 0f
                             val partial=1f-t
                             val start=if(hasCover)rect!! else null
                             scaleX=(1f-(1f-(start?.width?.div(screenWidth)?:.95f))*partial)*(1f-shrink)
@@ -229,7 +276,7 @@ internal fun Modifier.press(desc:String,scale:Float=.94f,long:(()->Unit)?=null,a
                 }
                 Sheets(s)
                 if(s.message!=""){
-                    LaunchedEffect(s.message){ delay(2100);s.message="" }
+                    LaunchedEffect(s.message){ delay(maxOf(2100L,s.message.length*60L));s.message="" }
                     Text(s.message,Modifier.align(Alignment.BottomCenter).padding(16.dp,104.dp).frost().padding(18.dp,12.dp))
                 }
             }

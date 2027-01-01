@@ -11,10 +11,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.*
@@ -27,7 +29,10 @@ import kotlinx.coroutines.*
         if(s.motion)tween(180) else snap())
     val raw=s.item("ranges:"+b.id)
     val ranges=remember(raw,b){s.passages(b)}
-    val styled=remember(leaf,marker,ranges,s.match){
+    val held=s.selection?.takeIf{it in ranges}
+    val marks=remember(ranges,leaf,n){ranges.filter{it.end>n&&it.at<leaf.next}.map{s.mark(b,it)}}
+    val noted=marks.filter{it.passage!!.end<=leaf.next&&s.note(it).isNotBlank()}
+    val styled=remember(leaf,marker,ranges,held,s.match){
         buildAnnotatedString{
             append(leaf.content)
             if(marker.alpha>0 && leaf.paragraphEnd>leaf.prefix)
@@ -35,7 +40,7 @@ import kotlinx.coroutines.*
             ranges.filter{it.end>n&&it.at<leaf.next}.forEach{
                 val lo=leaf.local(it.at)
                 val hi=leaf.local(it.end)
-                if(hi>lo)addStyle(SpanStyle(background=Color(0x70F5B832)),lo,hi)
+                if(hi>lo)addStyle(SpanStyle(background=if(it==held)Color(0xB8F5B832) else Color(0x70F5B832)),lo,hi)
             }
             if(s.match.isNotEmpty()){
                 val hit=leaf.content.text.indexOf(s.match,leaf.prefix,true)
@@ -43,6 +48,18 @@ import kotlinx.coroutines.*
             }
         }
     }
+    val links=remember(b,leaf,n){b.source?.links.orEmpty().filter{it.end>n&&it.start<leaf.next}}
+    val linked=if(links.isEmpty())styled else remember(styled,links,p.accent){
+        buildAnnotatedString{
+            append(styled)
+            links.forEach{l->
+                val lo=leaf.local(l.start)
+                val hi=leaf.local(l.end)
+                if(hi>lo)addStyle(SpanStyle(color=p.accent),lo,hi)
+            }
+        }
+    }
+    val laid=remember(leaf){arrayOfNulls<TextLayoutResult>(1)}
     val width=with(LocalDensity.current){layout.width.toDp()}
     val pictureHeight=with(LocalDensity.current){(layout.height*.31f).toDp()}
     val loader=b.illustrate
@@ -60,27 +77,85 @@ import kotlinx.coroutines.*
             }
         }
     }
+    val density=LocalDensity.current
+    val night=p.bg.luminance()<.5f
+    fun spots(t:TextLayoutResult)=noted.mapIndexedNotNull{k,m->
+        val hi=leaf.local(m.passage!!.end)
+        val same=noted.take(k).count{it.passage!!.end==m.passage.end}
+        noteSpot(t,leaf.local(m.passage.at),hi,density)?.let{m to it.translate(same*it.width*1.2f,0f)}
+    }
     var range by remember(leaf,s.resetSelection){mutableStateOf(TextRange.Zero)}
     BasicTextField(
-        value=TextFieldValue(styled,selection=range),readOnly=true,
+        value=TextFieldValue(linked,selection=range),readOnly=true,
         onValueChange={field->
+            val had=!range.collapsed
             range=field.selection
             val lo=(range.min-leaf.prefix).coerceIn(0,leaf.offsets.lastIndex)
             val hi=(range.max-leaf.prefix).coerceIn(0,leaf.offsets.lastIndex)
             if(hi>lo&&leaf.offsets[hi]>leaf.offsets[lo]){
                 s.selection=Passage(leaf.offsets[lo],leaf.offsets[hi])
                 s.chrome=true
-            }else s.selection=null
+            }else if(had)s.selection=null // A tap also moves the cursor here, after it has chosen a highlight.
         },
         textStyle=layout.style.copy(color=p.ink),
-        modifier=Modifier.width(width)
+        onTextLayout={laid[0]=it},
+        modifier=Modifier.width(width).drawWithContent{
+            drawContent()
+            laid[0]?.let{t->spots(t).forEach{(_,r)->noteMark(r,if(night)markGlow else markInk)}}
+        }.then(if(links.isEmpty()&&marks.isEmpty())Modifier else Modifier.semantics{
+            customActions=marks.take(12).map{s.action(it)}+links.take(12).map{l->CustomAccessibilityAction("Open link: "+b.text.substring(l.start,l.end).trim().take(60)){s.follow(b,l);true}}
+        }.pointerInput(leaf,links,marks,noted){
+            // Runs after pageTaps sees the same touch, which then decides between a link and the controls.
+            awaitEachGesture{
+                val at=awaitFirstDown(false,PointerEventPass.Initial).position
+                val text=laid[0]?:return@awaitEachGesture
+                fun away(l:Link)=(leaf.local(l.start) until minOf(leaf.local(l.end),text.layoutInput.text.length)).minOfOrNull{i->
+                    val box=text.getBoundingBox(i)
+                    maxOf(box.left-at.x,at.x-box.right,box.top-at.y,at.y-box.bottom,0f)
+                }?:Float.MAX_VALUE
+                val near=links.map{it to away(it)}.minByOrNull{it.second}?.takeIf{it.second<10.dp.toPx()}
+                val i=text.getOffsetForPosition(at)
+                val line=text.getLineForVerticalPosition(at.y)
+                val inside=at.y in 0f..text.size.height.toFloat()&&at.x in text.getLineLeft(line)..text.getLineRight(line)
+                val own=if(!inside)null else marks.filter{m->i in leaf.local(m.passage!!.at) until leaf.local(m.passage.end)}
+                    .minByOrNull{it.passage!!.end-it.passage.at}
+                val flag=spots(text).map{(m,r)->m to (r.center-at).getDistance()}.minByOrNull{it.second}?.takeIf{it.second<20.dp.toPx()}
+                if(near!=null&&near.second==0f)s.under=near.first
+                else if(own!=null||flag!=null)s.touched=if(own==null||flag!=null&&flag.second<8.dp.toPx())flag?.first else own
+                else s.under=near?.first
+            }
+        })
     )
+}
+
+/** The marker sits in the space above the line, over the end of the passage. Letters
+ * there end below it, and those of the line above end higher up. */
+private fun noteSpot(t:TextLayoutResult,lo:Int,hi:Int,density:Density):Rect? {
+    val text=t.layoutInput.text
+    var i=minOf(hi,text.length)-1
+    while(i>lo&&text[i].isWhitespace())i--
+    if(i<lo)return null
+    val line=t.getLineForOffset(i)
+    val box=t.getBoundingBox(i)
+    return with(density){
+        val size=text.spanStyles.lastOrNull{i in it.start until it.end&&it.item.fontSize.isSpecified}?.item?.fontSize?:t.layoutInput.style.fontSize
+        val em=size.toPx()
+        val bottom=t.getLineBaseline(line)-em*.77f
+        val top=if(line==0)0f else t.getLineBaseline(line-1)+t.layoutInput.style.fontSize.toPx()*.25f
+        val h=(bottom-top).coerceIn(6.dp.toPx(),11.dp.toPx())
+        val w=h*1.4f
+        val x=if(t.getBidiRunDirection(i)==androidx.compose.ui.text.style.ResolvedTextDirection.Rtl)box.left else box.right
+        val left=(x-w*.2f).coerceIn(0f,maxOf(0f,t.size.width-w*.5f))
+        Rect(left,bottom-h,left+w,bottom)
+    }
 }
 
 // Observe short taps without stealing a drag, text selection or a long press.
 internal fun Modifier.pageTaps(s:State)=pointerInput(s){
     awaitEachGesture{
         val down=awaitFirstDown(false,PointerEventPass.Initial)
+        s.under=null
+        s.touched=null
         var tap=true
         do{
             val event=awaitPointerEvent(PointerEventPass.Initial)
@@ -89,45 +164,19 @@ internal fun Modifier.pageTaps(s:State)=pointerInput(s){
                 c.uptimeMillis-down.uptimeMillis>300)tap=false
         }while(event.changes.any{it.pressed})
         if(tap){
-            if(s.selection!=null)s.clearSelection() else s.chrome=!s.chrome
+            val link=s.under
+            val mark=s.touched
+            val b=s.reader
+            if(s.selection!=null)s.clearSelection()
+            else if(link!=null&&b!=null)s.follow(b,link)
+            else if(mark!=null)s.touch(mark)
+            else s.chrome=!s.chrome
         }
     }
 }
 
-internal fun Modifier.pinch(s:State)=pointerInput(s){
-    awaitEachGesture{
-        awaitFirstDown(false)
-        do{
-            val event=awaitPointerEvent(PointerEventPass.Initial)
-            if(event.changes.count{it.pressed}>=2){
-                val scale=event.calculateZoom()
-                if(scale.isFinite())s.zoom=(s.zoom*scale).coerceIn(1f,3f)
-                event.changes.forEach{it.consume()}
-            }
-        }while(event.changes.any{it.pressed})
-    }
-}
-
-@Composable internal fun FixedPage(s:State,pdf:Pdf,n:Int,viewport:Dp,continuous:Boolean){
-    val horizontal=rememberScrollState()
-    val vertical=rememberScrollState()
-    val zoom=s.zoom
-    val actions=Modifier.pointerInput(s,n){
-        detectTapGestures(onTap={s.chrome=!s.chrome},onDoubleTap={
-            s.zoom=if(s.zoom>1f)1f else 2f
-            s.tick()
-        },onLongPress={s.panel=Panel.Notes})
-    }
-    Box((if(continuous)Modifier.fillMaxWidth() else Modifier.fillMaxSize().verticalScroll(vertical).padding(vertical=70.dp))
-        .then(actions).horizontalScroll(horizontal),contentAlignment=Alignment.Center){
-        PdfView(pdf,n,if(zoom>1.18f)minOf(1850,pdf.baseWidth*2) else pdf.baseWidth,
-            Modifier.width(viewport*zoom).then(if(continuous)Modifier.heightIn(min=viewport*.85f) else Modifier))
-    }
-}
-
-@Composable internal fun Continuous(s:State,b:Book,layout:Layout?,viewport:Dp){
+@Composable internal fun Continuous(s:State,b:Book,layout:Layout){
     val positions=remember(b,s.requestScroll,layout){
-        if(b.pdf!=null)IntArray(b.count){it} else
             (b.starts.toList()+b.source?.chapters.orEmpty().map{it.start}+
                 b.source?.pictures.orEmpty().map{it.at}+s.position).distinct().sorted().toIntArray()
     }
@@ -145,15 +194,13 @@ internal fun Modifier.pinch(s:State)=pointerInput(s){
                 if(i!=null && s.reader===b && positions[i]!=s.position)s.jump(positions[i],fromScroll=true)
             }
         }
-        LazyColumn(state=state,modifier=Modifier.fillMaxSize().then(if(layout==null)Modifier.pinch(s) else Modifier.pageTaps(s)),
+        LazyColumn(state=state,modifier=Modifier.fillMaxSize().pageTaps(s),
             contentPadding=PaddingValues(top=76.dp,bottom=148.dp),horizontalAlignment=Alignment.CenterHorizontally,
-            verticalArrangement=Arrangement.spacedBy(if(layout!=null)8.dp else 4.dp)){
+            verticalArrangement=Arrangement.spacedBy(8.dp)){
             items(positions.size,key={positions[it]}){i->
                 val n=positions[i]
-                if(layout!=null){
-                    val leaf=remember(n,positions){layout.block(n,positions.getOrNull(i+1)?:b.length)}
-                    ReadText(s,b,leaf,layout,n)
-                }else FixedPage(s,checkNotNull(b.pdf),n,viewport,true)
+                val leaf=remember(n,positions){layout.block(n,positions.getOrNull(i+1)?:b.length)}
+                ReadText(s,b,leaf,layout,n)
             }
         }
     }

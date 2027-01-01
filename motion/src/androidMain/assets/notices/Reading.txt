@@ -1,23 +1,42 @@
-Milton 0.5 Android test build
+Milton for Android
+
+This file names what Milton includes. The licence files sit beside it.
+
+The voice: Supertonic 2, Supertone Inc.
+https://huggingface.co/Supertone/supertonic-2
+https://github.com/supertone-inc/supertonic
+Copyright (c) 2026 Supertone Inc. BigScience Open RAIL-M License, in OpenRAIL-M.txt.
+The voice has its own licence. It is not covered by the licence of Milton's code.
+If you use the voice or pass it on, its use restrictions apply to you. They are
+paragraph 5 and Attachment A of that licence. Pass the licence on with the voice.
+Modified twice. The sherpa-onnx authors converted it to int8:
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
+Milton then rearranged those files so that a phone needs less time for them. The steps are in
+motion/voice_fast.py in Milton's source. The voice itself was not trained further.
+Milton uses speaker 6. Everything Milton reads aloud is spoken by a machine, not a person.
+
+sherpa-onnx 2.0.4, the sherpa-onnx authors
+https://github.com/k2-fsa/sherpa-onnx/tree/v2.0.4
+Apache License 2.0. The libraries inside it are in SherpaNative.txt.
+
+ONNX Runtime 1.28.2, and its Java interface 1.28.0, Microsoft
+https://github.com/microsoft/onnxruntime
+MIT license, in ONNXRuntime.txt.
+Modified: the interface library names version 1.28.2 instead of 1.28.0, so that it finds the runtime above.
+
+The reader of scanned pages: PP-OCRv4 text detection and PP-OCRv3 Latin text recognition,
+PaddleOCR, PaddlePaddle authors
+https://github.com/PaddlePaddle/PaddleOCR
+Apache License 2.0, in Apache-2.0.txt. Converted to ONNX by the eSearch-OCR project:
+https://github.com/xushengfeng/eSearch-OCR/releases/tag/4.0.0
 
 PDFBox-Android 2.0.27.0, Tom Roush and Apache PDFBox contributors
 https://github.com/TomRoush/PdfBox-Android
 https://pdfbox.apache.org/
-Apache License 2.0
+Apache License 2.0. Its NOTICE and further licences are in PDFBox.txt.
+It includes Liberation Sans, digitized data copyright (c) 2010 Google Corporation,
+copyright (c) 2012 Red Hat, Inc., under the SIL Open Font License 1.1.
+Bouncy Castle 1.72 comes with it. See BouncyCastle.txt.
 
-sherpa-onnx v1.12.23, the sherpa-onnx authors
-https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.23
-Apache License 2.0. ONNX Runtime is separately covered by its MIT license.
-
-Kokoro-82M v1.0, hexgrad
-https://huggingface.co/hexgrad/Kokoro-82M
-Apache License 2.0. Int8 multilingual export and speaker embeddings from
-https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models
-The app selects af_heart and bm_george. Model data is bundled for local inference.
-
-eSpeak NG phoneme data and speech processing
-https://github.com/espeak-ng/espeak-ng
-https://github.com/k2-fsa/sherpa-onnx/tree/v1.12.23/cmake
-See GPL version 3 and the upstream notices. The speech model and library
-sources, archive identifiers and build procedure are listed in prepare-voices.py
-and SOURCES.md in the accompanying source tree.
+AndroidX, Jetpack Compose, Compose Multiplatform, Kotlin and kotlinx.coroutines
+Apache License 2.0, in Apache-2.0.txt.

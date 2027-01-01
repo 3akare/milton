@@ -27,19 +27,45 @@ internal interface Pdf {
     fun cached(index:Int,width:Int):ImageBitmap?=null
     suspend fun extract(index:Int):String=""
     suspend fun render(index:Int,width:Int):ImageBitmap
+    /** Page height over width. A guess is fine until the page has been opened. */
+    fun ratio(index:Int):Float=1.414f
+    /** Redraw part of a page, given as fractions, as if the page were [width] pixels wide. */
+    suspend fun tile(index:Int,box:androidx.compose.ui.geometry.Rect,width:Int):ImageBitmap?=null
+    /** False for comics and photographs, which should keep their own colors. */
+    val printed:Boolean get()=true
+    /** Positioned text in reading order. Null when a page has none or extraction is denied. */
+    suspend fun layer(index:Int):PageText?=null
+    /** A page analyzed earlier, without waiting. */
+    fun known(index:Int):PageText?=null
+    /** Heading.start holds the page index. */
+    suspend fun outline():List<Heading> = emptyList()
 }
+/** Speech and pin offsets at or above this refer to [PageText]. Smaller values
+ * were saved by 0.5 against its flat page text and are matched by their words. */
+internal const val PageAnchor=1_000_000
 
 internal data class Emphasis(val start:Int,val end:Int,val tag:String)
 internal data class Heading(val start:Int,val title:String)
 internal data class Illustration(val at:Int,val path:String,val description:String)
-internal class TextSource(val text:String,val marks:List<Emphasis> = emptyList(),val chapters:List<Heading> = emptyList(),val pictures:List<Illustration> = emptyList())
+internal class TextSource(val text:String,val marks:List<Emphasis> = emptyList(),val chapters:List<Heading> = emptyList(),val pictures:List<Illustration> = emptyList(),
+    /** Shown but not read aloud, such as listings and tables. */
+    val quiet:List<Passage> = emptyList(),
+    val links:List<Link> = emptyList())
+/** Tappable words. [to] is a place in the same book, or -1 when [web] has an address. */
+internal data class Link(val start:Int,val end:Int,val to:Int=-1,val web:String="")
 
 internal data class Book(
     val id:String, val title:String, val author:String, val cover:Int, val chapter:String,
     val pages:List<String>, val pdf:Pdf?=null,
     val source:TextSource?=null, val artwork:ImageBitmap?=null,
     val illustrate:(suspend (String)->ImageBitmap)?=null,
-    val indexedCount:Int=0,val indexedLength:Int=0
+    val indexedCount:Int=0,val indexedLength:Int=0,
+    /** The publisher says pages turn from right to left. */
+    val rtl:Boolean=false,
+    /** The file's own text, for a format that is written by hand. */
+    val raw:String="",
+    /** The language family assumed for a text file that does not say how it was written. */
+    val guess:String=""
 ) {
     val stub get()=indexedCount>0
     val count get()=if(stub)indexedCount else pdf?.count ?: pages.size
@@ -68,24 +94,9 @@ internal data class Book(
     fun label(position:Int)=if(pdf!=null)"Page ${position+1}" else "${position*100/length}%"
 
     val kind get()=if(cover==0)id.substringAfterLast('.', "txt").uppercase() else "Sample"
-    val wordCount by lazy{
-        var words=0
-        var gap=true
-        for(c in text){
-            if(gap&&!c.isWhitespace())words++
-            gap=c.isWhitespace()
-        }
-        words
-    }
-    fun remaining(at:Int):String {
-        if(pdf!=null)return "${count-at} pages left"
-        val end=source?.chapters?.firstOrNull{it.start>at}?.start?:length
-        val minutes=kotlin.math.ceil(wordCount*(end-at).toDouble()/length/220).toInt().coerceAtLeast(1)
-        return "≈ $minutes min left"+if(end!=length)" in chapter" else ""
-    }
 }
 
-internal enum class Panel { Appearance, Sort, Options, Notes, Edit, Contents, Find, LibrarySettings, Shelves, History, Storage, Remove }
+internal enum class Panel { Appearance, Sort, Options, Notes, Note, Contents, Find, Shelves, Shelf, Unshelve, Remove, Link, Sleep }
 internal data class Passage(val at:Int,val end:Int)
 internal class State(
     val load:(String)->String?={null},
@@ -94,26 +105,45 @@ internal class State(
 ) {
     private fun number(key:String,d:Int)=load(key)?.toIntOrNull()?:d
     val books=mutableStateListOf<Book>().apply { addAll(samples()) }
-    var folderName by mutableStateOf("")
+    /** Linked folders, as address to name. */
+    val folders=mutableStateMapOf<String,String>()
+    var backUp:(()->Unit)?=null
+    var version=""
+    var restore:()->Unit={}
+    /** A backup or restore in progress. */
+    var busy by mutableStateOf("")
+    var share:((String,String)->Unit)?=null
     var bytes by mutableLongStateOf(0L)
     var scanning by mutableStateOf(false)
     var scanInfo by mutableStateOf("")
     var addFolder:(()->Unit)?=null
     var scanFolder:()->Unit={}
-    var unlink:()->Unit={}
+    var unlink:(String)->Unit={}
     var removeBook:(Book)->Unit={}
     var hydrate:(Book,Boolean)->Unit={_,_->}
     var narrator:Narrator?=null
     var listening by mutableStateOf(false)
+    var talk:Talk?=null
+    /** Tells the platform what is being read, or null once listening ends. */
+    var announce:(Now?)->Unit={}
     var speakFrom by mutableIntStateOf(0)
     var playing by mutableStateOf(false)
-    fun listen(at:Int=position,line:Int?=null,autoplay:Boolean=true){
+    var speakHint=""
+    /** Where listening begins at [at]: the last sentence spoken there, or the top of the page. */
+    fun spot(b:Book,at:Int):Int {
+        if(b.pdf==null)return at
+        val saved=item("speech:"+b.id).split(':')
+        return if(saved.firstOrNull()==at.toString())saved.getOrNull(1)?.toIntOrNull()?:0 else 0
+    }
+    fun listen(at:Int=position,line:Int?=null,autoplay:Boolean=true,hint:String=""){
         val b=reader?:return
+        speakHint=hint
+        grab=null
+        held=null
         clearSelection()
         panel=null
         jump(at)
-        val saved=item("speech:"+b.id).split(':')
-        speakFrom=line?:if(b.pdf==null)at else if(saved.firstOrNull()==at.toString())saved.getOrNull(1)?.toIntOrNull()?:0 else 0
+        speakFrom=line?:spot(b,at)
         listening=true
         playing=autoplay
         chrome=true
@@ -140,14 +170,125 @@ internal class State(
         message=if(adding)"Passage saved" else "Passage removed"
         tick()
     }
+    var grab by mutableStateOf<Grab?>(null)
+    var held by mutableStateOf<Quad?>(null)
+    var found by mutableStateOf<Found?>(null)
+    fun quads(b:Book)=item("quads:"+b.id).lines().mapNotNull{Quad.parse(it)}
+    fun addQuad(b:Book,g:Grab):Quad {
+        val new=Quad.parse(Quad(g.page,g.rects,g.words.replace(Regex("\\s+")," ").take(400)).toString())!!
+        quads(b).firstOrNull{it.place==new.place}?.let{return it}
+        // Insert in reading order. Lines already saved are kept exactly as they are.
+        val lines=item("quads:"+b.id).lines().filter{it.isNotBlank()}
+        val before=lines.indexOfFirst{line->Quad.parse(line)?.let{it.page>g.page||it.page==g.page&&(it.first(g.text)?:0)>g.lo}==true}
+        put("quads:"+b.id,lines.toMutableList().apply{add(if(before<0)size else before,new.toString())}.joinToString("\n"))
+        return new
+    }
+    private fun Quad.first(text:PageText)=rects.first().let{text.nearest(androidx.compose.ui.geometry.Offset(it.left,it.center.y))}
+
+    /** The highlight whose note is open, and whether the keyboard should come up. */
+    var noting by mutableStateOf<Mark?>(null)
+    var typing=false
+    fun mark(b:Book,p:Passage)=Mark(p.at,if(b.stub||b.pdf!=null)"" else tidy(b.text.substring(p.at,p.end)),"note${b.id}#${p.at}-${p.end}",passage=p)
+    fun mark(b:Book,q:Quad)=Mark(q.page,q.label,"note${b.id}#${q.place}",quad=q)
+    private fun tidy(s:String)=s.trim().replace(Regex("\\s+")," ")
+    fun note(m:Mark)=item(m.key)
+    fun putNote(m:Mark,text:String)=put(m.key,text.ifBlank{""})
+    fun openNote(m:Mark,type:Boolean){noting=m;typing=type;panel=Panel.Note}
+    /** A tap on a highlight opens its note, or offers to remove it when there is none. */
+    fun touch(m:Mark){
+        if(note(m).isNotBlank())openNote(m,false)
+        else{
+            selection=m.passage
+            held=m.quad
+            chrome=true
+        }
+    }
+    /** Highlight exactly what is selected, or find the highlight that is already there. */
+    fun highlight(b:Book):Mark? {
+        selection?.let{p->
+            if(p !in passages(b))put("ranges:"+b.id,(item("ranges:"+b.id).split(',').filter{it.isNotBlank()}+"${p.at}-${p.end}").joinToString(","))
+            return mark(b,p)
+        }
+        grab?.let{return mark(b,addQuad(b,it))}
+        return held?.let{mark(b,it)}
+    }
+    /** Removes a highlight and its note together. */
+    fun unmark(b:Book,m:Mark){
+        m.passage?.let{p->put("ranges:"+b.id,item("ranges:"+b.id).split(',').filter{it!="${p.at}-${p.end}"}.joinToString(","))}
+        m.quad?.let{q->put("quads:"+b.id,item("quads:"+b.id).lines().filter{Quad.parse(it)?.place!=q.place}.joinToString("\n"))}
+        put(m.key,"")
+        tick()
+    }
+    /** Highlights, pins, bookmarks, and the page notes and paragraph highlights of earlier builds. */
+    fun entries(b:Book):List<Entry> {
+        val list=mutableListOf<Entry>()
+        val fixed=b.pdf!=null||b.stub
+        passages(b).forEach{val m=mark(b,it);list.add(Entry(it.at,it.at,m.words,"",note(m),m))}
+        quads(b).forEachIndexed{i,q->
+            val m=mark(b,q)
+            list.add(Entry(q.page,b.pdf?.known(q.page)?.let{q.first(it)}?:i,q.label,"",note(m),m))
+        }
+        pins(b).forEach{list.add(Entry(it.at,if(b.pdf!=null)it.start%PageAnchor else it.at,it.label,"Listening",pin=it))}
+        saved(b).forEach{at->
+            val key=b.key(at)
+            fun opening(max:Int)=if(fixed)"" else tidy(b.text.substring(at,(b.text.indexOf("\n\n",at).let{if(it<0)b.length else it}).coerceIn(at,minOf(b.length,at+max))))
+            if(item("bookmark$key")=="1")list.add(Entry(at,-1,opening(90),"Bookmark",key="bookmark$key"))
+            if(item("note$key").isNotBlank())list.add(Entry(at,-1,"","Page note",item("note$key"),key="note$key"))
+            if(item("highlight$key")=="1")list.add(Entry(at,at,opening(400),"Paragraph",key="highlight$key"))
+        }
+        return list.sortedWith(compareBy({it.at},{it.sub}))
+    }
+    fun remove(b:Book,e:Entry){
+        if(e.mark!=null)unmark(b,e.mark)
+        else if(e.pin!=null)pin(b,e.pin.at,e.pin.start,e.pin.label)
+        else{
+            put(e.key,"")
+            recordAnchor(e.at)
+            tick()
+        }
+    }
+    /** Where the reader was before a jump from Contents, search or the slider. */
+    var origins by mutableStateOf<Int?>(null)
+    fun leap(pos:Int,query:String=""){
+        val before=position
+        jump(pos,query=query)
+        origins=if(position==before)null else before
+    }
+    /** Changes with every open or back, so slow work can tell it is out of date. */
+    var visit=0
+        private set
+    var zoomStep by mutableIntStateOf(0)
+    var lastFind=""
+    private var words:Pair<String,MutableMap<Int,String>>?=null
+    /** Plain text of pages already searched, kept for the current book only. */
+    fun pageWords(b:Book)=words?.takeIf{it.first==b.id}?.second?:mutableMapOf<Int,String>().also{words=b.id to it}
+    var tint by mutableStateOf(load("tint")=="true")
+    var loadCover by mutableStateOf<(suspend (String)->ImageBitmap?)?>(null)
+    /** Progress of a system back gesture, so the page can lean out before it leaves. */
+    var leaving by mutableFloatStateOf(0f)
+    val covers=Covers()
     var selected by mutableStateOf<Book?>(null)
     var recent by mutableStateOf(load("recent")?:"2701")
     var reader by mutableStateOf<Book?>(null)
     var panel by mutableStateOf<Panel?>(null)
+    /** The button chosen in the dock: library, collections or settings. */
     var tab by mutableStateOf(0)
+    val settings get()=tab==2
     var query by mutableStateOf("")
     var sort by mutableStateOf(0)
+    /** The list that [Panel.Shelf] shows: "Favorites", "Highlights & notes" or a collection as "folder:name". */
     var filter by mutableStateOf("")
+    /** The collection a book's menu was opened from, or empty. */
+    var within by mutableStateOf("")
+    var searching by mutableStateOf(false)
+    /** Show a Markdown file as it was written. */
+    fun source(b:Book)=b.raw.isNotEmpty()&&item("source:"+b.id)=="1"
+    fun search(on:Boolean){searching=on;query="";if(on)tab=0}
+    fun listed(b:Book)=when(filter){
+        "Favorites"->item("favorite"+b.id)=="1"
+        "Highlights & notes"->hasMarks(b)
+        else->item("shelf:"+filter.removePrefix("folder:")+":"+b.id)=="1"
+    }
     var position by mutableStateOf(0)
         private set
     val page get()=reader?.section(position)?:0
@@ -158,7 +299,13 @@ internal class State(
     var size by mutableStateOf(number("size",20))
     var spacing by mutableStateOf(number("spacing",3))
     var margin by mutableStateOf(number("margin",24))
-    var theme by mutableStateOf(number("theme",0))
+    private var chosen by mutableStateOf(number("theme",0))
+    /** Follow Android's light or dark setting until a theme is picked. */
+    var auto by mutableStateOf(load("auto")?.let{it=="true"}?:(chosen==0))
+    var systemDark by mutableStateOf(false)
+    var theme:Int
+        get()=if(auto){if(systemDark)2 else 0} else chosen
+        set(value){auto=false;chosen=value}
     var sans by mutableStateOf(load("sans")=="true")
     var reduce by mutableStateOf(load("reduce")=="true")
     var feedback by mutableStateOf(load("feedback")!="false")
@@ -175,25 +322,31 @@ internal class State(
     var resetSelection by mutableIntStateOf(0)
     var requestScroll by mutableIntStateOf(0)
     fun clearSelection(){selection=null;resetSelection++}
-    fun savePassage(){
-        val b=reader?:return
-        val range=selection?:return
-        val key="ranges:"+b.id
-        val entries=passages(b)
-        val next=if(range in entries)entries-range else entries+range
-        put(key,next.joinToString(","){"${it.at}-${it.end}"})
-        message=if(range in entries)"Highlight removed" else "Highlighted"
-        clearSelection()
-        tick()
-    }
     fun passages(b:Book)=item("ranges:"+b.id).split(',').mapNotNull{entry->
         val at=entry.substringBefore('-').toIntOrNull()
         val end=entry.substringAfter('-').toIntOrNull()
         if(at!=null&&end!=null&&at>=0&&end in at+1..b.length)Passage(at,end) else null
     }
     val shelves get()=item("shelves").lines().filter{it.isNotBlank()}
+    private fun shelfName(name:String)=name.trim().replace("\\s+".toRegex()," ").take(40)
+    /** Take a collection away. Its books stay in the library. */
+    fun dropShelf(label:String){
+        put("shelves",(shelves-label).joinToString("\n"))
+        books.forEach{if(item("shelf:$label:"+it.id).isNotEmpty())put("shelf:$label:"+it.id,"")}
+        tick()
+    }
+    fun renameShelf(label:String,name:String):String {
+        val next=shelfName(name)
+        if(next.isEmpty()||next==label)return label
+        val held=books.filter{item("shelf:$label:"+it.id)=="1"}
+        // A name already in use joins the two.
+        put("shelves",shelves.map{if(it==label)next else it}.distinct().joinToString("\n"))
+        held.forEach{put("shelf:$label:"+it.id,"");put("shelf:$next:"+it.id,"1")}
+        tick()
+        return next
+    }
     fun addShelf(name:String,b:Book){
-        val label=name.trim().replace("\\s+".toRegex()," ").take(40)
+        val label=shelfName(name)
         if(label.isEmpty())return
         if(label !in shelves)put("shelves",(shelves+label).joinToString("\n"))
         put("shelf:$label:"+b.id,"1")
@@ -205,7 +358,6 @@ internal class State(
     }
     fun seconds(book:Book)=item("seconds:"+book.id).toIntOrNull()?:0
     val motion get()=!reduce&&!systemReduce
-    var editing by mutableStateOf("")
     private val cache=mutableStateMapOf<String,String>()
     fun item(key:String)=cache[key]?:load(key).orEmpty()
     fun put(key:String,s:String){
@@ -241,7 +393,7 @@ internal class State(
         val b=reader?:return
         if(!viaTurn)turns.clear()
         if(pos!=position)direction=if(pos>position)1 else -1
-        if(!fromScroll){requestScroll++;clearSelection()}
+        if(!fromScroll){requestScroll++;clearSelection();grab=null;held=null;found=null}
         position=pos.coerceIn(0,b.length-1)
         match=query
         if(!fromScroll)zoom=1f
@@ -250,9 +402,13 @@ internal class State(
         if(position==0)put("done:"+b.id,"")
     }
     fun open(b:Book,notes:Boolean=false) {
+        visit++
+        origins=null
+        if(b.id!=reader?.id&&b.id!=recent)lastFind=""
         if(b.stub){panel=null;hydrate(b,notes);return}
         if(listening)endListening()
         panel=null
+        if(settings)tab=0
         origin=coverBounds[b.id]
         put("history",(listOf(b.id)+(history-b.id)).take(500).joinToString(","))
         recent=b.id
@@ -264,36 +420,93 @@ internal class State(
         if(notes)panel=Panel.Notes
     }
     fun hasMarks(b:Book):Boolean{
-        if(item("pins:"+b.id).isNotEmpty()||item("ranges:"+b.id).isNotEmpty()||item("anchors:"+b.id).isNotEmpty())return true
+        if(item("quads:"+b.id).isNotEmpty()||item("pins:"+b.id).isNotEmpty()||item("ranges:"+b.id).isNotEmpty()||item("anchors:"+b.id).isNotEmpty())return true
         return (0 until b.count).any{annotated("${b.id}:$it")}
     }
+    /** Places with a bookmark, or with a page note or paragraph highlight from earlier builds. */
     fun saved(b:Book):List<Int> {
         val legacy=(0 until b.count).asSequence().filter{n->annotated("${b.id}:$n")}.map{b.offset(it)}
-        return (legacy+passages(b).map{it.at}+item("anchors:"+b.id).split(',').asSequence().mapNotNull{it.toIntOrNull()}
+        return (legacy+item("anchors:"+b.id).split(',').asSequence().mapNotNull{it.toIntOrNull()}
             .filter{it in 0 until b.length && annotated(b.key(it))}).distinct().sorted().toList()
     }
-    fun recordAnchor(){
+    /** Titles whose files have gone. Importing the same file brings back its notes. */
+    var lost by mutableStateOf<List<String>>(emptyList())
+    var audioBytes by mutableLongStateOf(0L)
+    var clearAudio:()->Unit={}
+    fun rtl(b:Book)=item("rtl:"+b.id).let{if(it.isEmpty())b.rtl else it=="1"}
+    var browse:((String)->Unit)?=null
+    var link by mutableStateOf<Link?>(null)
+    /** The link under a finger that has just gone down. */
+    var under:Link?=null
+    /** The highlight or note marker under it. */
+    var touched:Mark?=null
+    fun follow(b:Book,l:Link){
+        val words=b.text.substring(l.start,l.end).trim()
+        // A short mark such as 12, [3] or * leads to a note. Show it without leaving the page.
+        val mark=words.length<=6&&words.any{it.isDigit()||it in "*†‡§¶"}&&words.none{it.isLetter()}
+        if(l.to<0||mark&&l.to>l.end){link=l;panel=Panel.Link}
+        else leap(l.to)
+    }
+    fun noteAt(b:Book,at:Int):String {
+        var end=at
+        while(end<b.length){
+            val stop=b.text.indexOf("\n\n",end).let{if(it<0)b.length else it}
+            end=stop
+            while(end<b.length&&b.text[end].isWhitespace())end++
+            // A number alone on its line belongs to the paragraph after it.
+            if(b.text.substring(at,stop).count{it.isLetter()}>2||end>=b.length||stop-at>1200)return b.text.substring(at,minOf(stop,at+1200)).trim()
+        }
+        return b.text.substring(at).trim()
+    }
+    /** Every note and highlight in one book, as Markdown. */
+    fun written(b:Book)=buildString{
+        append("# ${b.title}\n")
+        if(b.author.isNotBlank()&&b.author!="On this device")append("${b.author}\n")
+        fun quote(at:Int,words:String,note:String=""){
+            append("\n**${b.label(at)}**\n")
+            if(words.isNotBlank())append("\n> ${words.trim().replace(Regex("\\s+")," ")}\n")
+            if(note.isNotBlank())append("\n${note.trim()}\n")
+        }
+        val (pages,marks)=entries(b).partition{it.kind=="Bookmark"}
+        marks.forEach{quote(it.at,it.words,it.note)}
+        if(pages.isNotEmpty())append("\nBookmarks: "+pages.joinToString(", "){b.label(it.at)}+"\n")
+    }
+    fun recordAnchor(at:Int=position){
         val b=reader?:return
-        if(b.offset(page)==position)return
+        if(b.offset(b.section(at))==at)return
         val key="anchors:"+b.id
         val positions=item(key).split(',').filter{it.isNotEmpty()}.toMutableSet()
-        if(annotated(b.key(position)))positions.add(position.toString()) else positions.remove(position.toString())
+        if(annotated(b.key(at)))positions.add(at.toString()) else positions.remove(at.toString())
         put(key,positions.joinToString(","))
     }
     fun back(){
+        visit++
         when {
+            panel==null&&(selection!=null||grab!=null||held!=null) -> {clearSelection();grab=null;held=null}
             panel!=null -> panel=null
             listening -> endListening()
             reader!=null -> reader=null
-            tab==1 && filter!="" -> filter=""
-            else -> {tab=0;query=""}
+            searching -> search(false)
+            else -> tab=0
         }
     }
     fun preferences(){
-        mapOf("theme" to theme,"size" to size,"margin" to margin,"spacing" to spacing,
-            "continuous" to continuous,"feedback" to feedback,"reduce" to reduce,"sans" to sans).forEach{(k,v)->save(k,v.toString())}
+        mapOf("auto" to auto,"theme" to theme,"size" to size,"margin" to margin,"spacing" to spacing,
+            "continuous" to continuous,"feedback" to feedback,"reduce" to reduce,"sans" to sans,"tint" to tint).forEach{(k,v)->save(k,v.toString())}
     }
     fun annotated(key:String)=item("note$key").isNotEmpty()||item("highlight$key")=="1"||item("bookmark$key")=="1"
+}
+
+/** Decoded cover thumbnails. Bounded, so a large shelf costs no more than a small one. */
+internal class Covers(private val limit:Int=60){
+    private val images=LinkedHashMap<String,ImageBitmap>()
+    fun peek(id:String)=images[id]
+    fun keep(id:String,image:ImageBitmap){
+        images.remove(id)
+        while(images.size>=limit)images.remove(images.keys.first())
+        images[id]=image
+    }
+    fun drop(id:String){images.remove(id)}
 }
 
 internal suspend fun Pdf.warm(index:Int){

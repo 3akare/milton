@@ -10,8 +10,9 @@ import java.util.zip.ZipFile
 import app.readmilton.study.readBounded
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.*
@@ -82,11 +83,11 @@ private fun checkAnchors(){
     restored.continuous=true
     restored.preferences()
     restored.selection=Passage(3,28)
-    restored.savePassage()
+    restored.highlight(b)
     val next=fresh()
     check(next.shelves==listOf("Weekend") && next.item("shelf:Weekend:"+b.id)=="1")
     check(next.continuous && next.seconds(b)==79 && next.history.first()==b.id)
-    check(next.passages(b)==listOf(Passage(3,28)) && 3 in next.saved(b))
+    check(next.passages(b)==listOf(Passage(3,28)) && next.entries(b).first{it.at==3}.words==b.text.substring(3,28).trim())
     println("Collection membership, reading history, scrolling preference and highlights persisted")
     println("Legacy locations and precise bookmarks survived a restart")
 }
@@ -123,6 +124,24 @@ private fun checkFlow(book:Book,measurer:TextMeasurer,font:FontFamily){
     }
 }
 
+/** Runs the interface on the thread that draws it, as Android does. A timer that resumed
+ * elsewhere could change state in the middle of a frame, or leave a check waiting forever. */
+internal class OneThread:CoroutineDispatcher(){
+    private val queue=java.util.concurrent.LinkedBlockingQueue<Runnable>()
+    override fun dispatch(context:kotlin.coroutines.CoroutineContext,block:Runnable){queue.add(block)}
+    /** Run what is ready, and wait up to [patience] ms for more. */
+    fun pump(patience:Long=0){
+        while(true)(if(patience>0)queue.poll(patience,java.util.concurrent.TimeUnit.MILLISECONDS) else queue.poll())?.run()?:return
+    }
+}
+
+/** A PDF of plain page texts. "!" cannot be read. [gate] may hold a page back. */
+private fun pages(vararg text:String,gate:suspend (Int)->Unit={}):Pdf=object:Pdf{
+    override val count=text.size
+    override suspend fun render(index:Int,width:Int)=ImageBitmap(100,140)
+    override suspend fun extract(index:Int):String{gate(index);check(text[index]!="!");return text[index]}
+}
+
 /** Renders the shared screen with a controlled frame clock and simulated taps. */
 fun main(){
     if(System.getenv("MILTON_LAYOUT_REVIEW")=="1"){
@@ -130,13 +149,36 @@ fun main(){
         return
     }
     val out=File("build/review").apply{mkdirs()}
+    // MILTON_PART=screens or =parts runs one half, to work on it faster.
+    val part=System.getenv("MILTON_PART").orEmpty()
+    if(part=="eyes"){checkEyes();return}
+    if(part!="screens"){
     checkPool()
     checkAnchors()
+    checkMarks()
+    checkPages()
+    checkSpoken()
+    checkFormats()
+    checkBackup()
+    checkDocuments()
+    checkMoreDocuments()
+    checkComics()
+    checkScale()
+    checkTurns()
+    checkPlay()
+    checkTakes()
+    }
+    if(part=="parts")return
     val s=State()
     val cueTest="Dr. Milton walked. Then came rain! "+"unbroken".repeat(40)
     val pieces=cues(cueTest)
     check(pieces.first().words=="Dr. Milton walked." && pieces[1].words=="Then came rain!")
-    check(pieces.all{cueTest.startsWith(it.words,it.at)&&it.words.length<=128})
+    check(pieces.all{cueTest.startsWith(it.words,it.at)&&it.words.length<=Longest})
+    // Slower than speech, a head start covers the next minute. It never asks for more than that.
+    check(headStart(2f)==450&&headStart(1f) in 100..120&&headStart(50f)<900)
+    // A long first sentence can start with its first clause.
+    val long="When she opened the letter, the room was already dark, and the rain had not stopped since morning."
+    check(opening(long).let{it.size==2&&it.joinToString(" ")==long})
     val storage=mutableMapOf<String,String>()
     val before=State({storage[it]},{key,value->storage[key]=value})
     val volume=before.books.first()
@@ -148,14 +190,25 @@ fun main(){
         var playing=false
         var speed=1f
         var finish:()->Unit={}
-        var speaker=0
         var passage=""
-        override fun prepare(text:String,next:String?,voice:Int,ready:()->Unit,ended:()->Unit,failed:()->Unit){
-            speaker=voice
-            passage=text
-            finish=ended
+        var ahead=emptyList<String>()
+        var early=emptyList<String>()
+        var takes=0
+        override fun early(takes:List<Take>,part:Int){early=takes.flatMap{it.parts}.drop(part)}
+        // Says one sentence at a time, as a listener hears it, whatever is recorded together.
+        override fun prepare(take:Take,part:Int,upcoming:List<Take>,ready:()->Unit,reached:(Int)->Unit,ended:()->Unit,failed:()->Unit){
+            takes++
+            val call=takes
+            val later=upcoming.flatMap{it.parts}
+            fun say(n:Int){
+                passage=take.parts[n]
+                ahead=take.parts.drop(n+1)+later
+                finish={if(n<take.parts.lastIndex){say(n+1);reached(n+1)} else if(call==takes)ended()}
+            }
+            say(part)
             ready()
         }
+        override fun ahead(upcoming:List<Take>){ahead=ahead+upcoming.flatMap{it.parts}.filter{it !in ahead}}
         override fun transport(playing:Boolean,speed:Float){this.playing=playing;this.speed=speed}
         override fun stop(){playing=false}
     }
@@ -165,11 +218,13 @@ fun main(){
         Book("test.epub",e.title,e.author,0,e.title,splitPages(e.source.text),source=e.source)
     }
     val density=1.5f
-    val scene=ImageComposeScene(588,1266,density=Density(density), coroutineContext=Dispatchers.Unconfined) {
+    val turns=OneThread()
+    val scene=ImageComposeScene(588,1266,density=Density(density), coroutineContext=turns) {
         val measurer=rememberTextMeasurer()
         val type=FontFamily(Font(Res.font.novel))
         remember(measurer){
             checkFlow(s.books.first(),measurer,type)
+            checkKept(measurer,type)
             if(epub!=null){
                 check(epub.source!!.chapters.isNotEmpty())
                 val start=epub.source.chapters.firstOrNull{it.title.startsWith("CHAPTER I")}?.start?:0
@@ -188,6 +243,7 @@ fun main(){
     fun ticks(at24:Int)=(at24*fps+12)/24
     fun frame(save:Boolean=true){
         clock+=1000000000L/fps
+        turns.pump()
         scene.render(clock).use{ img->
             if(movie&&save)img.encodeToData(org.jetbrains.skia.EncodedImageFormat.JPEG,97)!!.use{
                 File(out,"f${index++}.jpg").writeBytes(it.bytes)
@@ -195,7 +251,7 @@ fun main(){
         }
     }
     fun hold(name:String,frames:Int=15){
-        if(!movie)repeat(3){clock+=180000000;frame(false)}
+        if(!movie)repeat(3){clock+=180000000;frame(false);turns.pump(25)}
         scene.render(clock).use{img->img.encodeToData()!!.use{File(out,"$name.png").writeBytes(it.bytes)}}
         println("$name  panel=${s.panel} page=${s.page} theme=${s.theme} chrome=${s.chrome}")
         if(movie)scene.render(clock).use{img->
@@ -234,19 +290,42 @@ fun main(){
         tap(196,798)
         hold("collections",8)
         check(s.tab==1)
-        tap(305,798)
-        hold("search",7)
-        check(s.tab==2)
-        tap(80,798)
+        // A collection opens in place. A book can leave it from its own menu, and the collection can go.
+        s.addShelf("Weekend",s.books[2])
+        s.addShelf("Weekend",s.books[3])
+        s.filter="folder:Weekend"
+        s.panel=Panel.Shelf
+        hold("collection")
+        check(s.books.count(s::listed)==2)
+        s.selected=s.books[2];s.within="Weekend"
+        s.panel=Panel.Options
+        hold("collectionBook")
+        s.panel=Panel.Shelf
+        check(s.renameShelf("Weekend","  Holiday  ")=="Holiday"&&s.shelves==listOf("Holiday"))
+        s.filter="folder:Holiday"
+        check(s.books.count(s::listed)==2)
+        s.dropShelf("Holiday")
+        check(s.shelves.isEmpty()&&s.books.none(s::listed)&&s.books.size>4)
+        s.panel=null
+        hold("collectionGone")
+        tap(86,798)
         hold("return",8)
         check(s.tab==0)
+        // Search opens above the covers it filters, and Back puts the shelf as it was.
+        tap(300,51)
+        check(s.searching)
+        s.query="carroll"
+        hold("search",7)
+        s.back()
+        hold("searchClosed",8)
+        check(!s.searching&&s.query.isEmpty()&&s.tab==0)
         tap(165,566)
         hold("options",8)
         check(s.panel==Panel.Options)
-        drag(196,524,196,573)
+        drag(196,582,196,631)
         hold("shortPull",6)
         check(s.panel==Panel.Options)
-        drag(196,524,196,692)
+        drag(196,582,196,750)
         hold("dismissed",6)
         check(s.panel==null)
         tap(150,145)
@@ -270,32 +349,35 @@ fun main(){
         drag(80,326,313,326)
         hold("swipeBack",6)
         check(s.position==0)
+        for(i in 1..100){if(audio.early.isNotEmpty())break;clock+=180000000;frame(false);turns.pump(50)}
+        val early=audio.early
         tap(301,34)
         hold("listening",10)
         check(s.listening)
         repeat(8){frame(false)}
+        // A few minutes go to the voice, never the whole book.
+        check(audio.ahead.size>1&&audio.ahead.sumOf{it.length}<=Talk.Ahead+Longest)
         check(audio.playing&&audio.passage.isNotBlank())
+        // What was made while the book was only open is what Play asks for.
+        check(early.size>1&&early==(listOf(audio.passage)+audio.ahead).take(early.size)){"$early, not ${audio.passage}"}
         tap(196,798)
         hold("paused",7)
         check(!audio.playing)
-        tap(99,798)
+        tap(308,798)
         hold("speed",5)
         check(audio.speed==1.5f)
         if(!movie){
-            tap(99,798)
+            tap(308,798)
             hold("twice")
             check(audio.speed==2f&&!audio.playing)
-            tap(60,737)
-            hold("secondVoice")
-            check(audio.speaker==1&&!audio.playing)
-            tap(84,268,quick=true)
+            tap(84,262,quick=true)
             hold("seek")
             check(s.position>0&&audio.playing)
-            tap(148,798)
+            tap(140,798)
             hold("previousSentence")
             check(s.position==0)
         }
-        tap(244,798)
+        tap(252,798)
         hold("nextSentence",8)
         check(audio.playing&&s.position>0)
         val previous=s.position
@@ -314,7 +396,7 @@ fun main(){
         tap(350,34)
         check(s.item("bookmark2701:0")=="1")
         hold("bookmark",9)
-        tap(196,805)
+        tap(220,805)
         check(s.panel==Panel.Appearance)
         hold("settings",18)
         tap(195,626)
@@ -333,6 +415,60 @@ fun main(){
         tap(353,741)
         hold("turn",11)
         check(s.position>0)
+        if(!movie){
+            // The arrows, the swipe and the slider all turn pages.
+            tap(39,741)
+            hold("arrowBack")
+            check(s.position==0)
+            drag(300,326,72,326)
+            hold("swipeAhead")
+            check(s.position>0)
+        }
+        if(!movie){
+            // Three flicks, each starting before the last one has settled.
+            s.size=34
+            hold("flickSize")
+            s.jump(0)
+            hold("flickStart")
+            val start=s.turns.size
+            repeat(3){
+                fun flick(t:PointerEventType,x:Int){
+                    scene.sendPointerEvent(t,Offset(x*density,400*density),type=PointerType.Touch,timeMillis=clock/1000000)
+                }
+                flick(PointerEventType.Press,320)
+                for(x in listOf(280,220,150)){clock+=16000000;flick(PointerEventType.Move,x);scene.render(clock).close()}
+                flick(PointerEventType.Release,150)
+                clock+=16000000;scene.render(clock).close()
+            }
+            hold("flicks")
+            check(s.turns.size==start+3){"Quick swipes turned ${s.turns.size-start} of 3 pages at ${s.position} of ${s.reader?.length}"}
+            repeat(3){drag(80,326,313,326);hold("unflick")}
+            // A quick swipe on a busy phone: 90 ms of touch, handled over most of a second.
+            run{
+                val before=s.turns.size
+                val began=clock/1000000
+                fun late(t:PointerEventType,x:Int,ms:Long)=scene.sendPointerEvent(t,Offset(x*density,400*density),type=PointerType.Touch,timeMillis=began+ms)
+                late(PointerEventType.Press,320,0)
+                clock+=300000000;frame(false)
+                late(PointerEventType.Move,190,80)
+                clock+=300000000;frame(false)
+                late(PointerEventType.Release,190,90)
+                hold("lateSwipe")
+                check(s.turns.size==before+1){"A swipe that was handled late did not turn the page"}
+                drag(80,326,313,326)
+                hold("lateBack")
+            }
+            check(s.turns.size==start)
+            // A short nudge returns, and the start of the book resists.
+            val rest=s.position
+            drag(200,326,160,326)
+            hold("nudge")
+            check(s.position==rest)
+            s.size=20
+            hold("normalSize")
+            drag(300,326,72,326)
+            hold("ahead")
+        }
         tap(182,350,quick=true)
         hold("quiet",25)
         check(!s.chrome)
@@ -356,18 +492,33 @@ fun main(){
             check(s.reader?.id=="64317" && s.position==0)
             s.back()
             hold("switched")
-            s.folderName="Books"
-            s.scanInfo="6 checked · 2 added"
-            s.panel=Panel.Storage
-            hold("storage")
-            s.panel=Panel.History
+            s.addFolder={}
+            s.backUp={}
+            s.folders["a"]="Books"
+            s.folders["b"]="Papers/2026"
+            s.version="0.9"
+            s.tab=0
+            hold("shelf")
+            tap(306,798)
+            check(s.settings)
+            s.scanInfo="2 couldn’t be opened"
+            hold("settings")
+            repeat(8){drag(196,700,196,120)}
+            hold("settingsEnd")
+            s.back()
+            check(s.tab==0)
+            hold("settingsClosed")
+            s.filter="Favorites";s.panel=Panel.Shelf
             hold("history")
+            checkTouch(s,scene,density,{clock},{frame(false)},{hold(it)})
             s.open(s.books.first())
             s.jump(0)
             s.selection=Passage(0,36)
-            s.savePassage()
-            s.message=""
+            s.highlight(s.books.first())
+            s.clearSelection()
             hold("highlight")
+            s.put("note"+s.books.first().key(0),"A thought")
+            s.written(s.books.first()).let{check("> "+s.books.first().text.take(36).trim().replace(Regex("\\s+")," ") in it&&"A thought" in it){it}}
             s.continuous=true
             hold("scroll")
             s.continuous=false
@@ -377,32 +528,50 @@ fun main(){
                 override val count=4
                 override suspend fun render(index:Int,width:Int)=ImageBitmap(100,140)
             }
-            val spokenPdf=object:Pdf{
-                override val count=3
-                override suspend fun render(index:Int,width:Int)=ImageBitmap(100,140)
-                override suspend fun extract(index:Int)=listOf("Page one. Last sentence.","Read this page.","")[index]
-            }
+            val spokenPdf=pages("This is page one. Last sentence.","Read this page.","")
             val speaking=Book("spoken.pdf","Audio PDF","Test",0,"",emptyList(),spokenPdf)
             s.books.add(speaking)
             s.open(speaking)
             s.listen()
             hold("listenPdf")
-            check(audio.playing&&audio.passage=="Page one.")
+            check(audio.playing&&audio.passage=="This is page one.")
             audio.finish()
             hold("pdfSecond")
             check(audio.passage=="Last sentence.")
             tap(350,34)
             hold("pdfPin")
             val pin=s.pins(speaking).single()
-            check(pin.at==0&&pin.start==10)
+            check(pin.at==0&&pin.start==18)
             audio.finish()
             hold("pdfFollow")
             check(s.position==1&&audio.passage=="Read this page.")
             audio.finish()
             hold("scan")
-            check(!s.playing&&s.position==2)
+            // The last page is a scan. The paper ends with the last words it has.
+            check(!s.playing&&s.position==1&&s.talk!!.error.isEmpty())
             s.endListening()
             hold("endSpeech")
+            s.listen(0,0)
+            hold("napStart")
+            tap(84,798)
+            hold("napMenu")
+            check(s.panel==Panel.Sleep)
+            s.panel=null
+            s.talk!!.sleep(4)
+            hold("nap")
+            check(s.talk!!.napLabel=="Page")
+            audio.finish()
+            check(s.playing&&audio.passage=="Last sentence.")
+            audio.finish()
+            hold("napDone")
+            check(!s.playing&&!audio.playing&&s.position==1&&audio.passage=="Read this page."&&s.talk!!.nap==0)
+            s.talk!!.play(true)
+            hold("napWoke")
+            check(audio.playing)
+            s.talk!!.previous()
+            check(s.position==0&&audio.passage=="Last sentence."&&audio.playing)
+            s.endListening()
+            hold("napEnd")
             s.listen(pin.at,pin.start,false)
             hold("savedPdf")
             check(!audio.playing&&audio.passage=="Last sentence.")
@@ -410,7 +579,105 @@ fun main(){
             s.back()
             hold("bookClosed")
             s.books.remove(speaking)
-            println("Voice, speed, transcript seek, PDF page advance, scan and passage return passed")
+            println("Speed, transcript seek, PDF page advance, scan and passage return passed")
+            fun listenTo(at:Int,pdf:Pdf,line:Int?=null):Talk {
+                if(s.reader!=null){s.endListening();s.back();hold("shelf")}
+                s.books.removeAll{it.id=="long.pdf"}
+                s.put("speech:long.pdf","")
+                val b=Book("long.pdf","Whole document","Test",0,"",emptyList(),pdf)
+                s.books.add(b)
+                s.open(b)
+                s.jump(at)
+                val next=if(line==null)kotlinx.coroutines.runBlocking{withTimeoutOrNull(300){beginning(s,b,at).let{(takes,part)->takes.flatMap{it.parts}.drop(part)}}} else null
+                s.listen(at,line)
+                hold("whole")
+                // What was made ready while the book was only open is what is spoken.
+                if(!next.isNullOrEmpty())check(next.take(6)==(listOf(audio.passage)+audio.ahead).take(minOf(6,next.size))){"$next, not ${audio.passage}"}
+                return s.talk!!
+            }
+            /** The pixels between two heights in dp. */
+            fun screen(from:Int=0,to:Int=844)=scene.render(clock).use{img->img.encodeToData()!!.use{it.bytes}}.let{
+                javax.imageio.ImageIO.read(it.inputStream())}.let{it.getRGB(0,(from*density).toInt(),it.width,((to-from)*density).toInt(),null,0,it.width)}
+            // Page 3 ends inside a sentence, page 6 is a blank plate and page 7 cannot be read.
+            var t=listenTo(1,pages("This is line one. This is line two.","This is line three. This is line four.","This is line five. We recorded","the time to the first match. This is line six.","This is line seven.","","!","This is line eight.","This is line nine. This is line ten."))
+            check(t.list.map{it.page}.distinct()==listOf(0,1,2,3,4,7,8)){t.list}
+            check(t.list.single{"recorded" in it.words}.let{it.words=="We recorded the time to the first match."&&it.page==2}&&t.list.none{it.words.startsWith("the time")})
+            check(audio.passage=="This is line three."&&"This is line seven." in audio.ahead&&"This is line ten." in audio.ahead){audio.ahead}
+            repeat(3){audio.finish()}
+            check(audio.passage.startsWith("We recorded")&&s.position==2&&s.item("speech:long.pdf")=="2:19")
+            audio.finish()
+            check(audio.passage=="This is line six."&&s.position==3)
+            repeat(2){audio.finish()}
+            check(audio.passage=="This is line eight."&&s.position==7&&s.playing)
+            t.previous()
+            check(audio.passage=="This is line seven."&&s.position==4)
+            repeat(20){t.previous()}
+            check(audio.passage=="This is line one."&&s.position==0&&s.playing)
+            repeat(20){audio.finish()}
+            check(audio.passage=="This is line ten."&&s.position==8&&!s.playing)
+            // A place saved in the second half of a shared sentence opens the whole sentence.
+            t=listenTo(2,pages("This is line one.","This is line five. We recorded","the time to the first match. This is line six."),4)
+            check(t.current!!.words.startsWith("We recorded")&&s.position==1)
+            // Starting in the middle of a document waits for no other page, and pages above slide in unseen.
+            val gate=kotlinx.coroutines.CompletableDeferred<Unit>()
+            val body=(1..8).joinToString(" "){"Sentence number $it fills some of this page with words."}
+            t=listenTo(2,pages(body,body,"We can start here. Then we can stop.",body,gate={if(it!=2)gate.await()}))
+            check(audio.passage=="We can start here."&&t.list.size==2)
+            audio.finish()
+            audio.finish()
+            check(s.playing&&audio.passage=="Then we can stop.")
+            // A pause while the next page is still being read must hold.
+            t.play(false)
+            hold("waiting")
+            t.previous()
+            t.play(false)
+            hold("beforeAbove")
+            val still=screen(110,230)
+            gate.complete(Unit)
+            hold("afterAbove")
+            check(t.list.size==26&&t.above==16&&audio.passage=="We can start here."&&!audio.playing&&!s.playing){"${t.list.size} ${t.above} ${audio.passage} ${audio.playing} ${s.playing}"}
+            check(screen(110,230).contentEquals(still)){"Pages arriving above moved the transcript"}
+            // Looking around is not undone by the next sentence.
+            t.play(true)
+            repeat(3){drag(196,250,196,640)}
+            hold("lookingAround")
+            val around=screen()
+            audio.finish()
+            hold("stillAround")
+            check(audio.passage=="Then we can stop."&&screen().contentEquals(around)){"The transcript moved under the reader"}
+            // The same pause when the voice, not the reader, is waiting.
+            val late=kotlinx.coroutines.CompletableDeferred<Unit>()
+            t=listenTo(0,pages("There is only this.","Then comes later on.",gate={if(it==1)late.await()}))
+            audio.finish()
+            t.play(false)
+            late.complete(Unit)
+            hold("pausedBetween")
+            check(t.current!!.words=="Then comes later on."&&s.position==1&&!s.playing&&!audio.playing)
+            t.play(true)
+            hold("resumedBetween")
+            check(audio.playing)
+            // Five hundred pages stay a window around the voice.
+            t=listenTo(250,pages(*Array(500){"Page $it begins. $body It ends."}))
+            fun settled()=repeat(12){hold("window")}
+            settled()
+            check(t.span.first<=242&&t.span.last>=258&&t.span.count()<30){t.span}
+            t.look(266..268)
+            settled()
+            check(t.span.last==276&&t.current!!.page==250){t.span}
+            repeat(9){t.seek(t.list.lastIndex);settled()}
+            check(s.position>310&&t.span.first>=s.position-41&&t.span.count()<=81&&t.list.size<=81*10){t.span}
+            check(t.list.map{it.page}.distinct()==t.span.toList()&&t.list[t.index]===t.current)
+            // Only a document with no words at all says so.
+            t=listenTo(1,pages("","",""))
+            hold("nothing")
+            check(t.list.isEmpty()&&"No words" in t.error&&!s.playing)
+            t=listenTo(2,pages("These are words.","",""))
+            check(t.current!!.words=="These are words."&&t.error.isEmpty())
+            s.endListening()
+            s.back()
+            hold("wholeClosed")
+            s.books.removeAll{it.id=="long.pdf"}
+            println("Whole document listed, page breaks crossed both ways, blank and damaged pages passed over, long documents bounded")
             val fixed=Book("test.pdf","Fixed page","Test",0,"",emptyList(),pdf)
             s.books.add(fixed)
             s.open(fixed)
@@ -425,6 +692,40 @@ fun main(){
             }
             hold("zoom")
             check(s.zoom>1f)
+            s.jump(1)
+            s.message=""
+            hold("zoomReset")
+            check(s.zoom==1f)
+            checkZoom(s,scene,density,{clock},{frame(false)},{hold(it)})
+            // Manga turns the other way, and so do the swipe and both arrows.
+            s.put("rtl:"+fixed.id,"1")
+            s.jump(1)
+            hold("rtl")
+            tap(39,741)
+            hold("rtlLeft")
+            check(s.position==2)
+            tap(353,741)
+            hold("rtlRight")
+            check(s.position==1)
+            drag(72,326,300,326)
+            hold("rtlSwipe")
+            check(s.position==2)
+            s.put("rtl:"+fixed.id,"")
+            val words="Plain words come first.\n\nThen a mark[1] here.\n\n[1] The note itself."
+            val noted=Book("noted.epub","Noted","Test",0,"",splitPages(words),source=TextSource(words,links=listOf(Link(words.indexOf("[1]"),words.indexOf("[1]")+3,words.lastIndexOf("[1]")))))
+            s.books.add(noted)
+            s.open(noted)
+            hold("linkPage")
+            tap(148,146)
+            hold("linkNote")
+            check(s.panel==Panel.Link){"No tap reached the link"}
+            s.panel=null
+            hold("linkClosed")
+            s.back()
+            s.books.remove(noted)
+            hold("linkDone")
+            s.open(fixed)
+            hold("fixedAgain")
             s.jump(1)
             s.continuous=true
             hold("fixedScroll")

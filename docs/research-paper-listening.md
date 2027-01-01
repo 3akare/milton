@@ -1,6 +1,6 @@
 # Listening to research papers
 
-**Planned for the Android PDF work.** Milton 0.5 has passage playback. It does not yet reconstruct scholarly layouts or filter technical blocks. This document tracks the work and the decisions a future agent needs. [Project handoff](../HANDOFF.md) · [Current architecture](architecture.md) · [Build and tests](cloud-build.md)
+Since 0.6 Milton orders columns and filters technical blocks page by page; the table below tracks what remains. The later sections are the original design and describe 0.5 as the starting point. [Project handoff](../HANDOFF.md) · [Current architecture](architecture.md) · [Build and tests](cloud-build.md)
 
 ## What the reader should hear
 
@@ -16,13 +16,13 @@ Update this table in place. Each row has a stable ID. Keep the current status he
 
 | ID | State | Deliverable and exit check | Next action or evidence |
 | --- | --- | --- | --- |
-| RP-01 | Ready | Executable layout tests. A row-sorted baseline fails the two-column case. A known-correct order passes. | Start with [the synthetic page](../motion/checks/fixtures/research-columns.json). Add a single-column control and a rotated equivalent. |
-| RP-02 | Queued | Positioned extraction. Each visible source span resolves to a page, original text and bounds. Extraction restrictions still apply. | Capture PDFBox positions on Android. Compare against a rendered page, including crop and rotation. |
-| RP-03 | Queued | Reading order. Mixed-width bands, unequal columns, cross-column sentences and page continuations match the expected sequence. | Implement a pure Kotlin ordering pass for RP-01 inputs. Can proceed alongside RP-02. |
-| RP-04 | Queued | Content policy. Code, display math, graph labels and citation markers stay silent by default. Meaningful numbers and surrounding prose survive. | Test the spoken and omitted spans separately. Include deliberately ambiguous cases. |
-| RP-05 | Queued | Transcript and controls. Tapping, following, pausing, seeking, inspecting an omission and returning to speech work across page boundaries. | Pass ordered cues to the existing listener. Extend the fake narrator checks. |
-| RP-06 | Queued | Stable bookmarks. Old 0.5 pins still open correctly and a policy change never shifts a saved passage to unrelated text. | Add migration fixtures before switching the default PDF path. Test cold restart and a changed extraction version. |
-| RP-07 | Queued | Phone validation. Measure ordering, false omissions, buffering and memory on real PDFs in airplane mode. | Run the acceptance set below. Record device results and remaining limitations before enabling by default. |
+| RP-01 | Host verified | Executable layout tests. A known-correct order passes in four input orders, with single-column, three-column and table controls. | [PageChecks.kt](../motion/src/desktopMain/kotlin/milton/PageChecks.kt). Add a rotated page. |
+| RP-02 | In progress | Positioned extraction. [PdfDocument.kt](../motion/src/androidMain/kotlin/milton/PdfDocument.kt) reads glyph boxes and figures with PDFBox. A generated two-column PDF produced the right order on an Android 11 emulator. | Compare boxes with rendered pages for crop, rotation and unusual fonts. |
+| RP-03 | Host verified | Reading order in [PageText.kt](../motion/src/commonMain/kotlin/milton/PageText.kt): gutter detection, then recursive columns. | Sentences that cross a page are joined, and a box beside a column is read by itself. A sentence interrupted by a footnote at the foot of the page is still read in two parts. |
+| RP-04 | Host verified | Code, display math, figures, references, running headers and citation markers are silent. Numbers, percentages, units and intervals are spoken. Shaded panels, sidebars, tables, forms, slides and typewriter pages are read. | [PageChecks.kt](../motion/src/desktopMain/kotlin/milton/PageChecks.kt). A PDF whose fonts have no letter codes (TAMReview) needs OCR. Its garbled lines are silent. |
+| RP-05 | Host verified | The transcript covers the whole document. Tapping, following, pausing and seeking work across pages, and silent, blank or damaged pages are passed over. A 500-page file keeps at most 81 pages. | The listening section of [Preview.kt](../motion/src/desktopMain/kotlin/milton/Preview.kt). Time the first sentence and scroll a long paper on a phone. |
+| RP-06 | Host verified | 0.5 pins are matched by their saved words. New pins use offsets from 1,000,000 up, so the two never mix. A pin with no match opens paused. | Test a real 0.5 to 0.6 upgrade. |
+| RP-07 | Ready | Phone validation. Measure ordering, false omissions, buffering and memory on real PDFs in airplane mode. | Run the acceptance set below and record device results. |
 
 ### How to continue
 
@@ -34,6 +34,24 @@ Update this table in place. Each row has a stable ID. Keep the current status he
 | --- | --- | --- |
 | [0.5 baseline](https://github.com/3akare/milton/commit/811eb31) | Existing synthetic PDF tests cover transport, page advance, empty text and passage return. | They supply page strings and cannot detect scrambled columns. |
 | Planning | Validated the example by accounting for all 19 input lines, 11 spoken cues, 7 silent lines and one inline omission. This checks the specification only. | RP-01 is the first implementation task. |
+
+## Share of words read
+
+Coordinator's host measurement on sample PDFs after [1d65b21](https://github.com/3akare/milton/commit/1d65b21), which reads text inside panels, tables and typewriter pages. It counts the share of each document's words that reach the voice. Not measured on a phone, and code, formulas and references are meant to be left out, so 100% is not the target for every paper.
+
+| Sample | Before | After |
+| --- | ---: | ---: |
+| WARN report | 0% | 100% |
+| nics table | 0% | 99% |
+| senate table | 0% | 100% |
+| typewriter page | 0% | 100% |
+| 001003ED | 1% | 96% |
+| TAMReview | 75% | 75% |
+| bitcoin | not recorded | 90% |
+| tracemonkey | 87% | 93% |
+| freeculture | 75% | 89% |
+
+Next: check that each missing word is left out by a stated rule, under LISTEN-1.
 
 ## What changes in the code
 
@@ -81,7 +99,7 @@ For uncertain body text, prefer preserving it over deleting it. For isolated sym
 
 ## Acceptance set
 
-[The fixture](../motion/checks/fixtures/research-columns.json) is original, synthetic test input and expected output. It is **not yet connected to a test runner**. Feed only the page, lines and regions to the analyzer. Reserve `expected` for assertions. Input line order deliberately alternates columns. Test again with shuffled input and renamed IDs. No algorithm should depend on the fixture's names.
+[The fixture](../motion/checks/fixtures/research-columns.json) is original, synthetic test input and expected output. [PageChecks.kt](../motion/src/desktopMain/kotlin/milton/PageChecks.kt) reads it. Feed only the page, lines and regions to the analyzer. Reserve `expected` for assertions. Input line order deliberately alternates columns. Test again with shuffled input and renamed IDs. No algorithm should depend on the fixture's names.
 
 - **Order and coverage.** Assert the expected source order, cue text and source relationships. Each substantive span appears once. Each omission has an identified reason. The caption appears once, the cross-column sentence stays intact, the citation is silent and the bracketed interval still reaches the voice.
 - **Failure cases.** Add one-column text, unequal columns, a full-width abstract followed by two columns, a mid-page heading, code beside prose, a rotated crop, a table, an uncaptioned plot, a figure-only page, a scanned page, duplicate OCR layers, unreliable tags, references followed by an appendix and a sentence spanning pages. Include meaningful brackets, percentages, scientific notation, hyphenated words and negative values.

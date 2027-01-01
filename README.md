@@ -6,11 +6,25 @@ Milton is a local Android reader for PDF, EPUB, TXT, FB2 and comic archives. It 
 
 Read the [project handoff](HANDOFF.md) for current capabilities, product decisions and the next work. The [code map](docs/architecture.md) covers the storage model and Android integration. The [cloud build guide](docs/cloud-build.md) explains how to reproduce the checks from a clean checkout.
 
-## Android 0.5 test build
+## Android 0.9 test build
 
-The reader supports offline English narration, saved passages, Open with, sharing book files and a user-selected import folder. [See the guide](motion/README.md) for controls, storage and limitations.
+The reader supports offline English narration, scanned pages, highlights with notes on the exact words you select, saved passages, Open with, sharing book files and a user-selected import folder. [See the guide](motion/README.md) for controls, storage and limitations.
 
-The [Android implementation plan](docs/implementation-plan.md) tracks the next work and actual review findings. Read the [document coverage and defaults guide](docs/documents.md), [optional voice pack design](docs/voice-packs.md) and [research-paper narration plan](docs/research-paper-listening.md). The 0.5 APK still bundles the model and has no dedicated Markdown reader.
+The [Android implementation plan](docs/implementation-plan.md) tracks the next work and actual review findings. Read the [document coverage and defaults guide](docs/documents.md), [voice guide](docs/voice-packs.md) and [research-paper narration plan](docs/research-paper-listening.md). The APK includes its one voice, which works offline.
+
+## Download
+
+[Download the latest test build](https://github.com/3akare/milton/releases/download/test/Milton.apk), or choose a version from [Releases](https://github.com/3akare/milton/releases). See [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) for signing and publishing.
+
+## Privacy
+
+This describes version 0.8 and later. Earlier builds could also use the phone's own voice, a separate app with its own rules. Update this statement when [cloud upload](docs/cloud-sync.md) arrives.
+
+> Milton has no account, no ads and no analytics, and it collects nothing. It has no permission to use the internet. Books you add are copied into Milton's private storage on your phone, with your notes, highlights and places. Speech is made on the phone. Its audio is kept in a cache, which you can clear in Settings. A linked folder is only read. Your text leaves Milton only when you ask: sharing notes, saving a backup, looking up a word in another app, or opening a link in your browser. Android's cloud backup is off. When you set up a new phone directly from the old one, Android may copy your library across.
+
+## Licences
+
+Milton reads aloud with a computer voice. Milton's code is [MIT](LICENSE). The voice model is not: Supertonic 2 by Supertone is under BigScience OpenRAIL-M, which restricts some uses. Other bundled parts keep their own terms ([notices](motion/src/androidMain/assets/notices/), [sources](motion/SOURCES.md)).
 
 ## Build the app
 

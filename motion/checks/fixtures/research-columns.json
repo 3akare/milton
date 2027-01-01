@@ -30,17 +30,17 @@
   "expected": {
     "sourceOrder": ["t", "a", "l1", "l2", "r1", "r2", "g1", "g2", "g3", "cap", "l3", "c1", "c2", "l4", "eq", "l5", "r3", "r4", "p"],
     "defaultCues": [
-      {"from": ["t"], "say": "How readers find a passage"},
+      {"from": ["t"], "say": "How readers find a passage."},
       {"from": ["a"], "say": "We compared two ways to find a passage."},
-      {"from": ["l1", "l2"], "say": "We asked 24 readers to find a phrase."},
+      {"from": ["l1", "l2"], "say": "We asked twenty-four readers to find a phrase."},
       {"from": ["l2", "r1"], "say": "We recorded the time to the first match."},
-      {"from": ["r2"], "say": "The median fell by 12 percent."},
-      {"from": ["cap"], "say": "Figure 1. Search time by method."},
+      {"from": ["r2"], "say": "The median fell by twelve percent."},
+      {"from": ["cap"], "say": "Figure one. Search time by method."},
       {"from": ["l3"], "say": "We used the following loop."},
       {"from": ["l4"], "say": "The mean was defined below."},
-      {"from": ["l5"], "say": "See Figure 1 for the comparison."},
+      {"from": ["l5"], "say": "See Figure one for the comparison."},
       {"from": ["r3"], "say": "The difference was not significant."},
-      {"from": ["r4"], "say": "The interval was 2 to 5 milliseconds."}
+      {"from": ["r4"], "say": "The interval was two to five milliseconds."}
     ],
     "silentBlocks": [
       {"from": ["g1", "g2", "g3"], "kind": "figure labels", "caption": "cap"},

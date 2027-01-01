@@ -45,6 +45,10 @@ internal class PagePool(val budget:Long) {
             }
         }
     }
+    /** Use the renderer for a one-off image that is too specific to share. */
+    suspend fun <T> direct(draw:()->T):T=withContext(Dispatchers.IO){
+        renderer.withLock{coroutineContext.ensureActive();draw()}
+    }
     suspend fun releaseRenderer(close:()->Unit)=withContext(Dispatchers.IO){
         renderer.withLock { close() }
     }
