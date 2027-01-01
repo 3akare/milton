@@ -7,7 +7,7 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 
 ## Where things stand
 
-- **Branch:** `claude/pensive-faraday-812wfc`. `main` is far behind.
+- **Branch:** `claude/pensive-faraday-812wfc` holds v0.9. `claude/gallant-ramanujan-g1uhri` adds the new words, README and picture on top of it; merge it before the next build. Both replace the same test build, so the last push wins. `main` is far behind.
 - **Rolling test build:** [Milton.apk](https://github.com/3akare/milton/releases/download/test/Milton.apk), refreshed by each push whose checks pass.
 - **Now:** the [computer app](docs/computer.md), DESK-1. The owner said on 1 January 2027: “Build the desktop app first.”
 - **After it:** 0.9.1 (PERF-3, VOICE-5, LIB-2), then [books in the cloud](docs/cloud-sync.md).
@@ -26,7 +26,7 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 | Build or test on a fresh cloud machine | [Cloud build and verification](docs/cloud-build.md) |
 | Trace an import, page turn, annotation or narration callback | [Architecture and persisted data](docs/architecture.md) |
 | Find the actual controls, file limits or device checklist | [Android reading guide](motion/README.md) |
-| Understand motion, typography and dependencies | [Design and dependency sources](motion/SOURCES.md), [visual studies](concepts/README.md), [identity](README.md#identity) |
+| Understand motion, typography and dependencies | [Design and dependency sources](motion/SOURCES.md), [visual studies](concepts/README.md), [identity](CONTRIBUTING.md#identity) |
 
 ## What the owner chose
 
@@ -85,6 +85,10 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **2026-12-31:** Decide design questions from Apple’s design sense and what the owner has already said. Do not hand small choices back as questions.
 - **2027-01-01:** The owner likes how folders are linked, and suggested that Milton also make a folder of its own to keep its books in. They were not sure whether an imported PDF stays, so the app does not make that clear.
 
+- **2026-12-31:** **All words must be simple, easy to read and short enough to carry the message, at a grade 4 level.** This covers the app, the README and chat.
+- **2027-01-01:** **Do not explain what people can already see.** “Tap ⋯ on a book, then…” was “really dumb”. The symbol is enough. An empty list just says it is empty.
+- **2027-01-01:** **The README is for people who use Milton,** with a short moving picture near the top. Nobody cares that it uses Kotlin. Notes for builders live in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Mistakes not to repeat
 
 Earlier agents did each of these. Plans were not written down, so check this list and the one above before building.
@@ -117,7 +121,7 @@ This describes v0.9.
 | Scanned pages | Read on the phone, then listened to, searched and highlighted like any page | Latin alphabet. Not sideways pages or handwriting. |
 | Annotations | Highlights and notes on exact words, bookmarks, saved passages, backup and restore, notes shared as text | Backups are made by hand. Uninstalling without one loses everything. |
 | Listening | One voice, whole paragraphs, the whole document, speech made ahead and saved, screen-off playback, sleep timer, 1×, 1.5× and 2× | Not timed on the owner’s phone. English only. No word timestamps. |
-| Appearance | Follows Android’s theme, or light, sepia, dark and OLED. PDF tint, text size, spacing, margins, sans serif, motion and haptics | The widget has not been seen on a real launcher. |
+| Appearance | Follows Android’s theme, or light, sepia, dark and black. PDF tint, text size, spacing, margins, sans serif, motion and vibration | The widget has not been seen on a real launcher. |
 
 ## What changed after the 0.4 test
 

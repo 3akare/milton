@@ -429,7 +429,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
             ready={ready=true},
             reached=::reached,
             ended={finished()},
-            failed={error="Audio unavailable. Check free space and press play to try again.";s.playing=false})
+            failed={error="The voice didn’t start. Make sure your ${if(s.computer)"computer" else "phone"} has free space, then try again.";s.playing=false})
         drive()
     }
     fun seek(to:Int,play:Boolean=true,following:Boolean=false){

@@ -56,16 +56,16 @@ import milton.assets.*
     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().padding(vertical=2.dp)){
         Text(label,Modifier.weight(1f),fontSize=if(desk.current)14.5.sp else 16.sp)
         Row(Modifier.clip(CircleShape).background(colors.current.field),verticalAlignment=Alignment.CenterVertically){
-            Tap(Res.drawable.icminus,"Decrease $label"){change(-1)}
+            Tap(Res.drawable.icminus,"Decrease ${label.lowercase()}"){change(-1)}
             Text(n.toString(),Modifier.widthIn(min=34.dp),textAlign=TextAlign.Center,maxLines=1,softWrap=false)
-            Tap(Res.drawable.icplus,"Increase $label"){change(1)}
+            Tap(Res.drawable.icplus,"Increase ${label.lowercase()}"){change(1)}
         }
     }
 }
 @Composable internal fun Themes(s:State){
     Toggle("Use system theme",s.auto){val now=s.theme;if(s.auto)s.theme=now else s.auto=true;s.preferences()}
     Row(Modifier.fillMaxWidth().padding(vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        listOf("Light","Sepia","Dark","OLED").forEachIndexed{i,name->
+        listOf("Light","Sepia","Dark","Black").forEachIndexed{i,name->
             val bg=listOf(Color.White,Color(0xFFF7EBD1),Color(0xFF292B30),Color.Black)[i]
             val size by animateFloatAsState(if(i==s.theme)1f else .935f,if(s.motion)spring(.78f,530f) else snap())
             Column(Modifier.weight(1f).scale(size).semantics{selected=i==s.theme}.press(name){s.theme=i;s.preferences()}
@@ -89,19 +89,17 @@ import milton.assets.*
 }
 @Composable internal fun Feel(s:State){
     Toggle("Reduce motion",s.reduce||s.systemReduce){if(!s.systemReduce){s.reduce=!s.reduce;s.preferences()}}
-    if(s.systemReduce)Detail("Animations are disabled in system settings.")
-    if(!s.computer)Toggle("Haptic feedback",s.feedback){s.feedback=!s.feedback;s.tick();s.preferences()}
+    if(s.systemReduce)Detail("Animations are off in your ${if(s.computer)"computer" else "phone"}’s settings.")
+    if(!s.computer)Toggle("Vibration",s.feedback){s.feedback=!s.feedback;s.tick();s.preferences()}
 }
 /** What the open book can change without leaving it. [Settings] holds the same choices and the rest. */
 @Composable private fun Appearance(s:State){
     Themes(s)
     if(s.reader!=null&&s.reader?.pdf==null)Type(s)
     s.reader?.takeIf{it.raw.isNotEmpty()}?.let{b->Toggle("Show Markdown source",s.source(b)){s.clearSelection();s.put("source:"+b.id,if(s.source(b))"" else "1");s.tick()}}
-    s.reader?.guess?.takeIf{it.isNotEmpty()}?.let{Hint("This file doesn’t say how its letters are stored. Milton reads it as $it.")}
-    if(s.reader?.pdf?.printed==true){
-        Toggle("Match pages to theme",s.tint){s.tint=!s.tint;s.preferences()}
-        if(s.theme==0)Detail("Choose Sepia, Dark or OLED to see tinted pages.")
-    }
+    s.reader?.guess?.takeIf{it.isNotEmpty()}?.let{Hint("Read as $it text. If letters look wrong, save the file as UTF-8 and add it again.")}
+    // The light theme leaves pages as they are, so there is nothing to match.
+    if(s.reader?.pdf?.printed==true&&s.theme!=0)Toggle("Match pages to theme",s.tint){s.tint=!s.tint;s.preferences()}
     s.reader?.let{b->if(b.kind in listOf("CBZ","CBR","EPUB","PDF"))Toggle("Pages turn right to left",s.rtl(b)){s.put("rtl:"+b.id,if(s.rtl(b))"0" else "1");s.tick()}}
     if(s.reader!=null)Scrolling(s)
     Feel(s)
@@ -174,7 +172,7 @@ import milton.assets.*
                 Box(Modifier.fillMaxWidth()){
                     Box(Modifier.align(Alignment.TopCenter).size(108.dp,48.dp)
                         .semantics{dismiss{s.panel=null;true}}
-                        .clickable(remember{MutableInteractionSource()},null,role=Role.Button,onClickLabel="Dismiss sheet"){s.panel=null}
+                        .clickable(remember{MutableInteractionSource()},null,role=Role.Button,onClickLabel="Close"){s.panel=null}
                         .padding(top=14.dp),contentAlignment=Alignment.TopCenter){
                         Box(Modifier.size(36.dp,4.dp).background(muted.copy(.32f),CircleShape))
                     }
@@ -194,18 +192,20 @@ import milton.assets.*
 internal fun sheetTitle(s:State,panel:Panel,b:Book?)=when(panel){
     Panel.Appearance->"Appearance"
     Panel.Options->b?.title.orEmpty()
-    Panel.Remove->"Remove local copy?"
+    Panel.Remove->"Remove this book?"
     Panel.Sort->"Sort books"
     Panel.Shelves->"Add to collection"
     Panel.Shelf->s.filter.removePrefix("folder:")
     Panel.Unshelve->"Delete “${s.filter.removePrefix("folder:")}”?"
-    Panel.Sleep->"Stop reading after"
+    Panel.Sleep->"Sleep timer"
     Panel.Find->"Find in book"
     Panel.Contents->if(b?.pdf!=null&&!s.computer)"Pages" else "Contents"
     Panel.Note->"Note"
     Panel.Notes->"Highlights & notes"
     Panel.Link->if(s.link?.web.isNullOrEmpty())"Note" else "Open this link?"
 }
+/** Said before a book goes, on a phone and on a computer. */
+internal fun farewell(b:Book)="“${b.title}” and its notes, highlights and bookmarks will be deleted from Milton. Your original file won’t be touched."
 @Composable internal fun SheetBody(s:State,panel:Panel,b:Book?){
     when(panel){
         Panel.Appearance->Appearance(s)
@@ -213,7 +213,7 @@ internal fun sheetTitle(s:State,panel:Panel,b:Book?)=when(panel){
             listOf("Recent","Title","Author").forEachIndexed{i,t->Line(t,checked=s.sort==i){s.sort=i;s.panel=null}}
         }
         Panel.Remove->if(b!=null){
-            Text("Remove “${b.title}” and its reading data from Milton? The original file will stay untouched.")
+            Text(farewell(b))
             Line("Remove from Milton",Res.drawable.ictrash2){s.panel=null;s.removeBook(b)}
             Line("Keep book"){s.panel=null}
         }
@@ -225,16 +225,16 @@ internal fun sheetTitle(s:State,panel:Panel,b:Book?)=when(panel){
             Line("Keep collection"){s.panel=Panel.Shelf}
         }
         Panel.Sleep->s.talk?.let{talk->
-            listOf("15 minutes","30 minutes","1 hour",if(talk.paged)"The end of this page" else "The end of this chapter").forEachIndexed{i,label->
+            listOf("15 minutes","30 minutes","1 hour",if(talk.paged)"End of page" else "End of chapter").forEachIndexed{i,label->
                 Line(label,checked=talk.nap==i+1){talk.sleep(i+1);s.panel=null}
             }
-            Line("Keep reading",checked=talk.nap==0){talk.sleep(0);s.panel=null}
+            Line("Off",checked=talk.nap==0){talk.sleep(0);s.panel=null}
         }
         Panel.Shelves->if(b!=null){
             var name by remember(b){mutableStateOf("")}
             OutlinedTextField(name,{name=it.take(40)},Modifier.fillMaxWidth(),singleLine=true,
-                placeholder={Text("New collection name")})
-            if(name.isNotBlank())Line("Create and add book",Res.drawable.icplus){
+                placeholder={Text("New collection")})
+            if(name.isNotBlank())Line("Create collection",Res.drawable.icplus){
                 s.addShelf(name,b);name="";s.message="Added to collection";s.panel=null
             }
             s.shelves.forEach{label->
@@ -243,7 +243,7 @@ internal fun sheetTitle(s:State,panel:Panel,b:Book?)=when(panel){
             }
         }
         Panel.Options->if(b!=null){
-            Detail(b.author+"  ·  "+b.kind)
+            Detail(listOf(b.writer,b.kind).filter{it.isNotBlank()}.joinToString("  ·  "))
             if(s.within.isNotEmpty())Line("Remove from “${s.within}”",Res.drawable.icminus){
                 s.put("shelf:${s.within}:"+b.id,"")
                 s.tick()
@@ -264,7 +264,7 @@ internal fun sheetTitle(s:State,panel:Panel,b:Book?)=when(panel){
             PdfContents(s,b,b.pdf)
         }else if(b!=null){
             var term by remember(panel){mutableStateOf("")}
-            if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth().typeAtOnce(s),placeholder={Text("Search text")},singleLine=true)
+            if(panel==Panel.Find)OutlinedTextField(term,{term=it},Modifier.fillMaxWidth().typeAtOnce(s),placeholder={Text("Word or phrase")},singleLine=true)
             if(panel==Panel.Contents&&!s.computer)Line("Highlights & notes",Res.drawable.icnotebookpen){s.panel=Panel.Notes}
             val chapters=b.source?.chapters.orEmpty()
             val hits=remember(b,panel,term){
@@ -282,7 +282,7 @@ internal fun sheetTitle(s:State,panel:Panel,b:Book?)=when(panel){
                         else List(b.count){b.offset(it)}
                 }
             }
-            if(hits.isEmpty())Detail(if(term.isEmpty())"Enter a word or phrase." else "No matches")
+            if(hits.isEmpty()&&term.isNotBlank())Detail("No matches")
             run{
                 var batch by remember(panel,term){mutableStateOf(0)}
                 if(hits.size>40){
@@ -310,8 +310,7 @@ internal fun sheetTitle(s:State,panel:Panel,b:Book?)=when(panel){
             val clipboard=androidx.compose.ui.platform.LocalClipboardManager.current
             if(l.web.isNotEmpty()){
                 Text(l.web,maxLines=6,overflow=TextOverflow.Ellipsis)
-                Hint("This leaves Milton and may use the internet.")
-                s.browse?.let{go->Line("Open outside Milton"){s.panel=null;go(l.web)}}
+                s.browse?.let{go->Line("Open link"){s.panel=null;go(l.web)}}
                 Line("Copy link"){clipboard.setText(androidx.compose.ui.text.AnnotatedString(l.web));s.message="Copied";s.panel=null}
             }else if(b!=null){
                 Text(remember(l,b){s.noteAt(b,l.to)},fontFamily=if(s.sans)androidx.compose.ui.text.font.FontFamily.SansSerif else prose.current,fontSize=17.sp,lineHeight=25.sp)
@@ -327,9 +326,9 @@ internal fun sheetTitle(s:State,panel:Panel,b:Book?)=when(panel){
     val recent=remember(s.history){s.history.withIndex().associate{it.value to it.index}}
     val list=s.books.filter{s.listed(it)}.sortedBy{recent[it.id]?:Int.MAX_VALUE}
     if(list.isEmpty())Text(when(s.filter){
-        "Favorites"->(if(s.computer)"Click" else "Tap")+" ⋯ on a book, then Add to favorites."
-        "Highlights & notes"->"Hold a word in a book to highlight it or add a note."
-        else->(if(s.computer)"Click" else "Tap")+" ⋯ on a book, then Add to collection."
+        "Favorites"->"No favorites yet"
+        "Highlights & notes"->"No highlights or notes yet"
+        else->"No books yet"
     },Modifier.padding(vertical=8.dp),color=muted,fontSize=14.sp,lineHeight=20.sp)
     list.take(300).forEach{book->
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -338,7 +337,7 @@ internal fun sheetTitle(s:State,panel:Panel,b:Book?)=when(panel){
                 Cover(book,Modifier.width(42.dp))
                 Column(Modifier.weight(1f)){
                     H(book.title,19,2)
-                    Detail(listOfNotNull(book.author.takeIf{it.isNotBlank()&&it!="On this device"},s.progress(book).takeIf{it>0}?.let{"$it%"}).joinToString("  ·  ").ifEmpty{book.kind})
+                    Detail(listOfNotNull(book.writer.takeIf{it.isNotBlank()},s.progress(book).takeIf{it>0}?.let{"$it%"}).joinToString("  ·  ").ifEmpty{book.kind})
                 }
             }
             Tap(Res.drawable.icellipsis,"Options for "+book.title){s.selected=book;s.within=label.orEmpty();s.panel=Panel.Options}

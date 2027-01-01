@@ -91,6 +91,8 @@ internal data class Book(
         val loc=section(position)
         return if(offset(loc)==position)"$id:$loc" else "$id:@$position"
     }
+    /** The author to show. Files that name none are stored with a stand-in. */
+    val writer get()=if(author=="On this device")"" else author
     fun label(position:Int)=if(pdf!=null)"Page ${position+1}" else "${position*100/length}%"
 
     val kind get()=if(cover==0)id.substringAfterLast('.', "txt").uppercase() else "Sample"
@@ -185,7 +187,7 @@ internal class State(
         val adding=kept.size==pins.size
         val next=if(adding)kept+Pin(at,line,label.take(90).replace(Regex("""\s+""")," ")) else kept
         put("pins:"+b.id,next.joinToString("\n"){"${it.at}:${it.start}:${it.label}"})
-        message=if(adding)"Passage saved" else "Passage removed"
+        message=if(adding)"Saved to Highlights & notes" else "Removed from Highlights & notes"
         tick()
     }
     var grab by mutableStateOf<Grab?>(null)
@@ -335,7 +337,7 @@ internal class State(
     var continuous by mutableStateOf(load("continuous")=="true")
     var direction by mutableIntStateOf(1)
     var active by mutableStateOf(true)
-    var define:(String)->Unit={message="No dictionary available"}
+    var define:(String)->Unit={message="No dictionary app found"}
     val coverBounds=mutableMapOf<String,androidx.compose.ui.geometry.Rect>()
     var origin:androidx.compose.ui.geometry.Rect?=null
     var selection by mutableStateOf<Passage?>(null)
@@ -495,7 +497,7 @@ internal class State(
     /** Every note and highlight in one book, as Markdown. */
     fun written(b:Book)=buildString{
         append("# ${b.title}\n")
-        if(b.author.isNotBlank()&&b.author!="On this device")append("${b.author}\n")
+        if(b.writer.isNotBlank())append("${b.writer}\n")
         fun quote(at:Int,words:String,note:String=""){
             append("\n**${b.label(at)}**\n")
             if(words.isNotBlank())append("\n> ${words.trim().replace(Regex("\\s+")," ")}\n")

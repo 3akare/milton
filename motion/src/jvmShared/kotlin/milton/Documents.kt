@@ -440,7 +440,7 @@ internal fun wordFile(file:File):Edition=ZipFile(file).use{zip->
 internal fun openText(file:File):Edition=ZipFile(file).use{zip->
     require(zip.size()<=10_000)
     if(zip.getEntry("META-INF/manifest.xml")!=null&&"encryption-data" in zip.readBounded("META-INF/manifest.xml",3_000_000).decodeToString())
-        throw Refused("This document has a password. Save a copy without one and import that.")
+        throw Refused("This document has a password. Save a copy without one and add that.")
     class Look(val name:String,val base:String,val level:Int){val tags=linkedSetOf<String>()}
     val looks=mutableMapOf<String,Look>()
     val lists=mutableMapOf<String,MutableMap<Int,Boolean>>()

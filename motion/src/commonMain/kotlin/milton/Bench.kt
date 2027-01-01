@@ -244,13 +244,13 @@ private fun Modifier.onEnter(fn:()->Unit)=onPreviewKeyEvent{
                 }
                 if(sorted.isEmpty())item("empty",{GridItemSpan(maxLineSpan)}){
                     Text(when{
-                        finding->"No matching books"
-                        home->"Books you add will appear here. You can also drag them in."
-                        place=="Reading"->"Books you have started appear here."
-                        place=="Finished"->"Books you have read to the end appear here."
-                        place=="Favorites"->"Right-click a book, then Add to favorites."
-                        place=="Highlights & notes"->"Select words in a book to highlight them or add a note."
-                        else->"Right-click a book, then Add to collection."
+                        finding->"No matches"
+                        home->"No other books yet"
+                        place=="Reading"->"No started books yet"
+                        place=="Finished"->"No finished books yet"
+                        place=="Favorites"->"No favorites yet"
+                        place=="Highlights & notes"->"No highlights or notes yet"
+                        else->"No books yet"
                     },fontSize=14.5.sp,color=muted)
                 }
                 items(sorted,{it.id}){b->
@@ -266,7 +266,6 @@ private fun Modifier.onEnter(fn:()->Unit)=onPreviewKeyEvent{
 private val orders=listOf("Recent","Title","Author")
 
 /** The author, unless Milton does not know one. */
-private val Book.by get()=author.takeIf{it.isNotBlank()&&it!="On this device"}.orEmpty()
 
 /** Where they stopped last time. */
 @Composable private fun Resume(s:State,b:Book){
@@ -286,7 +285,7 @@ private val Book.by get()=author.takeIf{it.isNotBlank()&&it!="On this device"}.o
                 val percent by remember(s,b){derivedStateOf{s.progress(b)}}
                 Text(if(percent>0)"Continue reading" else "Start reading",fontSize=13.sp,color=muted,fontWeight=FontWeight.Medium)
                 H(b.title,28,1)
-                if(percent>0)Progress(percent,160) else Detail(b.by,13)
+                if(percent>0)Progress(percent,160) else Detail(b.writer,13)
             }
             Row(Modifier.height(40.dp).clip(CircleShape).background(if(light)Color.White else Color.White.copy(.14f)).hover(20).padding(horizontal=18.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
@@ -322,7 +321,7 @@ private val Book.by get()=author.takeIf{it.isNotBlank()&&it!="On this device"}.o
         Cover(b,Modifier.width(34.dp).onGloballyPositioned{s.coverBounds[b.id]=it.boundsInRoot()})
         Column(Modifier.weight(1f)){
             Text(b.title,fontSize=14.5.sp,lineHeight=20.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)
-            if(b.by.isNotEmpty())Text(b.by,fontSize=13.sp,lineHeight=18.sp,color=muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+            if(b.writer.isNotEmpty())Text(b.writer,fontSize=13.sp,lineHeight=18.sp,color=muted,maxLines=1,overflow=TextOverflow.Ellipsis)
         }
         Box(Modifier.width(96.dp)){Status(s,b)}
         More(b,menu)
@@ -418,7 +417,7 @@ private val Book.by get()=author.takeIf{it.isNotBlank()&&it!="On this device"}.o
     val b=menu.book
     if(menu.sort)orders.forEachIndexed{i,t->Pick(t,checked=s.sort==i,fn=act{s.sort=i})}
     else if(menu.sleep)s.talk?.let{talk->
-        listOf("Off","15 minutes","30 minutes","1 hour",if(talk.paged)"End of this page" else "End of this chapter").forEachIndexed{i,t->Pick(t,checked=talk.nap==i,fn=act{talk.sleep(i)})}
+        listOf("Off","15 minutes","30 minutes","1 hour",if(talk.paged)"End of page" else "End of chapter").forEachIndexed{i,t->Pick(t,checked=talk.nap==i,fn=act{talk.sleep(i)})}
     }else if(b==null){
         Pick("Rename",Res.drawable.icpencil,fn=act{s.naming=menu.shelf})
         Pick("Delete collection",Res.drawable.ictrash2,fn=act{s.doomed=menu.shelf;s.panel=Panel.Unshelve})
@@ -463,11 +462,11 @@ private val Book.by get()=author.takeIf{it.isNotBlank()&&it!="On this device"}.o
 @Composable private fun Ask(s:State,panel:Panel){
     val b=if(panel==Panel.Remove)s.selected else s.reader
     Column(Modifier.widthIn(max=if(panel==Panel.Note)460.dp else 400.dp).card(18).padding(22.dp,18.dp)){
-        H(when(panel){Panel.Remove->"Remove “${b?.title}”?";Panel.Unshelve->"Delete “${s.doomed}”?";else->sheetTitle(s,panel,b)},21,2)
+        H(when(panel){Panel.Unshelve->"Delete “${s.doomed}”?";else->sheetTitle(s,panel,b)},21,2)
         Spacer(Modifier.height(10.dp))
         when(panel){
             Panel.Remove,Panel.Unshelve->{
-                Text(if(panel==Panel.Remove)"Its notes and highlights go too. The original file stays where it is." else "Its books stay in Milton.",fontSize=14.5.sp,lineHeight=21.sp,color=muted)
+                Text(if(panel==Panel.Remove&&b!=null)farewell(b) else "Its books stay in Milton.",fontSize=14.5.sp,lineHeight=21.sp,color=muted)
                 Row(Modifier.fillMaxWidth().padding(top=20.dp),Arrangement.spacedBy(10.dp,Alignment.End)){
                     Answer("Cancel",false){s.panel=null}
                     Answer(if(panel==Panel.Remove)"Remove" else "Delete",true){

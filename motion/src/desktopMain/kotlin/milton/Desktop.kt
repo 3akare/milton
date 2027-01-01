@@ -52,7 +52,7 @@ internal class Computer(val homes:Homes=Homes.here(),voices:(File)->Narrator={De
         browse={address->runCatching{Awt.getDesktop().let{if(address.startsWith("mailto:",true))it.mail(URI(address)) else it.browse(URI(address))}}.onFailure{message="No app can open this link"}}
         define={word->
             val name=java.net.URLEncoder.encode(word.trim(),"UTF-8").replace("+","%20")
-            runCatching{Awt.getDesktop().browse(URI(if(mac)"dict://$name" else "https://en.wiktionary.org/wiki/$name"))}.onFailure{message="No dictionary available"}
+            runCatching{Awt.getDesktop().browse(URI(if(mac)"dict://$name" else "https://en.wiktionary.org/wiki/$name"))}.onFailure{message="No dictionary found"}
         }
         shelf.folders().forEach{folders[it]=File(it).name}
     }
@@ -72,7 +72,7 @@ internal class Computer(val homes:Homes=Homes.here(),voices:(File)->Narrator={De
                     if(s.visit==visit)s.open(full,notes)
                 }
             }catch(e:CancellationException){throw e}
-            catch(_:Exception){s.message="Can’t open this copy. Try importing the original."}
+            catch(_:Exception){s.message=if(File(shelf.books,b.id).isFile)"Milton can’t open this book. It may be damaged." else "This book’s file is missing. Add it again to get your notes and place back."}
         }
     }
     suspend fun storage():Unit=withContext(Dispatchers.IO){
@@ -99,12 +99,13 @@ internal class Computer(val homes:Homes=Homes.here(),voices:(File)->Narrator={De
             if(here==null){s.books.add(0,if(all.size>1&&!b.stub)shelf.compact(b) else b);added++}
             if(all.size==1){
                 val open=s.visit==visit
-                s.message=if(here!=null)"Already in your library" else if(open&&b.guess.isNotEmpty())"Read as ${b.guess} text. If letters look wrong, save the file as UTF-8." else if(open)"" else "Added to your library"
+                s.message=if(here!=null)"Already in your library" else if(open&&b.guess.isNotEmpty())"Read as ${b.guess} text. If letters look wrong, save the file as UTF-8 and add it again." else if(open)"" else "Added to your library"
                 if(open){s.panel=null;s.open(here?:b)}
             }
         }catch(e:CancellationException){throw e}
-        catch(e:Exception){errors++;s.message=(e as? Refused)?.message?:"Couldn’t open this file. It may be damaged, protected or empty."}
-        if(all.size>1)s.message="$added added · $errors skipped · ${all.size-errors-added} already saved"
+        catch(e:Exception){errors++;s.message=(e as? Refused)?.message?:"Milton can’t open this file. It may be damaged, locked or empty."}
+        if(all.size>1)s.message=listOf(added to "added",all.size-errors-added to "already here",errors to "couldn’t be opened")
+            .filter{it.first>0}.joinToString(" · "){"${it.first} ${it.second}"}
         storage()
     }
     suspend fun scan():Unit=scans.withLock{
@@ -113,7 +114,7 @@ internal class Computer(val homes:Homes=Homes.here(),voices:(File)->Narrator={De
         s.scanInfo="Checking…"
         try{
             val found=shelf.scan{b->scope.launch{if(s.books.none{it.id==b.id})s.books.add(0,b)}}
-            s.scanInfo=listOfNotNull("${found.failed} couldn’t be opened".takeIf{found.failed>0},"Can’t open ${found.lost.joinToString()}. Link it again.".takeIf{found.lost.isNotEmpty()}).joinToString("\n")
+            s.scanInfo=listOfNotNull("${found.failed} ${if(found.failed==1)"file" else "files"} couldn’t be opened".takeIf{found.failed>0},"Can’t open ${found.lost.joinToString()}. Link it again.".takeIf{found.lost.isNotEmpty()}).joinToString("\n")
             if(found.added.isNotEmpty())s.message="${found.added.size} added to your library"
             storage()
         }catch(e:CancellationException){throw e}
@@ -129,7 +130,7 @@ internal class Computer(val homes:Homes=Homes.here(),voices:(File)->Narrator={De
         if(s.recent==b.id){s.recent=s.history.firstOrNull()?:"2701";s.save("recent",s.recent)}
         s.selected=null
         storage()
-        s.message="Local copy removed"
+        s.message="Book removed"
     }
     private fun library(label:String,work:suspend ()->String){
         if(s.busy.isNotEmpty())return

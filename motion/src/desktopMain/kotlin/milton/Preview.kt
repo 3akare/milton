@@ -148,6 +148,10 @@ fun main(){
         reviewLayouts()
         return
     }
+    if(System.getenv("MILTON_DEMO")=="1"){
+        recordDemo()
+        return
+    }
     val out=File("build/review").apply{mkdirs()}
     // MILTON_PART=screens or =parts runs one half, to work on it faster.
     val part=System.getenv("MILTON_PART").orEmpty()

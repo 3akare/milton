@@ -1,61 +1,61 @@
+<div align="center">
+
 # Milton
 
-Milton is a local Android reader for PDF, EPUB, TXT, FB2 and comic archives. It uses Kotlin and Compose Multiplatform. The mobile app targets Android 9 or newer.
+**Your books, read aloud.**
 
-## Continuing development
+A quiet reading app for Android. It works with no internet.
 
-Read the [project handoff](HANDOFF.md) for current capabilities, product decisions and the next work. The [code map](docs/architecture.md) covers the storage model and Android integration. The [cloud build guide](docs/cloud-build.md) explains how to reproduce the checks from a clean checkout.
+<img src="docs/milton.gif" width="300" alt="Milton in use: open a book, turn a page, highlight a line, switch to dark, then listen as each sentence lights up.">
 
-## Android 0.9 test build
+### [Download for Android](https://github.com/3akare/milton/releases/download/test/Milton.apk)
 
-The reader supports offline English narration, scanned pages, highlights with notes on the exact words you select, saved passages, Open with, sharing book files and a user-selected import folder. [See the guide](motion/README.md) for controls, storage and limitations.
+Free · Android 9 or newer · About 143 MB
 
-The [Android implementation plan](docs/implementation-plan.md) tracks the next work and actual review findings. Read the [document coverage and defaults guide](docs/documents.md), [voice guide](docs/voice-packs.md) and [research-paper narration plan](docs/research-paper-listening.md). The APK includes its one voice, which works offline.
+</div>
 
-## Download
+## What you can do
 
-[Download the latest test build](https://github.com/3akare/milton/releases/download/test/Milton.apk), or choose a version from [Releases](https://github.com/3akare/milton/releases). See [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) for signing and publishing.
+- **Listen.** Milton reads your books and papers to you. It keeps going with the screen off.
+- **Read.** Swipe to turn the page. Pick light, sepia, dark or black. Make the words bigger.
+- **Mark what matters.** Highlight any words and write a note on them.
+- **Bring your own books.** Open PDF, EPUB, Word, comics and [more](docs/documents.md). Scanned pages work too.
+- **Find things again.** Search your library or inside a book. Keep favorites and collections.
+
+## Get started
+
+1. [Download Milton](https://github.com/3akare/milton/releases/download/test/Milton.apk) on your phone and open the file.
+2. If Android asks, let your browser install apps.
+3. Open a sample book, or tap **+** to add your own.
+
+Milton is not on Google Play yet. This is a test build, so some things may break. Back up your books in Settings.
+
+Have a version older than 0.7? Make sure you still have your book files, then remove it first. This deletes its notes.
+
+## Good to know
+
+- The voice speaks English only.
+- Milton can read scanned pages in languages that use the Latin alphabet, like English or French. It can't read handwriting.
+- Comics open, but are not read aloud.
+- Milton does not back up on its own. If you remove the app with no backup, your books and notes in it are gone.
 
 ## Privacy
 
-This describes version 0.8 and later. Earlier builds could also use the phone's own voice, a separate app with its own rules. Update this statement when [cloud upload](docs/cloud-sync.md) arrives.
+Milton has no account, no ads and no tracking. It can't use the internet.
 
-> Milton has no account, no ads and no analytics, and it collects nothing. It has no permission to use the internet. Books you add are copied into Milton's private storage on your phone, with your notes, highlights and places. Speech is made on the phone. Its audio is kept in a cache, which you can clear in Settings. A linked folder is only read. Your text leaves Milton only when you ask: sharing notes, saving a backup, looking up a word in another app, or opening a link in your browser. Android's cloud backup is off. When you set up a new phone directly from the old one, Android may copy your library across.
+- **On your phone.** Milton keeps its own copy of your books, notes and place. The voice runs on your phone too.
+- **When your words leave Milton.** Only when you ask: you share notes, save a backup, look up a word in another app, or open a link.
+- **Linked folders.** Milton only reads them. It never changes your files.
+- **New phone.** Android's cloud backup is off for Milton. If you copy your old phone to a new one, Android may copy your library too.
 
-## Licences
+This is true for version 0.8 and newer.
 
-Milton reads aloud with a computer voice. Milton's code is [MIT](LICENSE). The voice model is not: Supertonic 2 by Supertone is under BigScience OpenRAIL-M, which restricts some uses. Other bundled parts keep their own terms ([notices](motion/src/androidMain/assets/notices/), [sources](motion/SOURCES.md)).
+## Help
 
-## Build the app
+Something broken, or have an idea? [Tell us here](https://github.com/3akare/milton/issues).
 
-Open [motion](motion/) in Android Studio. See [the build and reading guide](motion/README.md) for format limits, performance checks and test commands. For a command-line build, set ANDROID_HOME and use JDK 21 with Android SDK platform 35.
+Want to help build Milton? [Start here](CONTRIBUTING.md).
 
-```sh
-cd motion
-python3 prepare-voices.py
-./gradlew assembleDebug
-```
+## Licence
 
-The debug APK is written to `motion/build/outputs/apk/debug/Milton-debug.apk`. Run `./gradlew assembleRelease` for the optimized unsigned APK. Keep distribution keys outside the repository.
-
-## Design studies
-
-[Milton.pdf](Milton.pdf) and the editable [Milton.html](Milton.html) contain the initial research and sources. See [concepts](concepts/) for the visual explorations. Milton also runs on [computers](docs/computer.md).
-
-## Identity
-
-Use only the black Newsreader capital M on white as the launcher icon. The full wordmark in icons/wordmark.svg is reserved for branding. Both use weight 580 and optical size 32. The fonts in fonts/ are from Google Fonts with the included SIL licenses.
-
-## Icon alignment
-
-Use the middle Newsreader M in Milton-comparison.png. Its visible bounds are centered at (54, 54) on the 108 dp canvas. Apply no horizontal or vertical offset. The right-hand version is retained only as a comparison. The launcher preview matches comparison/geometric.svg byte for byte.
-
-## Android assets
-
-The icons/Newsreader folder contains an unmasked 512 px Google Play PNG, an outlined store SVG, a transparent foreground SVG, a mask preview and adaptive resources. The Android project uses the adaptive launcher resources at @mipmap/milton. The v26 XML provides the default layers, and v33 adds monochrome for themed icons. A launcher may change the mask or colors. A separate legacy icon would be needed for API levels below 26.
-
-The M is 50 dp wide on the 108 dp layer. All nontransparent foreground pixels fall within the 33 dp safe radius at five densities. AAPT2 resource compilation and document layout were checked. Physical launcher testing remains open.
-
-## Design skill
-
-The Android skill is included in .agents/skills/mobile-android-design with its MIT license. Source is https://github.com/wshobson/agents/tree/6bd882757248cbe78282d8625b61fec169bf3045/plugins/ui-design/skills/mobile-android-design . Treat code samples as references and consult the linked Android documentation before choosing dependency versions.
+Milton's code is free to use under the [MIT licence](LICENSE). The voice is a computer voice, Supertonic 2 by Supertone. It has [its own licence](motion/src/androidMain/assets/notices/OpenRAIL-M.txt), with some limits on use. Other parts are [listed here](motion/SOURCES.md).

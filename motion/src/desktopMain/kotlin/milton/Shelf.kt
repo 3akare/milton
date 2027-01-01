@@ -39,7 +39,7 @@ internal class Shelf(private val homes:Homes,val engine:PdfEngine){
     val keep=Keep(File(homes.data.apply{mkdirs()},"milton.properties"))
     /** What each file holds, so a start does not have to open them all. It can be made again. */
     private val catalog=Keep(File(homes.data,"catalog.properties"))
-    private val books=File(homes.data,"books").apply{mkdirs()}
+    internal val books=File(homes.data,"books").apply{mkdirs()}
     private val arriving=File(homes.data,"arriving").apply{mkdirs()}
     private val covers=File(homes.cache,"covers").apply{mkdirs()}
     val speech=File(homes.cache,"speech")
@@ -103,8 +103,8 @@ internal class Shelf(private val homes:Homes,val engine:PdfEngine){
     }
     /** Copy a file in, or find the book it already is. The original is never touched. */
     suspend fun import(from:File,within:File=from.absoluteFile.parentFile):Book=withContext(Dispatchers.IO){
-        val type=BookType.named(from.name)?:throw Refused("Milton can’t read this type of file yet")
-        if(from.length()>type.megabytes*1024L*1024)throw Refused("This file is larger than the ${type.megabytes} MB limit for ${type.suffix.uppercase()}")
+        val type=BookType.named(from.name)?:throw Refused("Milton can’t open this kind of file")
+        if(from.length()>type.megabytes*1024L*1024)throw Refused("This file is too big. The limit for ${type.suffix.uppercase()} is ${type.megabytes} MB.")
         val copy=File(arriving,UUID.randomUUID().toString()+"."+type.suffix)
         try{
             Files.copy(from.toPath(),copy.toPath())

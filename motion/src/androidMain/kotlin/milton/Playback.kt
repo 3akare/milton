@@ -71,7 +71,7 @@ internal class Playback:Service(){
         }
         val art=picture?.second
         session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE,book?.title?:"Milton")
-            .putString(MediaMetadata.METADATA_KEY_ARTIST,listOfNotNull(book?.author?.takeIf{it.isNotBlank()},n?.place).joinToString("  ·  "))
+            .putString(MediaMetadata.METADATA_KEY_ARTIST,listOfNotNull(book?.writer?.takeIf{it.isNotBlank()},n?.place).joinToString("  ·  "))
             .apply{if(art!=null)putBitmap(MediaMetadata.METADATA_KEY_ART,art)}.build())
         session.setPlaybackState(PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
             PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP)

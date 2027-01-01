@@ -51,6 +51,17 @@ export FONTCONFIG_FILE="$PWD/build/preview-fonts.conf"
 
 - Run `MILTON_LAYOUT_REVIEW=1 ./gradlew previewMotion` to capture 18 shared UI layouts under `build/layout-review/`. Inspect the results against the [UI review](implementation-plan.md#review-findings-to-reproduce). This mode returns before the normal assertions, so run the standard preview separately.
 
+### The moving picture in the README
+
+`MILTON_DEMO=1` makes the preview play a short scene through simulated touch and write its frames to `build/demo/`. It uses the app’s own screens drawn on a computer. It is not a phone recording, and no voice runs. Android’s font is Roboto, so point `FONTCONFIG_FILE` at a folder that holds it, as above, or the text looks too wide.
+
+```sh
+MILTON_DEMO=1 ./gradlew previewMotion -x previewEyes
+ffmpeg -framerate 25 -i build/demo/%04d.png -vf "scale=360:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=160[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle" -loop 0 ../docs/milton.gif
+```
+
+Look at the result before you commit it. The scene stops with an error if a button it taps has moved.
+
 ## Build Android
 
 ```sh

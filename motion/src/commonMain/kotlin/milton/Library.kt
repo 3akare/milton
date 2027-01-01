@@ -79,7 +79,7 @@ import milton.assets.*
                 }
                 if(s.tab==0)Row(Modifier.frost()){
                     Tap(Res.drawable.icsearch,"Search"){s.search(!s.searching)}
-                    Tap(Res.drawable.icplus,"Import a file",fn=import)
+                    Tap(Res.drawable.icplus,"Add a book",fn=import)
                 }
             }
             tab.AnimatedContent(Modifier.fillMaxSize(),transitionSpec={
@@ -95,9 +95,12 @@ import milton.assets.*
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=scroll,
                     contentPadding=PaddingValues(start=20.dp,end=20.dp,top=10.dp,bottom=(94+17*androidx.compose.ui.platform.LocalDensity.current.fontScale).dp)){
                     item("header"){
+                        // A book that was never opened has nothing to continue.
+                        val percent by remember(s,current){derivedStateOf{s.progress(current)}}
+                        val invite=if(percent>0)"Continue reading" else "Start reading"
                         if(destination==0)AnimatedVisibility(!searching,enter=if(motion)fadeIn(tween(200))+expandVertically(tween(230)) else EnterTransition.None,
                             exit=if(motion)fadeOut(tween(110))+shrinkVertically(tween(230)) else ExitTransition.None){
-                            Box(Modifier.fillMaxWidth().press("Continue reading "+current.title,.982f){s.open(current)}
+                            Box(Modifier.fillMaxWidth().press(invite+" "+current.title,.982f){s.open(current)}
                                 .clip(RoundedCornerShape(23.dp)).background(wash)
                                 .border(1.dp,p.glass.copy(.62f),RoundedCornerShape(23.dp))){
                                 artwork(current)?.let{
@@ -110,9 +113,9 @@ import milton.assets.*
                                     Cover(current,Modifier.width(63.dp).onGloballyPositioned{s.coverBounds[current.id]=it.boundsInRoot()})
                                     // The title sits on the card's middle, however its neighbors wrap.
                                     Layout({
-                                        Detail("Continue reading",13)
+                                        Detail(invite,13)
                                         H(current.title,23,2)
-                                        Text(current.author.takeIf{it!="On this device"}.orEmpty(),fontSize=13.sp,lineHeight=17.sp,
+                                        Text(current.writer,fontSize=13.sp,lineHeight=17.sp,
                                             color=muted,maxLines=1,overflow=TextOverflow.Ellipsis)
                                     },Modifier.weight(1f)){parts,limits->
                                         val (label,title,author)=parts.map{it.measure(limits.copy(minHeight=0))}
@@ -124,7 +127,6 @@ import milton.assets.*
                                             author.place(0,room+title.height+gap)
                                         }
                                     }
-                                    val percent by remember(s,current){derivedStateOf{s.progress(current)}}
                                     Ring(percent)
                                 }
                             }
@@ -139,7 +141,7 @@ import milton.assets.*
                             HorizontalDivider()
                             Spacer(Modifier.height(16.dp))
                             H("My collections",23)
-                            if(s.shelves.isEmpty())Text("To start one, ${if(s.computer)"click" else "tap"} ⋯ on a book, then Add to collection.",Modifier.padding(vertical=8.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)
+                            if(s.shelves.isEmpty())Text("No collections yet",Modifier.padding(vertical=8.dp),fontSize=14.sp,lineHeight=20.sp,color=muted)
                             s.shelves.forEach{name->Line(name,Res.drawable.icfolder){show("folder:"+name)}}
                         }
                     }else{
@@ -159,7 +161,7 @@ import milton.assets.*
                             matches.sortedBy{recent[it.id]?:Int.MAX_VALUE}
                         }}
                         if(matches.isEmpty())item("empty"){
-                            Detail(if(searching)"No matching books" else "Books you add will appear here.")
+                            Detail(if(searching)"No matches" else "No other books yet")
                         }
                         items(sorted.chunked(columns),key={row->row.first().id}){ group->
                             Row(Modifier.fillMaxWidth().padding(vertical=5.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)){
@@ -232,7 +234,7 @@ import milton.assets.*
     val focus=remember{androidx.compose.ui.focus.FocusRequester()}
     LaunchedEffect(Unit){runCatching{focus.requestFocus()}}
     OutlinedTextField(s.query,{s.query=it},Modifier.padding(horizontal=20.dp,vertical=4.dp).fillMaxWidth().focusRequester(focus),
-        singleLine=true,shape=CircleShape,placeholder={Text("Title, author or format",maxLines=1,overflow=TextOverflow.Ellipsis)},
+        singleLine=true,shape=CircleShape,placeholder={Text("Title or author",maxLines=1,overflow=TextOverflow.Ellipsis)},
         leadingIcon={Glyph(Res.drawable.icsearch,20)},trailingIcon={Tap(Res.drawable.icx,"Close search"){s.search(false)}},
         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(imeAction=androidx.compose.ui.text.input.ImeAction.Search))
 }

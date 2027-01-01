@@ -117,7 +117,7 @@ internal suspend fun grabWord(s:State,b:Book,n:Int,at:Offset){
     val word=text?.word(at)
     if(s.reader!==b)return
     if(word==null){
-        if(text==null&&b.pdf?.printed==true)s.message="This page has no selectable text"
+        if(text==null&&b.pdf?.printed==true)s.message="Milton can’t find words on this page"
         return
     }
     s.held=null
@@ -329,7 +329,7 @@ internal fun State.action(m:Mark)=CustomAccessibilityAction((if(note(m).isNotBla
 @Composable internal fun MarkList(s:State,b:Book){
     val list by remember(b){derivedStateOf{s.entries(b)}}
     if(list.isEmpty()){
-        Text(if(s.computer)"Select words in the book to highlight them or add a note." else "Hold a word in the book to highlight it or add a note.",Modifier.padding(vertical=8.dp),fontSize=16.sp,lineHeight=23.sp,color=muted)
+        Text(if(s.computer)"Select words to highlight them or add a note." else "Hold a word to highlight it or add a note.",Modifier.padding(vertical=8.dp),fontSize=16.sp,lineHeight=23.sp,color=muted)
         return
     }
     s.share?.let{send->Act(if(s.computer)"Save highlights & notes" else "Share highlights & notes",Res.drawable.iccopy){send(b.title,s.written(b))}}

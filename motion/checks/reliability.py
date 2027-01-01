@@ -292,7 +292,7 @@ def papers(ids, expected, slow):
         if pages:
             wait(rf"^\s*1\s*/\s*{pages}$", 60 * slow, f"page 1 of {name}")
             time.sleep(3 * slow)
-            if seen("^Page unavailable$") is not None:
+            if seen("^This page didn.t open$") is not None:
                 fail(f"{name} opened without its page")
             if name == "encrypted.pdf":
                 # PDFBox, not the page renderer, reads the words. Shrinking could take its ciphers away.
@@ -332,7 +332,7 @@ def long(ids, hz, width, height, slow):
     time.sleep(3)
     swipes(2, width, height)
     time.sleep(3 * slow)
-    if pid() != first or seen("^Page unavailable$") is not None:
+    if pid() != first or seen("^This page didn.t open$") is not None:
         fail("The reader did not recover from a memory warning")
     note(f"After a critical memory warning: {memory()[0]} MB, and pages still turned.")
 
