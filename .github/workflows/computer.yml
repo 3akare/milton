@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: computer-${{ github.ref }}
+  group: computer-${{ github.sha }}
   cancel-in-progress: false
 
 defaults:
@@ -57,6 +57,7 @@ jobs:
       - name: Check the parts together
         run: ${{ matrix.name == 'Linux' && 'xvfb-run -a' || '' }} ./gradlew --no-daemon -q tryComputer
       - name: Install it and open a book
+        timeout-minutes: 8
         run: checks/computer.sh ${{ matrix.name }}
       - name: Name the file
         run: |

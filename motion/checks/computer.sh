@@ -11,17 +11,19 @@ packages=build/compose/binaries/main
 case "$1" in
   Windows)
     MILTON_HOME=$(cygpath -w "$MILTON_HOME")
-    msiexec //i "$(cygpath -w "$(ls $packages/msi/*.msi)")" //qn //l*v build\\install.log || { tail -40 build/install.log; exit 1; }
+    timeout 240 msiexec //i "$(cygpath -w "$(ls $packages/msi/*.msi)")" //qn //l*v build\\install.log || { tail -40 build/install.log | tr -d '\0'; exit 1; }
     app="$LOCALAPPDATA/Milton/Milton.exe"
     ls -l "$app"
     "$app" "$(cygpath -w "$book")" > build/app.log 2>&1 &
-    shot(){ powershell -NoProfile -Command '
+    shot(){ timeout 60 powershell -NoProfile -Command '
       Add-Type -AssemblyName System.Windows.Forms,System.Drawing
       $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
       $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height
       [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size)
       $i.Save("build\trial\installed.jpg",[System.Drawing.Imaging.ImageFormat]::Jpeg)'; }
-    alive(){ tasklist | grep -qi '^Milton.exe'; } ;;
+    alive(){ tasklist | grep -qi '^Milton.exe'; }
+    # Windows keeps a step open until every program it started has gone.
+    trap 'taskkill //F //IM Milton.exe >/dev/null 2>&1 || true' EXIT ;;
   Mac)
     hdiutil attach -nobrowse -quiet -mountpoint build/disk $packages/dmg/*.dmg
     cp -R build/disk/Milton.app /Applications/
@@ -31,6 +33,8 @@ case "$1" in
     shot(){ screencapture -x -t jpg build/trial/installed.jpg && sips -Z 1300 build/trial/installed.jpg >/dev/null; }
     alive(){ pgrep -f Milton.app/Contents/MacOS/Milton >/dev/null; } ;;
   Linux)
+    # Every desktop has this folder for its menu. This machine has no desktop.
+    sudo mkdir -p /usr/share/desktop-directories
     sudo apt-get install -yq "$PWD"/$(ls $packages/deb/*.deb)
     Xvfb :88 -screen 0 1280x860x24 >/dev/null 2>&1 &
     export DISPLAY=:88

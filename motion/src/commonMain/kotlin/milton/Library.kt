@@ -54,6 +54,7 @@ import milton.assets.*
         val focus=androidx.compose.ui.platform.LocalFocusManager.current
         // Large system text already enlarges the title. Keep the longest one whole.
         val titleSize=((if(maxWidth<365.dp)30 else 37)/(androidx.compose.ui.platform.LocalDensity.current.fontScale/1.25f).coerceAtLeast(1f)).toInt()
+        val inset=((maxWidth-660.dp)/2).coerceAtLeast(0.dp)
         val tab=updateTransition(s.tab,label="Destination")
         val motion=s.motion
         val activeScroll=lists[s.tab]
@@ -72,7 +73,8 @@ import milton.assets.*
                         (fadeIn(tween(if(motion)125 else 0,if(motion)65 else 0)) togetherWith
                             fadeOut(tween(if(motion)80 else 0))).using(null)
                     },contentAlignment=Alignment.CenterStart){index->
-                        H(names[index],titleSize,1)
+                        // On a wide screen Settings is a column in the middle, and its title begins where the column does.
+                        Box(Modifier.padding(start=if(index==2)inset else 0.dp)){H(names[index],titleSize,1)}
                     }
                 }
                 if(s.tab==0)Row(Modifier.frost()){
