@@ -9,7 +9,8 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 
 - **Branch:** `claude/pensive-faraday-812wfc`. `main` is far behind.
 - **Rolling test build:** [Milton.apk](https://github.com/3akare/milton/releases/download/test/Milton.apk), refreshed by each push whose checks pass.
-- **Parked:** [books in the cloud](docs/cloud-sync.md) and the computer app, until about 3 January 2027. Do not ask about them before then.
+- **Now:** the [computer app](docs/computer.md), DESK-1. The owner said on 1 January 2027: “Build the desktop app first.”
+- **After it:** 0.9.1 (PERF-3, VOICE-5, LIB-2), then [books in the cloud](docs/cloud-sync.md).
 - **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms. The voice is under Open RAIL-M, which restricts some uses.
 - **Signing:** CI signs with the owner's permanent key ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. The owner should keep an offline copy. Losing it ends updates for every installed copy.
 - **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks. The speed of the owner's phone is still unknown.
@@ -19,7 +20,8 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 | Choose the next task and record progress | [Delivery tracker](docs/implementation-plan.md#delivery-tracker) |
 | Handle Markdown, TXT and Android defaults | [Format coverage and opening behavior](docs/documents.md) |
 | The voice chosen, the others and the timings | [Voice decision](docs/voice-packs.md) |
-| Books in the cloud and the computer app (parked) | [Cloud design](docs/cloud-sync.md) |
+| The computer app: how it is built, checked and published | [Computer app](docs/computer.md) |
+| Books in the cloud, not built | [Cloud design](docs/cloud-sync.md) |
 | Download a CI build or publish a release | [CI builds and releases](docs/cloud-build.md#ci-builds-and-releases) |
 | Build or test on a fresh cloud machine | [Cloud build and verification](docs/cloud-build.md) |
 | Trace an import, page turn, annotation or narration callback | [Architecture and persisted data](docs/architecture.md) |
@@ -30,7 +32,7 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 
 Milton should feel like a quiet personal library. Take the quick access and clarity of Apple Books and use translucent controls where they help. Keep covers and text dominant. Favor consistent spacing, readable type, restrained press feedback and gestures that immediately follow the finger. Keep commonly used actions easy to find without permanently adding controls to the reading page.
 
-- Ship Android first. A computer app comes later. There is no current iOS deliverable. The desktop target exercises shared code and has a basic TXT picker. It has no equivalent Android storage or speech backend.
+- Android is the first product. The [computer app](docs/computer.md) shares its screens, readers, storage keys and voice, for Windows, Macs with an Apple chip, and Linux. There is no current iOS deliverable.
 - Blood was explored early. The checked-in app uses Kotlin Multiplatform and Compose Multiplatform, with Android APIs for files, rendering and audio. A Blood checkout is unnecessary.
 - Use the black, geometrically centered Newsreader **M** on white. The earlier Bodoni and optical-offset studies are historical. In the app, Newsreader is the display face and Source Serif 4 is the default prose face. See [launcher artwork](icons/Newsreader/) and [the alignment comparison](Milton-comparison.png).
 - Books stay local unless the reader chooses to upload them. v0.7 to 0.9 have no account, server, analytics or Internet permission. [Cloud upload](docs/cloud-sync.md), when built, adds a Google sign-in and the Internet permission, with no server of ours. Users are never asked about that permission and the owner has no objection to it. A user-selected document provider or dictionary can have its own network behavior.
@@ -64,7 +66,7 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **2026-12-30:** “Give regular, plain progress updates: what is done, what is being worked on, what is next. The owner should not have to ask.” Give them as a list of done, doing and to do, **for all versions**, not only the next one.
 - **2026-12-30:** Licensing, testing and publishing are not a version of their own. **The licence is MIT.** The owner tests on their phone and reports back if it is bad.
 - **2026-12-30:** **Books in the cloud,** the way Apple Books does it. “Save the book on the cloud, and then when I open the app I should be able to download it.” A book is imported and stays local; the reader can choose to upload it, and any other signed-in device sees it and can download it. **Books only:** no syncing of reading place, notes, highlights, bookmarks or collections; the reader will remember the page. The local database stays. Call the action “Upload to Cloud” or something as calm, not “Upload to Drive”. It goes to a folder for Milton in the reader's own Google Drive, with no server for the owner to run, and Milton goes online only to sign in, upload, list and download. Don't over-engineer it. ([Design](docs/cloud-sync.md).)
-- **2026-12-30:** Sync and the computer app are for later, within about four days. Until then, focus only on getting the Android app running perfectly.
+- **2026-12-30:** Sync and the computer app are for later, within about four days. Until then, focus only on getting the Android app running perfectly. **Changed 2027-01-01:** “Build the desktop app first.”
 - **2026-12-30:** The owner heard a sample of the new voice (Supertonic 2, speaker 6) and approved it: “It sounds really good.” They have not heard it in the app.
 - **2026-12-30:** **Any phone must play speech well.** Do not answer with “if your phone can’t keep up”; solve it. Prepare speech before Play is pressed and keep it saved, so coming back plays at once without making it again. 
 - **2026-12-30:** **No status words on the listening screen.** “Preparing speech…” at the bottom left felt lame. The pause button curls into a circle, joins, spins while loading, then parts back into pause when sound starts. 
@@ -133,11 +135,10 @@ The owner wants a two-column paper read in the sequence a human would follow, wi
 
 The [delivery tracker](docs/implementation-plan.md#delivery-tracker) is the work queue, with exit checks.
 
-1. v0.9.1: the two faults above, PERF-3 and VOICE-5 in the tracker, and the Milton folder, LIB-2.
-2. The owner asked on 1 January 2027 whether the computer app is next. The recommendation was books in the cloud first, because that is how books reach a computer. They have not decided.
-3. Keep to the Android app. Cloud upload and the computer app wait until the owner returns to them.
+1. v0.9.1, after the computer app: the two faults above, PERF-3 and VOICE-5 in the tracker, and the Milton folder, LIB-2.
+2. Books in the cloud, SYNC-1 to SYNC-3, on the phone and the computer. First check that one client sees the files of the other.
 
-Do not treat a clean-install success as proof of a safe upgrade. Cloud upload and the computer app are not built. Android has no generic document-reader role. Milton registers for compatible intents and the user can choose Always when Android offers it. See [default-handler limitations](docs/documents.md#what-a-reader-can-do-today).
+Do not treat a clean-install success as proof of a safe upgrade. Cloud upload is not built. Android has no generic document-reader role. Milton registers for compatible intents and the user can choose Always when Android offers it. See [default-handler limitations](docs/documents.md#what-a-reader-can-do-today).
 
 ## Evidence and history
 

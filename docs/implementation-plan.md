@@ -19,8 +19,8 @@ States: **Queued**, **Ready**, **In progress**, **Blocked**, **Host verified**, 
 | 0.8, feedback on 0.7 | Published. Every CI job passed. The owner tried it: looks good, audio still too slow and choppy | None | None. What is left moved to 0.9 |
 | 0.9, feedback on 0.8 | [Published](https://github.com/3akare/milton/releases/tag/v0.9). Every CI job passed ([record](cloud-build.md#verification-record-for-09)) | None | None. The owner tried it: audio “really good” |
 | 0.9.1, feedback on 0.9 | None | None | PERF-3, VOICE-5, LIB-2 |
-| Parked | None | None | SYNC-1 to SYNC-3 |
-| 1.0, proposed | None | None | Parked: DESK-1 |
+| Cloud, after 0.9.1 | None | None | SYNC-1 to SYNC-3 |
+| Computer app | None | DESK-1 | None |
 | Every release | MIT licence, permanent signing key in CI | REL-1, REL-3 to REL-6 | The owner's phone test |
 
 No row is Device verified.
@@ -48,7 +48,7 @@ No row is Device verified.
 
 | ID | State | Scope and evidence | Exit check and next action |
 | --- | --- | --- | --- |
-| PERF-3 | Ready | **The first pages of a large PDF appear quickly.** Owner’s phone: even the first 10 pages took time. From reading the code, not measured: about a second after a book opens, Milton also starts reading the whole PDF’s text and loading the voice, while the pages are still being drawn. | Draw the pages first, then start the voice. Time the first 10 pages of a large PDF on the emulator before and after. |
+| PERF-3 | Ready | **The first pages of a large PDF appear quickly.** Owner’s phone: even the first 10 pages took time. From reading the code, not measured: about a second after a book opens, Milton also starts reading the whole PDF’s text and loading the voice, while the pages are still being drawn. Opening also draws the cover again before the first page; the computer app no longer does, through `drawn` in [Opening.kt](../motion/src/jvmShared/kotlin/milton/Opening.kt). | Draw the pages first, then start the voice. Time the first 10 pages of a large PDF on the emulator before and after. |
 | VOICE-5 | Ready | **The voice is clear from the first word.** Owner’s phone: muffled at first, then clear. Likely cause, from the code: the first speech is made with 3 or 4 steps instead of 5, to be ready sooner, and is then saved that way. A phone speaker or earpiece waking up could also do it. | Make the opening at full quality when there is time before Play, and remake rough saved speech. Compare recordings. The owner listens. |
 | LIB-2 | Ready | **Milton’s own folder.** The owner’s idea: books in a `Milton` folder they can see, which outlives the app. Android lets an app see files that others put in a folder only after the reader approves it once. | One tap makes and links the folder. Imports are kept there too. Reinstall, approve, and the books come back. |
 
@@ -87,11 +87,11 @@ No row is Device verified.
 | PDF-1 | Released | Positioned text serves [narration](research-paper-listening.md#live-implementation-tracker), search, selection, copy and highlights. **Scanned pages are now read** on the phone by [Eyes.kt](../motion/src/jvmShared/kotlin/milton/Eyes.kt), so all of these work on them too. Host check on simulated photocopies, level, tilted and in two columns: at most 2 words in 80 wrong. It knows the Latin alphabet. Sideways and handwritten pages are not read. | Real scans on a phone. |
 | DOC-3 | Released | [Document coverage matrix](documents.md#format-coverage). 0.9 adds RTF, OpenDocument text, FB2 notes, pictures and encodings, and .fb2.zip. Synthetic files for each pass on the host. | Real files from Word, LibreOffice, Google Docs and TextEdit. Do not register unsupported MIME types. |
 
-### 1.0 (proposed)
+### Computer app
 
 | ID | State | Scope and evidence | Exit check and next action |
 | --- | --- | --- | --- |
-| DESK-1 | Queued | **Computer app with the same books.** The desktop target runs the shared UI for development and cannot import or render real documents ([cost](cloud-sync.md#computer-app)). Parked until about 3 January 2027. | First [check the computer can see the phone's uploads](cloud-sync.md#computer-app). Then sign in, list, download and open a PDF. |
+| DESK-1 | In progress | **Computer app**, asked for first on 1 January 2027. [How it is built and checked](computer.md). It opens every format Android does, keeps a library, reads scans, and speaks with the same voice, without the internet. A phone backup restores into it. **Host checks on Linux pass:** import, a 3,000-page PDF on screen in 0.4 s, a scan read aloud, speech at 1, 1.5 and 2 times, restart, backup, removal and restore. | Install and open a book on GitHub’s Windows, Mac and Linux machines, publish, then the owner’s own computer. |
 
 ### Every release
 

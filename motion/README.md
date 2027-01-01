@@ -129,7 +129,7 @@ adb shell dumpsys meminfo app.readmilton.study
 - Test with trusted, unlocked files. The Android file picker makes a private local copy. PDF uses Android PdfRenderer. The EPUB reader follows the spine of XHTML books, mends chapters that are not valid XML, loads raster covers, reads title and author metadata, and recognizes headings, bold, italics, underlines and blockquotes. Contents shows the publisher’s list, or the headings when there is none. Links and footnotes work. Raster illustrations are grouped with the following passage. Common emphasis rules in inline styles and simple CSS classes are supported. Complex CSS, fixed-layout EPUBs and SVG are unsupported. Encrypted or malformed books may fail to open.
 - Limits include 128 MiB for PDF, CBZ and CBR, 32 MiB for EPUB and Word (.docx), 12 MiB for saved web pages, 11 MiB for UTF-8 FB2, 1 MiB for Markdown and TXT, 5,000 pages or legacy text sections, 2.5 million text characters and 12 MB of expanded EPUB XML. The comic reader supports JPEG, PNG and WebP entries up to 12 MB each. CBR may be RAR4 or RAR5, without a password. Split archives are unsupported. In-book searches return up to 1,000 results.
 - Android saves preferences, progress and notes between launches. Clearing data or uninstalling removes all imported copies and annotations. Make a backup from Settings first. The app never deletes the source document.
-- The desktop target is a test window for the shared UI. Its transient library accepts plain text only. It does not package or validate macOS, Windows or Linux releases.
+- The [computer app](../docs/computer.md) has its own guide.
 
 ## Build and check
 

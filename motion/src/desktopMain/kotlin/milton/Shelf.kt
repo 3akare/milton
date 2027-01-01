@@ -149,9 +149,13 @@ internal class Shelf(private val homes:Homes,val engine:PdfEngine){
         keep.flush();catalog.flush()
         cover(id).delete()
         for(f in listOf(File(homes.cache,"comic-$id"),File(homes.cache,"scan-$id"),pictures(id)))f.deleteRecursively()
-        engine.release()
         val f=File(books,id)
-        if(!f.exists()||f.delete())mark.delete()
+        // Windows does not delete a file that is open, and a page may just have been drawn from it.
+        for(attempt in 1..5){
+            engine.release()
+            if(!f.exists()||f.delete()){mark.delete();break}
+            delay(150)
+        }
     }}
     fun folders()=keep["trees"].orEmpty().lines().filter{it.isNotBlank()}
     fun link(all:List<String>){keep["trees"]=all.distinct().joinToString("\n")}

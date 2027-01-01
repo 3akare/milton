@@ -1,0 +1,52 @@
+# Milton for computers
+
+[Delivery tracker](implementation-plan.md#delivery-tracker) · [Architecture](architecture.md) · [Handoff](../HANDOFF.md)
+
+For Windows 10 and 11, Macs with an Apple chip and macOS 14, and 64-bit Linux. The owner asked for it on 1 January 2027, before 0.9.1 and the cloud. [Installation and keys](../motion/desktop/release.md) are in the release text.
+
+The screens are the phone's own. On a computer the page is no wider than 860 dp, the mouse selects text, the wheel scrolls and zooms, and a book scrolls continuously unless the reader turns that off.
+
+## Where things are
+
+Everything is in [desktopMain](../motion/src/desktopMain/kotlin/milton/), except what Android shares.
+
+| File | What it does |
+| --- | --- |
+| [Desktop.kt](../motion/src/desktopMain/kotlin/milton/Desktop.kt) | The window, keys, choosers, drag and drop, and `Computer`, which connects the screens to the library |
+| [Shelf.kt](../motion/src/desktopMain/kotlin/milton/Shelf.kt) | The library on disk: import, folders, covers, removal, backup and restore |
+| [Keep.kt](../motion/src/desktopMain/kotlin/milton/Keep.kt) | Saved values, with the same keys as Android. Written to a new file, then swapped, with the last good one kept |
+| [PdfDocument.kt](../motion/src/desktopMain/kotlin/milton/PdfDocument.kt) | Pages, drawn by PDFium. Android's own PDF pages come from the same engine |
+| [PdfText.kt](../motion/src/jvmShared/kotlin/milton/PdfText.kt) | The words of a PDF and of a scan. Shared with Android through [PdfNames.kt](../motion/src/desktopMain/kotlin/milton/PdfNames.kt), because PDFBox has another package name there |
+| [DesktopVoice.kt](../motion/src/desktopMain/kotlin/milton/DesktopVoice.kt), [Sound.kt](../motion/src/desktopMain/kotlin/milton/Sound.kt) | The same voice and quality as the phone, saved speech, faster playback at the same pitch, and the speaker |
+| [Door.kt](../motion/src/desktopMain/kotlin/milton/Door.kt) | One Milton per library. A second one passes its files to the first and leaves |
+| [Native.kt](../motion/src/desktopMain/kotlin/milton/Native.kt) | Finds the libraries and models beside the app |
+| [Trial.kt](../motion/src/desktopMain/kotlin/milton/Trial.kt) | The check of all of these together |
+
+The library is in `~/Library/Application Support/Milton` on a Mac, `%LOCALAPPDATA%\Milton Library` on Windows and `~/.local/share/milton` on Linux. Books are copied in, so the original can move. `MILTON_HOME` points Milton at another folder, for checks.
+
+## Build and check
+
+From `motion/`, with JDK 21 and Python 3 with `onnx` and `numpy`:
+
+```sh
+python3 prepare-voices.py --desktop   # the voice, PDFium and the scan reader for this kind of computer
+./gradlew tryComputer                 # needs a screen: on a bare Linux machine, put xvfb-run -a in front
+./gradlew runDistributable            # open the real app
+./gradlew packageMsi                  # or packageDmg, packageDeb. Each only on its own system
+```
+
+`tryComputer` opens a scan, a text file and a paper, listens through a pretend speaker that records what would be heard, closes, opens the same library again, backs it up, removes a book and restores it. Pictures and the recording go to `build/trial/`. `MILTON_TRIAL` names another folder and other books. `MILTON_TRIAL="window build/trial"` opens the real window with the pretend speaker.
+
+[The Computer workflow](../.github/workflows/computer.yml) builds all three when a commit message contains `[computer]`. It installs each package on a real machine of that kind, opens a PDF with it and puts a picture of the screen in the log. `[computer release]` also publishes them, only if all three pass. Android's workflow skips those commits, so push Android changes without that word as well. Its jobs do not fail the run, because a failed run emails the owner: read the log.
+
+## Two things not to undo
+
+- **Linux.** The library that draws the screens (Skiko) offers its own copy of the C++ runtime to every library loaded after it. With the Java that ships in the package, the voice then crashes. The `drawingApart` task in [build.gradle.kts](../motion/build.gradle.kts) marks those symbols as ordinary ones. An Ubuntu build of Java hides the fault, so test with Eclipse Temurin.
+- **Windows** does not delete a file that is open. Close the PDF engine before removing or replacing a book.
+
+## Limits
+
+- No paid Microsoft or Apple certificate. Both systems warn the first time. The release text says what to press.
+- No Mac with an Intel chip: the voice has no library for it.
+- A new version is a new download. Milton never goes online to look for one.
+- Media keys and the lock screen do not control playback.

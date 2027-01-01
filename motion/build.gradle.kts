@@ -1,3 +1,9 @@
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -7,6 +13,8 @@ plugins {
     id("com.android.application") version "8.7.2"
 }
 val edition="0.9"
+val linux=System.getProperty("os.name")=="Linux"
+val skiko="0.9.4.2"
 val rar=listOf("com.github.junrar:junrar:8.1.2","org.slf4j:slf4j-api:2.0.17")
 // The computer app brings one ONNX Runtime, with the voice. This is its Java side without five more copies.
 val scans by configurations.creating
@@ -14,6 +22,35 @@ dependencies{scans("com.microsoft.onnxruntime:onnxruntime:1.28.0")}
 val scansJava=tasks.register<Jar>("scansJava"){
     archiveBaseName="onnxruntime-java"
     from({zipTree(scans.singleFile)}){exclude("ai/onnxruntime/native/**","META-INF/maven/**")}
+}
+// On Linux the library that draws the screens offers its own C++ runtime to every library loaded after it, and the one
+// that runs the voice then crashes. This marks those 66 symbols as ordinary ones, so each keeps its own.
+val drawing by configurations.creating{isTransitive=false}
+dependencies{drawing("org.jetbrains.skiko:skiko-awt-runtime-linux-x64:$skiko")}
+val drawingApart=tasks.register("drawingApart"){
+    val jar=layout.buildDirectory.file("apart/skiko-awt-runtime-linux-x64.jar")
+    val from=drawing
+    inputs.files(from)
+    outputs.file(jar)
+    doLast{
+        val name="libskiko-linux-x64.so"
+        val all=ZipFile(from.singleFile).use{z->z.entries().toList().filter{!it.isDirectory}.associate{it.name to z.getInputStream(it).readBytes()}}.toMutableMap()
+        val lib=all.getValue(name)
+        val b=ByteBuffer.wrap(lib).order(ByteOrder.LITTLE_ENDIAN)
+        val sections=b.getLong(0x28).toInt();val size=b.getShort(0x3A).toInt();var changed=0
+        for(i in 0 until b.getShort(0x3C)){
+            val at=sections+i*size
+            if(b.getInt(at+4)!=11)continue
+            val first=b.getLong(at+0x18).toInt();val length=b.getLong(at+0x20).toInt()
+            for(s in first until first+length step 24){
+                val info=lib[s+4].toInt() and 255
+                if(info shr 4==10){lib[s+4]=(info and 15 or 16).toByte();changed++}
+            }
+        }
+        check(changed in 1..500){"The drawing library has changed: $changed symbols"}
+        all["$name.sha256"]=MessageDigest.getInstance("SHA-256").digest(lib).joinToString(""){"%02x".format(it)}.toByteArray()
+        ZipOutputStream(jar.get().asFile.outputStream()).use{z->all.forEach{(n,d)->z.putNextEntry(ZipEntry(n));z.write(d);z.closeEntry()}}
+    }
 }
 // Reads saved web pages and mends broken EPUB chapters.
 val web="org.jsoup:jsoup:1.18.3"
@@ -47,6 +84,7 @@ kotlin {
         }
         val desktopMain by getting { dependencies {
             implementation(compose.desktop.currentOs)
+            if(linux)implementation(files(drawingApart))
             implementation(files(scansJava))
             implementation(files(".voices/sherpa.jar"))
             implementation("net.java.dev.jna:jna:5.17.0")
@@ -88,6 +126,7 @@ android {
     compileOptions { sourceCompatibility=JavaVersion.VERSION_21; targetCompatibility=JavaVersion.VERSION_21 }
 }
 compose.resources { packageOfResClass="milton.assets" }
+if(linux)configurations.matching{it.name.startsWith("desktop")&&it.name.endsWith("Classpath")}.configureEach{exclude(group="org.jetbrains.skiko",module="skiko-awt-runtime-linux-x64")}
 compose.desktop { application {
     mainClass = "milton.DesktopKt"
     // The voice's library is found beside the app.

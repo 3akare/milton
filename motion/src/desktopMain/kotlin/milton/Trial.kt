@@ -149,6 +149,8 @@ internal object Trial{
             val closing=System.nanoTime()
             pc.close()
             println("Closed in ${(System.nanoTime()-closing)/1_000_000} ms")
+            // Ending the program would let go of the files.
+            pc.engine.release()
             // Everything must still be there the next time.
             pc=open()
             pc.start()

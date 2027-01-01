@@ -41,7 +41,7 @@ internal class Computer(val homes:Homes=Homes.here(),voices:(File)->Narrator={De
     private val scans=Mutex()
     val s:State=State(shelf.keep::get,shelf.keep::set).apply{
         computer=true
-        if(shelf.keep["continuous"]==null)continuous=true
+        if(shelf.keep["continuous"]==null){continuous=true;shelf.keep["continuous"]="true"}
         wheel=if(mac)10f else 56f
         narrator=voice
         version=Parts.version

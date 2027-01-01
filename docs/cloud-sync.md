@@ -2,7 +2,7 @@
 
 [Delivery tracker](implementation-plan.md#delivery-tracker) · [Data today](architecture.md#where-data-lives) · [Handoff](../HANDOFF.md)
 
-**Not built, and parked.** The owner will come back to this and the computer app by about 3 January 2027. Until then the only focus is the Android app. Do not ask about Google Cloud or their computer before then.
+**Not built.** The owner asked on 1 January 2027 for the [computer app](computer.md) first. This comes after it and 0.9.1. Until then a backup file carries a library from the phone to the computer.
 
 ## What the owner asked for
 
@@ -30,7 +30,7 @@ Milton goes online only to sign in, upload, list and download. Importing identic
 
 ## Computer app
 
-It would list and download the same books. The desktop target runs the shared UI for development: it opens only small TXT files into a temporary library, and cannot import or render real documents. That is most of the work.
+The [computer app](computer.md) would list and download the same books. It already has a library that a download can join.
 
 **Test this before building it.** The computer uses a different client ID from the phone. Reports from other projects conflict on whether `drive.file` lets one client see files another created in the same project. Create a file from one and list it from the other. Two Android devices share one client, so phone to phone does not depend on this.
 

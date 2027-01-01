@@ -338,7 +338,8 @@ import androidx.compose.ui.platform.LocalDensity
             exit=fadeOut(tween(ms*125))+slideOutVertically(tween(ms*155)){it/5}){
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg)))
                 .padding(12.dp,12.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                if(!source)Row(Modifier.widthIn(max=640.dp),verticalAlignment=Alignment.CenterVertically){
+                // A phone's page ends above the slider. On a computer it runs on beneath it.
+                if(!source)Row(if(s.computer)Modifier.padding(bottom=10.dp).widthIn(max=640.dp).frost().padding(horizontal=6.dp) else Modifier.widthIn(max=640.dp),verticalAlignment=Alignment.CenterVertically){
                     Tap(Res.drawable.icarrowleft,if(rtl)"Next page" else "Previous page"){settle(if(rtl)1 else -1)}
                     var target by remember(pos){mutableStateOf(pos.toFloat())}
                     var scrubbing by remember(pos){mutableStateOf(false)}

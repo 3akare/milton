@@ -40,7 +40,7 @@ The debug APK is written to `motion/build/outputs/apk/debug/Milton-debug.apk`. R
 
 ## Design studies
 
-[Milton.pdf](Milton.pdf) and the editable [Milton.html](Milton.html) contain the initial research and sources. See [concepts](concepts/) for the visual explorations. The desktop Kotlin target exercises the shared reader UI for development.
+[Milton.pdf](Milton.pdf) and the editable [Milton.html](Milton.html) contain the initial research and sources. See [concepts](concepts/) for the visual explorations. Milton also runs on [computers](docs/computer.md).
 
 ## Identity
 
