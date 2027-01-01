@@ -13,6 +13,7 @@ The layout is the owner's agreed design, [Milton-Desktop-hybrid.png](../concepts
 - Labels are in DM Sans, as in the design. [The letters](../motion/src/desktopMain/resources/) travel with the app.
 - From the design, the filter button was left out, because Recent beside More books does the same. Bookmarks is Highlights & notes, which holds them too.
 - The page is no wider than 860 dp, the mouse selects text, the wheel scrolls and zooms, and a book scrolls continuously unless the reader turns that off.
+- A long column is built from whole paragraphs, `Book.blocks`, never from the stored sections, `Book.starts`, which can begin mid-sentence. The ← and → beside the slider, and the keys, move it by one screen. Its end marks the book finished.
 
 ## Where things are
 
