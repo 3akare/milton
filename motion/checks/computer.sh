@@ -32,7 +32,7 @@ case "$1" in
     hdiutil detach -quiet build/disk
     codesign --verify --deep --strict /Applications/Milton.app && echo "The signature is whole"
     start(){ open --stdout "$PWD/build/app.log" --stderr "$PWD/build/app.log" --env MILTON_HOME="$MILTON_HOME" -a /Applications/Milton.app "$@"; }
-    shot(){ screencapture -x -t jpg build/trial/installed.jpg && sips -Z 1300 -s formatOptions 55 build/trial/installed.jpg >/dev/null; }
+    shot(){ screencapture -x -t jpg build/trial/installed.jpg && sips -Z 1000 -s formatOptions 50 build/trial/installed.jpg >/dev/null; }
     alive(){ pgrep -f Milton.app/Contents/MacOS/Milton >/dev/null; } ;;
   Linux)
     # Every desktop has this folder for its menu. This machine has no desktop.

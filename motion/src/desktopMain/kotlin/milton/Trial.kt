@@ -65,16 +65,27 @@ internal object Trial{
     /** Faster speech must be shorter by the right amount, at the same pitch, without clicks. */
     private fun quick(clip:Clip){
         fun jump(s:ShortArray)=(1 until s.size).maxOf{kotlin.math.abs(s[it]-s[it-1])}
-        /** How often the voice's pitch is each number of samples long, as the average of the clip. */
-        fun pitch(s:ShortArray):Int {
+        /** The voice's pitch at one moment, as a number of samples, or 0 where there is no clear one. */
+        fun pitch(s:ShortArray,at:Int):Int {
             val lags=clip.rate/320..clip.rate/75
-            val sum=DoubleArray(lags.last+1)
-            for(at in 0 until s.size-3*lags.last step 1024){
-                val power=(0 until 1024).sumOf{s[at+it].toDouble()*s[at+it]}
-                if(power<1024*600.0*600)continue
-                for(lag in lags)sum[lag]+=(0 until 1024).sumOf{s[at+it].toDouble()*s[at+it+lag]}/power
+            if(at<0||at+2048+lags.last>=s.size)return 0
+            val power=(0 until 2048).sumOf{s[at+it].toDouble()*s[at+it]}
+            if(power<2048*600.0*600)return 0
+            return lags.map{lag->
+                val both=(0 until 2048).sumOf{s[at+it].toDouble()*s[at+it+lag]}
+                lag to both/kotlin.math.sqrt(power*(1+(0 until 2048).sumOf{s[at+it+lag].toDouble()*s[at+it+lag]}))
+            }.maxBy{it.second}.let{if(it.second>.75)it.first else 0}
+        }
+        /** How much of the faster speech has the pitch of the same moment in the clip. An average of each whole clip
+         * is no measure of it: a voice rises and falls, and a few words more or less tip the average. */
+        fun same(fast:ShortArray,speed:Float):Float {
+            val near=(0 until fast.size step 1024).mapNotNull{
+                val a=pitch(clip.sound,(it*speed+1024*(speed-1)).toInt())
+                val b=pitch(fast,it)
+                if(a==0||b==0)null else kotlin.math.abs(b-a)<=a*.12f
             }
-            return lags.maxBy{sum[it]}
+            check(near.size>4){"Too little speech to compare"}
+            return near.count{it}/near.size.toFloat()
         }
         for(speed in listOf(1.5f,2f)){
             val made=Stretch(clip.sound,clip.rate,0)
@@ -82,9 +93,10 @@ internal object Trial{
             while(!made.done)for(x in made.next(speed))out.add(x)
             val fast=out.toShortArray()
             val ratio=clip.sound.size.toFloat()/fast.size
-            println("  $speed times: ratio $ratio, pitch ${pitch(clip.sound)} and ${pitch(fast)}, largest step ${jump(clip.sound)} and ${jump(fast)}")
+            val same=same(fast,speed)
+            println("  $speed times: ratio $ratio, same pitch in ${(same*100).toInt()}%, largest step ${jump(clip.sound)} and ${jump(fast)}")
             check(ratio in speed*.96f..speed*1.04f)
-            check(kotlin.math.abs(pitch(fast)-pitch(clip.sound))<=pitch(clip.sound)*.12f)
+            check(same>.9f){"The pitch moved"}
             check(jump(fast)<=jump(clip.sound)*1.25f){"Clicks"}
         }
     }
