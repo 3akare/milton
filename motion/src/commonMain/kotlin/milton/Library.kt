@@ -204,8 +204,13 @@ import milton.assets.*
                 }
             }
         }
+        // An open keyboard leaves little room. The dock would cover the very books being looked for.
+        val keyboard=WindowInsets.ime
+        val density=androidx.compose.ui.platform.LocalDensity.current
+        val typing by remember(keyboard,density){derivedStateOf{keyboard.getBottom(density)>0}}
+        AnimatedVisibility(!typing,Modifier.align(Alignment.BottomCenter),enter=fadeIn(tween(if(motion)160 else 0)),exit=ExitTransition.None){
         // Sample only the band behind the dock. Older devices keep the solid glass tint.
-        Box(Modifier.align(Alignment.BottomCenter).padding(18.dp,12.dp).widthIn(max=340.dp).fillMaxWidth()
+        Box(Modifier.padding(18.dp,12.dp).widthIn(max=340.dp).fillMaxWidth()
             .shadow(9.dp,CircleShape).clip(CircleShape).background(p.bg).border(1.dp,Color.White.copy(.53f),CircleShape)){
             if(canBlur)Box(Modifier.matchParentSize().blur(16.dp).drawBehind{
                 translate((size.width-shelf.size.width)/2f,size.height-shelf.size.height-12.dp.toPx()){
@@ -241,6 +246,7 @@ import milton.assets.*
                     }
                 }
             }
+        }
         }
     }
 }
