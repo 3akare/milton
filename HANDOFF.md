@@ -3,7 +3,7 @@
 Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-tracker), which lists done, doing and to do for every version. State as of 31 December 2026.
 
 
-**Latest: [v0.9](https://github.com/3akare/milton/releases/tag/v0.9),** published 31 December 2026. It answers the owner’s feedback on 0.8 and holds everything planned except the cloud and the computer app. Every CI job passed ([record](docs/cloud-build.md#verification-record-for-09)). The owner has not tried it yet.
+**Latest: [v0.9](https://github.com/3akare/milton/releases/tag/v0.9),** published 31 December 2026. It answers the owner’s feedback on 0.8 and holds everything planned except the cloud and the computer app. Every CI job passed ([record](docs/cloud-build.md#verification-record-for-09)). **The owner tried it on their phone with a large PDF:** the app and the audio are “really good”. Two faults: the first pages took long to appear, and the voice sounded muffled at the start, then cleared.
 
 ## Where things stand
 
@@ -80,6 +80,7 @@ This is the standing brief. Add to it when the owner says something new, and che
 - **2026-12-30:** **Nothing in the app that Apple would not put there.** No licence page, legal line, diagnostic readout or long explanation. “We’re building a fucking app.” “Would Apple put all that slop?” But “minimalist without removing partly important info”: keep one short sentence where the reader would otherwise have to guess, such as what a restore does. An agent had added all four. Licence texts stay inside the APK and on GitHub.
 - **2026-12-31:** **Settings is the third button in the dock,** with no back arrow. The owner had suggested it after 0.8 and the plan ignored it. A percentage shows as few digits as it needs: 0%, 1%, 42%.
 - **2026-12-31:** Decide design questions from Apple’s design sense and what the owner has already said. Do not hand small choices back as questions.
+- **2027-01-01:** The owner likes how folders are linked, and suggested that Milton also make a folder of its own to keep its books in. They were not sure whether an imported PDF stays, so the app does not make that clear.
 
 - **2026-12-31:** **All words must be simple, easy to read and short enough to carry the message, at a grade 4 level.** This covers the app, the README and chat.
 - **2027-01-01:** **Do not explain what people can already see.** “Tap ⋯ on a book, then…” was “really dumb”. The symbol is enough. An empty list just says it is empty.
@@ -136,8 +137,8 @@ The owner wants a two-column paper read in the sequence a human would follow, wi
 
 The [delivery tracker](docs/implementation-plan.md#delivery-tracker) is the work queue, with exit checks.
 
-1. The owner tries v0.9 on their phone, listening first.
-2. Fix what they report, as 0.9.1.
+1. v0.9.1: the two faults above, PERF-3 and VOICE-5 in the tracker, and the Milton folder, LIB-2.
+2. The owner asked on 1 January 2027 whether the computer app is next. The recommendation was books in the cloud first, because that is how books reach a computer. They have not decided.
 3. Keep to the Android app. Cloud upload and the computer app wait until the owner returns to them.
 
 Do not treat a clean-install success as proof of a safe upgrade. Cloud upload and the computer app are not built. Android has no generic document-reader role. Milton registers for compatible intents and the user can choose Always when Android offers it. See [default-handler limitations](docs/documents.md#what-a-reader-can-do-today).
