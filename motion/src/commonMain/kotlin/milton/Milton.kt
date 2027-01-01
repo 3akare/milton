@@ -291,7 +291,7 @@ internal val coverSource=staticCompositionLocalOf<Pair<Covers,suspend (String)->
                         }.background(palette.bg)){
                             Box(Modifier.matchParentSize().graphicsLayer{
                                 alpha=if(painter==null)1f else ((travel-.68f)/.28f).coerceIn(0f,1f)
-                            }.padding(top=titleBar.current)){Reader(s,book,layout)}
+                            }.padding(top=bookTop)){Reader(s,book,layout)}
                             if(painter!=null && travel<.76f){
                                 Image(painter,null,Modifier.matchParentSize().graphicsLayer{
                                     alpha=((.76f-travel)/.32f).coerceIn(0f,1f)

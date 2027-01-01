@@ -61,7 +61,7 @@ internal val DeskEnd=42.dp
     )
     val columnWidth=(maxWidth-s.margin.dp*2).coerceIn(1.dp,680.dp)
     val pixels=with(density){columnWidth.roundToPx().coerceAtLeast(1)}
-    val bars=titleBar.current
+    val bars=bookTop
     val height=with(density){(maxHeight-if(s.computer)bars+DeskTop+DeskEnd+56.dp else 208.dp).roundToPx().coerceAtLeast(1)}
     val recent=remember(measurer,textStyle,pixels,height,news){mutableListOf<Layout>()}
     return remember(recent,b,measurer,textStyle,pixels,height,news){

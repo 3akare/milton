@@ -39,6 +39,8 @@ import milton.assets.*
 internal val desk=staticCompositionLocalOf{false}
 /** Room at the top that the window's own buttons lie over, on a Mac. */
 internal val titleBar=staticCompositionLocalOf{0.dp}
+/** The same over an open book, whose own bar may sit closer. */
+internal val bookTop @Composable get()=(titleBar.current-9.dp).coerceAtLeast(0.dp)
 /** A scroll bar for a grid. Only the computer's own code has one. */
 internal val scrollBar=staticCompositionLocalOf<@Composable BoxScope.(LazyGridState)->Unit>{{}}
 /** Whether the last thing used was the keyboard. Only then does a button show that it has the focus. */
@@ -98,7 +100,7 @@ private fun Modifier.onEnter(fn:()->Unit)=onPreviewKeyEvent{
         val wide=maxWidth>=800.dp
         LaunchedEffect(wide){if(wide)s.rail=false}
         Row(Modifier.fillMaxSize()){
-            if(wide)Sidebar(s,Modifier.padding(start=10.dp,top=10.dp,bottom=10.dp))
+            if(wide)Sidebar(s,if(titleBar.current>0.dp)Modifier else Modifier.padding(start=10.dp,top=10.dp,bottom=10.dp))
             Shelves(s,shelfBook,add,!wide,Modifier.weight(1f).fillMaxHeight())
         }
         val ms=if(s.motion)1 else 0
@@ -106,18 +108,20 @@ private fun Modifier.onEnter(fn:()->Unit)=onPreviewKeyEvent{
             Box(Modifier.fillMaxSize().background(Color.Black.copy(.18f)).pointerInput(Unit){detectTapGestures{s.rail=false}})
         }
         AnimatedVisibility(s.rail,enter=slideInHorizontally(tween(ms*210)){-it},exit=slideOutHorizontally(tween(ms*160)){-it}){
-            Sidebar(s,Modifier.padding(10.dp).shadow(18.dp,RoundedCornerShape(16.dp)))
+            Sidebar(s,if(titleBar.current>0.dp)Modifier.shadow(18.dp) else Modifier.padding(10.dp).shadow(18.dp,RoundedCornerShape(16.dp)))
         }
     }
 }
 
 @Composable private fun Sidebar(s:State,mod:Modifier){
     val p=colors.current
-    val shape=RoundedCornerShape(16.dp)
+    // On a Mac the window's own buttons lie on the sidebar, so it fills that side of the window.
+    val flush=titleBar.current>0.dp
+    val shape=RoundedCornerShape(if(flush)0.dp else 16.dp)
     Column(mod.width(228.dp).fillMaxHeight().clip(shape).background(side(p)).border(1.dp,p.ink.copy(.055f),shape).padding(horizontal=10.dp)){
         Spacer(Modifier.height(titleBar.current))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())){
-            Box(Modifier.padding(start=12.dp,top=18.dp,bottom=18.dp)){H("Milton",29,1)}
+            Box(Modifier.padding(start=12.dp,top=if(flush)12.dp else 18.dp,bottom=18.dp)){H("Milton",29,1)}
             Place(s,"Library",Res.drawable.iclibrary,"",s.books.size)
             Place(s,"Reading",Res.drawable.icbookopen,"Reading")
             Place(s,"Favorites",Res.drawable.icheart,"Favorites")
@@ -509,13 +513,13 @@ private val Book.by get()=author.takeIf{it.isNotBlank()&&it!="On this device"}.o
     // Wait for the mouse button, then stay put, so that the actions are still there to be pressed.
     LaunchedEffect(s.selection,s.grab,s.held){at=null;snapshotFlow{s.pressed}.first{!it};at=s.pointer}
     val spot=at?:return
-    val titleBar=titleBar.current
+    val above=bookTop
     Layout(content,Modifier.fillMaxSize()){parts,limits->
         val item=parts.firstOrNull()?.measure(Constraints(maxWidth=limits.maxWidth))
         val edge=10.dp.roundToPx()
         layout(limits.maxWidth,limits.maxHeight){
             item?.place((spot.x.toInt()-item.width/2).coerceIn(edge,maxOf(edge,limits.maxWidth-edge-item.width)),
-                (spot.y.toInt()-titleBar.roundToPx()+22.dp.roundToPx()).let{if(it+item.height>limits.maxHeight-60.dp.roundToPx())it-item.height-58.dp.roundToPx() else it}.coerceAtLeast(0))
+                (spot.y.toInt()-above.roundToPx()+22.dp.roundToPx()).let{if(it+item.height>limits.maxHeight-60.dp.roundToPx())it-item.height-58.dp.roundToPx() else it}.coerceAtLeast(0))
         }
     }
 }

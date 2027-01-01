@@ -7,6 +7,7 @@ For Windows 10 and 11, Macs with an Apple chip and macOS 14, and 64-bit Linux. T
 The layout is the owner's agreed design, [Milton-Desktop-hybrid.png](../concepts/Milton-Desktop-hybrid.png): a sidebar with Library, Reading, Favorites, Finished, Highlights & notes, the collections, and Settings at the foot. **There is no dock on a computer.** The first build stretched the phone's screens over the window, and the owner rejected it on sight. Do not go back to that.
 
 - [Bench.kt](../motion/src/commonMain/kotlin/milton/Bench.kt) holds the sidebar, the books, the menus and the pop-overs. A phone never shows it, and a computer never shows the phone's Library.kt or sheets. `State.computer` decides.
+- On a Mac the window's own buttons lie over the sidebar, so there it fills the whole side instead of floating.
 - Under 800 dp the sidebar hides behind a button, so that the covers keep their size.
 - Right-click a book or a collection for its menu. The bar over an open book has the way back, contents, notes, Listen, Aa, Find and the bookmark. What they open hangs from the button.
 - Labels are in DM Sans, as in the design. [The letters](../motion/src/desktopMain/resources/) travel with the app.
