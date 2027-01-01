@@ -18,6 +18,7 @@ Everything is in [desktopMain](../motion/src/desktopMain/kotlin/milton/), except
 | [PdfDocument.kt](../motion/src/desktopMain/kotlin/milton/PdfDocument.kt) | Pages, drawn by PDFium. Android's own PDF pages come from the same engine |
 | [PdfText.kt](../motion/src/jvmShared/kotlin/milton/PdfText.kt) | The words of a PDF and of a scan. Shared with Android through [PdfNames.kt](../motion/src/desktopMain/kotlin/milton/PdfNames.kt), because PDFBox has another package name there |
 | [DesktopVoice.kt](../motion/src/desktopMain/kotlin/milton/DesktopVoice.kt), [Sound.kt](../motion/src/desktopMain/kotlin/milton/Sound.kt) | The same voice and quality as the phone, saved speech, faster playback at the same pitch, and the speaker |
+| [Folders.kt](../motion/src/desktopMain/kotlin/milton/Folders.kt) | The system's own window for choosing a folder on Windows and Linux. Java only has an old-looking one |
 | [Door.kt](../motion/src/desktopMain/kotlin/milton/Door.kt) | One Milton per library. A second one passes its files to the first and leaves |
 | [Native.kt](../motion/src/desktopMain/kotlin/milton/Native.kt) | Finds the libraries and models beside the app |
 | [Trial.kt](../motion/src/desktopMain/kotlin/milton/Trial.kt) | The check of all of these together |

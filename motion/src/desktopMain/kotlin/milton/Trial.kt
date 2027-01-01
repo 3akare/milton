@@ -168,6 +168,12 @@ internal object Trial{
             until("the book to go"){pc.s.books.none{it.id==b.id}}
             println("  "+pc.shelf.restore(zip){})
             check(pc.shelf.list().any{it.id==b.id}){"The backup did not bring the book back"}
+            if(System.getProperty("os.name").startsWith("Windows")){
+                // Nobody is here to choose, so only look at it.
+                Thread{println("  folder: "+Folders.choose(null))}.apply{isDaemon=true}.start()
+                delay(5000)
+                javax.imageio.ImageIO.write(java.awt.Robot().createScreenCapture(java.awt.Rectangle(java.awt.Toolkit.getDefaultToolkit().screenSize)),"png",File(home,"folder.png"))
+            }
             println("Computer checks passed")
         }finally{scene.close();pc.close()}
     }

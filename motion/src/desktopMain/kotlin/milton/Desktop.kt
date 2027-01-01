@@ -20,8 +20,6 @@ import java.awt.Frame
 import java.io.File
 import java.net.URI
 import javax.imageio.ImageIO
-import javax.swing.JFileChooser
-import javax.swing.UIManager
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
@@ -172,14 +170,10 @@ private fun choose(window:Frame,title:String,save:String?=null,filter:java.io.Fi
     box.isVisible=true
     return box.files.toList().also{box.dispose()}
 }
-private fun chooseFolder(window:Frame):File? {
-    if(mac){
-        System.setProperty("apple.awt.fileDialogForDirectories","true")
-        return try{choose(window,"Choose a folder with your books").firstOrNull()}finally{System.setProperty("apple.awt.fileDialogForDirectories","false")}
-    }
-    runCatching{UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName())}
-    val box=JFileChooser().apply{fileSelectionMode=JFileChooser.DIRECTORIES_ONLY;dialogTitle="Choose a folder with your books"}
-    return if(box.showOpenDialog(window)==JFileChooser.APPROVE_OPTION)box.selectedFile else null
+private suspend fun chooseFolder(window:Frame):File? {
+    if(!mac)return withContext(Dispatchers.IO){Folders.choose(window)}
+    System.setProperty("apple.awt.fileDialogForDirectories","true")
+    return try{choose(window,"Choose a folder with your books").firstOrNull()}finally{System.setProperty("apple.awt.fileDialogForDirectories","false")}
 }
 
 /** What the keys do. Text fields keep theirs: only an open page takes letters and arrows without Ctrl or Command. */
@@ -291,7 +285,8 @@ internal fun present(pc:Computer){
                 window.minimumSize=java.awt.Dimension(380,520)
                 add={choose(window,"Add books",filter=names).let{if(it.isNotEmpty())incoming.trySend(it)}}
                 val s=pc.s
-                s.addFolder={chooseFolder(window)?.let(pc::link)}
+                var choosing=false
+                s.addFolder={if(!choosing){choosing=true;pc.scope.launch{try{chooseFolder(window)?.let(pc::link)}finally{choosing=false}}}}
                 s.backUp={choose(window,"Back up library","Milton backup ${java.time.LocalDate.now()}.zip").firstOrNull()?.let(pc::backUp)}
                 s.restore={choose(window,"Restore from a backup").firstOrNull()?.let(pc::restore)}
                 s.share={title,text->

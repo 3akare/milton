@@ -11,9 +11,11 @@ packages=build/compose/binaries/main
 case "$1" in
   Windows)
     MILTON_HOME=$(cygpath -w "$MILTON_HOME")
-    timeout 240 msiexec //i "$(cygpath -w "$(ls $packages/msi/*.msi)")" //qn //l*v build\\install.log || { tail -40 build/install.log | tr -d '\0'; exit 1; }
+    package=$(cygpath -w "$(ls "$PWD"/$packages/msi/*.msi)"); log=$(cygpath -w "$PWD/build/install.log")
+    timeout 300 powershell -NoProfile -Command "\$p=Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/i','\"$package\"','/qn','/norestart','/l*v','\"$log\"'; exit \$p.ExitCode" ||
+      { echo "The installer said $?"; tail -60 build/install.log | tr -d '\0\r'; exit 1; }
     app="$LOCALAPPDATA/Milton/Milton.exe"
-    ls -l "$app"
+    ls -l "$app" || { find "$LOCALAPPDATA" "/c/Program Files" -maxdepth 3 -iname 'Milton*'; exit 1; }
     "$app" "$(cygpath -w "$book")" > build/app.log 2>&1 &
     shot(){ timeout 60 powershell -NoProfile -Command '
       Add-Type -AssemblyName System.Windows.Forms,System.Drawing
@@ -52,6 +54,10 @@ shot || echo "No picture of the screen on this machine"
 echo "--- what the app said"; head -40 build/app.log || true
 if [ -f build/trial/installed.jpg ]; then
   echo "--- picture"; base64 < build/trial/installed.jpg | tr -d '\r\n' | fold -w 4000; echo; echo "--- end"
+fi
+if [ -f build/trial/folder.png ]; then
+  powershell -NoProfile -Command "Add-Type -AssemblyName System.Drawing; [System.Drawing.Image]::FromFile((Resolve-Path build/trial/folder.png)).Save('build/trial/folder.jpg',[System.Drawing.Imaging.ImageFormat]::Jpeg)"
+  echo "--- folder"; base64 < build/trial/folder.jpg | tr -d '\r\n' | fold -w 4000; echo; echo "--- end folder"
 fi
 alive || { echo "Milton closed by itself"; exit 1; }
 ls "$MILTON_HOME/books" | grep -q pdf || { echo "The book did not arrive"; exit 1; }
