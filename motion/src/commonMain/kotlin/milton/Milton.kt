@@ -39,6 +39,10 @@ internal val titleFont=staticCompositionLocalOf<FontFamily>{FontFamily.Serif}
 internal val prose=staticCompositionLocalOf<FontFamily>{FontFamily.Serif}
 /** The font of labels and buttons, or null for the system's own. */
 internal val face=staticCompositionLocalOf<FontFamily?>{null}
+/** Letters without serifs, for a page or a small line above a title. */
+internal val plain @Composable get()=face.current?:FontFamily.SansSerif
+/** What the card at the top of the library says. A finished book has nothing to continue. */
+internal fun invitation(percent:Int)=if(percent>=100)"Finished" else if(percent>0)"Continue reading" else "Start reading"
 internal val moving=compositionLocalOf{true}
 internal val muted:Color @Composable get()=colors.current.ink.copy(alpha=.68f)
 internal fun Modifier.frost(radius:Int=32):Modifier=composed{

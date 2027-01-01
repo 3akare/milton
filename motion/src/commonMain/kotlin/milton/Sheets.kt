@@ -335,7 +335,8 @@ internal fun farewell(b:Book)="“${b.title}” and its notes, highlights and bo
                         }
                     }
                     else->if(chapters.isNotEmpty()) (listOf(0)+chapters.map{it.start}).distinct()
-                        else b.blocks.toList()
+                        // A row of dashes between two parts is not a place to go to.
+                        else b.blocks.filter{n->n==b.blocks.first()||(n until minOf(b.length,n+40)).any{b.text[it].isLetter()}}
                 }
             }
             if(hits.isEmpty()&&term.isNotBlank())Detail("No matches")
@@ -360,7 +361,7 @@ internal fun farewell(b:Book)="“${b.title}” and its notes, highlights and bo
                 s.browse?.let{go->Line("Open link"){s.panel=null;go(l.web)}}
                 Line("Copy link"){clipboard.setText(androidx.compose.ui.text.AnnotatedString(l.web));s.message="Copied";s.panel=null}
             }else if(b!=null){
-                Text(remember(l,b){s.noteAt(b,l.to)},fontFamily=if(s.sans)androidx.compose.ui.text.font.FontFamily.SansSerif else prose.current,fontSize=17.sp,lineHeight=25.sp)
+                Text(remember(l,b){s.noteAt(b,l.to)},fontFamily=if(s.sans)plain else prose.current,fontSize=17.sp,lineHeight=25.sp)
                 Line("Go to this note"){s.panel=null;s.leap(l.to)}
             }
         }

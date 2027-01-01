@@ -18,7 +18,8 @@ internal data class Leaf(val content:AnnotatedString,val next:Int,val prefix:Int
 internal class Layout(
     val book:Book, private val measurer:TextMeasurer, val style:TextStyle,
     val news:FontFamily, val width:Int, val height:Int,
-    private val lookahead:Int=5400
+    private val lookahead:Int=5400,
+    private val label:FontFamily=FontFamily.SansSerif
 ) {
     private val source=book.text
     private val marks=book.source?.marks.orEmpty()
@@ -125,7 +126,7 @@ internal class Layout(
             append(chars.toString())
             if(start>0){
                 val line=prefix.indexOf('\n')
-                addStyle(SpanStyle(fontFamily=FontFamily.SansSerif,fontSize=11.sp,letterSpacing=1.5.sp,fontWeight=FontWeight.Medium),0,line)
+                addStyle(SpanStyle(fontFamily=label,fontSize=11.sp,letterSpacing=1.5.sp,fontWeight=FontWeight.Medium),0,line)
                 addStyle(SpanStyle(fontFamily=news,fontSize=29.sp,letterSpacing=(-.6).sp),line+1,start)
                 addStyle(ParagraphStyle(textAlign=TextAlign.Center,lineHeight=32.sp),0,start)
             }
@@ -161,7 +162,7 @@ internal class Layout(
                     addStyle(ParagraphStyle(textAlign=TextAlign.Center,lineHeight=style.fontSize*1.6f),0,blockEnd)
                     val firstLine=chars.indexOf("\n")
                     if(firstLine in 1 until hi && chars.substring(0,firstLine).startsWith("Chapter ",true)){
-                        addStyle(SpanStyle(fontFamily=FontFamily.SansSerif,fontSize=style.fontSize*.57f,
+                        addStyle(SpanStyle(fontFamily=label,fontSize=style.fontSize*.57f,
                             letterSpacing=1.5.sp,fontWeight=FontWeight.Medium),0,firstLine)
                     }
                 }

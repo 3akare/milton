@@ -97,7 +97,7 @@ import milton.assets.*
                     item("header"){
                         // A book that was never opened has nothing to continue.
                         val percent by remember(s,current){derivedStateOf{s.progress(current)}}
-                        val invite=if(percent>0)"Continue reading" else "Start reading"
+                        val invite=invitation(percent)
                         if(destination==0)AnimatedVisibility(!searching,enter=if(motion)fadeIn(tween(200))+expandVertically(tween(230)) else EnterTransition.None,
                             exit=if(motion)fadeOut(tween(110))+shrinkVertically(tween(230)) else ExitTransition.None){
                             Box(Modifier.fillMaxWidth().press(invite+" "+current.title,.982f){s.open(current)}

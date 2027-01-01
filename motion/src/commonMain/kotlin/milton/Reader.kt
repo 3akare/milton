@@ -54,8 +54,9 @@ internal val DeskEnd=42.dp
     // Compose's internal LRU isn't thread-safe. Cache final leaves ourselves.
     val measurer=rememberTextMeasurer(cacheSize=0)
     val news=titleFont.current
+    val label=plain
     val textStyle=TextStyle(
-        fontFamily=if(s.sans)FontFamily.SansSerif else prose.current,
+        fontFamily=if(s.sans)plain else prose.current,
         fontSize=s.size.sp,lineHeight=(s.size*(1.22+s.spacing*.095)).sp,
         letterSpacing=0.sp,lineBreak=LineBreak.Simple, textAlign=TextAlign.Start
     )
@@ -71,7 +72,7 @@ internal val DeskEnd=42.dp
                 val lines=height/textStyle.lineHeight.toPx()+1
                 (lines*pixels*2.85f/textStyle.fontSize.toPx()).toInt().coerceIn(320,5400)
             }
-            val layout=cached?:Layout(b,measurer,textStyle,news,pixels,height,window)
+            val layout=cached?:Layout(b,measurer,textStyle,news,pixels,height,window,label)
             recent.remove(layout)
             recent.add(0,layout)
             if(recent.size>3)recent.removeAt(3)
@@ -89,7 +90,13 @@ internal val DeskEnd=42.dp
     val source=s.source(b)
     // On a wide screen a printed page needs something to lie on.
     val under=if(s.computer&&b.pdf!=null)side(p) else p.bg
-    BoxWithConstraints(Modifier.fillMaxSize().background(under)){
+    // A mouse that goes to where the hidden buttons were brings them back.
+    val reach=if(s.computer)Modifier.pointerInput(s){awaitPointerEventScope{while(true){
+        val e=awaitPointerEvent(PointerEventPass.Initial)
+        val y=e.changes.first().position.y
+        if(e.type==PointerEventType.Move&&!s.chrome&&(y<DeskTop.toPx()||y>size.height-DeskEnd.toPx()))s.chrome=true
+    }}} else Modifier
+    BoxWithConstraints(Modifier.fillMaxSize().then(reach).background(under)){
         DisposableEffect(layout){s.turns.clear();onDispose{}}
         val pos=s.position.coerceIn(0,b.length-1)
         val zoomed by remember(s){derivedStateOf{s.zoom>1.001f}}
@@ -358,7 +365,7 @@ internal val DeskEnd=42.dp
         AnimatedVisibility(s.chrome&&(s.computer||!picked),Modifier.align(Alignment.BottomCenter),
             enter=fadeIn(tween(ms*165))+slideInVertically(tween(ms*230)){it/4},
             exit=fadeOut(tween(ms*125))+slideOutVertically(tween(ms*155)){it/5}){
-            Column(Modifier.fillMaxWidth().then(if(s.computer)Modifier.background(p.bg).height(DeskEnd) else Modifier
+            Column(Modifier.fillMaxWidth().then(if(s.computer)Modifier.solid().background(p.bg).height(DeskEnd) else Modifier
                 // A column runs on below the slider, so it has to be gone before it gets there.
                 .then(if(s.continuous)Modifier.background(Brush.verticalGradient(0f to p.bg.copy(0f),.22f to p.bg,1f to p.bg)).padding(top=24.dp) else Modifier.background(Brush.verticalGradient(listOf(p.bg.copy(0f),p.bg,p.bg))))
                 .padding(12.dp,12.dp)),horizontalAlignment=Alignment.CenterHorizontally){

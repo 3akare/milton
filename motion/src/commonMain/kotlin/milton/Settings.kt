@@ -29,7 +29,7 @@ import milton.assets.*
                 Text("It was a cloudy, sultry afternoon; the seamen were lazily lounging about the decks.",
                     Modifier.fillMaxWidth().padding(vertical=10.dp).clip(RoundedCornerShape(18.dp)).background(colors.current.field)
                         .padding(s.margin.dp,16.dp).clearAndSetSemantics{},
-                    fontFamily=if(s.sans)FontFamily.SansSerif else prose.current,fontSize=s.size.sp,
+                    fontFamily=if(s.sans)plain else prose.current,fontSize=s.size.sp,
                     lineHeight=(s.size*(1.22+s.spacing*.095)).sp,maxLines=4,overflow=TextOverflow.Ellipsis)
                 Scrolling(s)
             }

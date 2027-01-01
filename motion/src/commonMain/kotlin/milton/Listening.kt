@@ -542,7 +542,7 @@ internal class Talk(private val s:State,private val b:Book,private val engine:Na
                     Text(cue.shown,Modifier.fillMaxWidth().heightIn(min=48.dp)
                         .clip(RoundedCornerShape(16.dp)).background(if(active)p.accent.copy(.12f) else Color.Transparent)
                         .semantics{selected=active}.clickable(onClickLabel="Read from here"){back();talk.seek(i)}
-                        .padding(14.dp,10.dp),fontFamily=if(s.sans)androidx.compose.ui.text.font.FontFamily.SansSerif else prose.current,
+                        .padding(14.dp,10.dp),fontFamily=if(s.sans)plain else prose.current,
                         fontSize=s.size.sp,lineHeight=(s.size*1.45).sp,color=if(active)p.ink else muted)
                 }
             }

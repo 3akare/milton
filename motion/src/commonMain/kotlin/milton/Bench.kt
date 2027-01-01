@@ -265,15 +265,13 @@ private fun Modifier.onEnter(fn:()->Unit)=onPreviewKeyEvent{
 }
 private val orders=listOf("Recent","Title","Author")
 
-/** The author, unless Milton does not know one. */
-
 /** Where they stopped last time. */
 @Composable private fun Resume(s:State,b:Book){
     val p=colors.current
     val light=p.bg.luminance()>.5f
     val wash=if(s.theme==0)when(b.cover){1->Color(0xFFE4E8F2);2->Color(0xFFE2EBD9);3->Color(0xFFF9DFCE);5->Color(0xFFDBE9E6);6->Color(0xFFF7E4DA);else->Color(0xFFDFECF7)} else p.field
     val shape=RoundedCornerShape(20.dp)
-    Box(Modifier.fillMaxWidth().press((if(s.progress(b)>0)"Continue reading " else "Start reading ")+b.title,.994f){s.open(b)}.clip(shape).background(wash).border(1.dp,p.ink.copy(.05f),shape)){
+    Box(Modifier.fillMaxWidth().press(invitation(s.progress(b))+" "+b.title,.994f){s.open(b)}.clip(shape).background(wash).border(1.dp,p.ink.copy(.05f),shape)){
         // A drawn cover makes a fine backdrop. A page of print, enlarged, does not.
         if(b.cover!=0||b.kind in listOf("EPUB","CBZ","CBR"))artwork(b)?.let{
             Image(it,null,Modifier.matchParentSize(),alignment=BiasAlignment(0f,.48f),contentScale=ContentScale.Crop,alpha=if(light).5f else .34f)
@@ -283,14 +281,14 @@ private val orders=listOf("Recent","Title","Author")
             Cover(b,Modifier.width(74.dp).onGloballyPositioned{s.coverBounds[b.id]=it.boundsInRoot()})
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 val percent by remember(s,b){derivedStateOf{s.progress(b)}}
-                Text(if(percent>0)"Continue reading" else "Start reading",fontSize=13.sp,color=muted,fontWeight=FontWeight.Medium)
+                Text(invitation(percent),fontSize=13.sp,color=muted,fontWeight=FontWeight.Medium)
                 H(b.title,28,1)
-                if(percent>0)Progress(percent,160) else Detail(b.writer,13)
+                if(percent in 1..99)Progress(percent,160) else Detail(b.writer,13)
             }
             Row(Modifier.height(40.dp).clip(CircleShape).background(if(light)Color.White else Color.White.copy(.14f)).hover(20).padding(horizontal=18.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
                 Glyph(Res.drawable.icbookopen,18)
-                Text(if(s.progress(b)>0)"Resume" else "Read",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+                Text(if(s.progress(b) in 1..99)"Resume" else "Read",fontSize=14.sp,fontWeight=FontWeight.SemiBold)
             }
         }
     }
@@ -424,7 +422,7 @@ private val orders=listOf("Recent","Title","Author")
     }else{
         var filing by remember(menu){mutableStateOf(false)}
         if(!filing){
-            Pick(if(s.progress(b)>0)"Resume" else "Open",Res.drawable.icbookopen,fn=act{s.open(b)})
+            Pick(if(s.progress(b) in 1..99)"Resume" else "Open",Res.drawable.icbookopen,fn=act{s.open(b)})
             Divide()
             val key="favorite"+b.id
             val on=s.item(key)=="1"
@@ -479,11 +477,13 @@ private val orders=listOf("Recent","Title","Author")
         }
     }
 }
+/** A click on an empty part of a bar must not reach the page under it. */
+internal fun Modifier.solid()=pointerInput(Unit){awaitPointerEventScope{while(true)awaitPointerEvent()}}
 
 /** The bar over an open book: the way back, the book's own parts, its title, and the tools. */
 @Composable internal fun DeskBar(back:String,leave:()->Unit,title:String,left:@Composable RowScope.()->Unit={},right:@Composable RowScope.()->Unit){
     val p=colors.current
-    Column(Modifier.fillMaxWidth().background(p.bg)){
+    Column(Modifier.fillMaxWidth().solid().background(p.bg)){
         Box(Modifier.fillMaxWidth().height(51.dp).padding(horizontal=12.dp)){
             Row(Modifier.align(Alignment.CenterStart),verticalAlignment=Alignment.CenterVertically){
                 Row(Modifier.height(34.dp).press(back,.98f,action=leave).hover().padding(start=5.dp,end=11.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(3.dp)){
