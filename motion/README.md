@@ -31,6 +31,7 @@ Published as [v0.9](https://github.com/3akare/milton/releases/tag/v0.9).
 - **No crash without a file chooser.** Adding a book, linking a folder and backing up stay in Milton when Android’s file chooser is turned off.
 - **Quick swipes** turn the page even while the phone is busy.
 - **Less battery.** A paused book, or one you only read, no longer has minutes of speech made for it.
+- **Clearer words.** Shorter labels and messages. Removing a book now says that its notes go too. This came after the v0.9 release and is in the [test build](https://github.com/3akare/milton/releases/download/test/Milton.apk).
 - **Safer imports.** A closed app, a full phone or a damaged file no longer leaves half a book behind.
 
 ## What changed in 0.8
@@ -93,7 +94,7 @@ The three destinations share a fixed title position and timed fades. Their lists
 
 1. Press and hold a book cover to open its menu. Favorite it or add it to a named collection. In Collections, tap one to see its books, rename it or delete it. Tap the magnifier in the library to look for a title or author. The active tab slides into place.
 2. Resume Moby Dick. Tap the bookmark in the upper right. Toggle it quickly to check that the confirmation pulse settles. Haptics depend on Android and device settings.
-3. Tap Aa. Switch between light, sepia, dark and OLED. Adjust type, margins and line spacing. Tap a switch repeatedly. Use Reduce motion to compare. The gear on the library opens the same settings.
+3. Tap Aa. Switch between light, sepia, dark and black. Adjust type, margins and line spacing. Tap a switch repeatedly. Use Reduce motion to compare. The gear on the library opens the same settings.
 4. Close the sheet and tap the page to hide the tools. Swipe to turn pages. Change the text size and check the first line. The text reader saves your location in the book independently of the screen size, margins and font. Progress is a percentage of the source text. PDFs retain their printed page order.
 5. Use the + button to import a small local file. For PDFs use + and − zoom and the contents icon for thumbnails. For text, use Contents to jump to an EPUB heading and the magnifier to find a passage. Long-press text and adjust the selection handles, then use Highlight or Define. The marker also works on the first paragraph shown. The notebook opens notes at saved locations.
 6. Switch on Continuous scrolling in Aa, also for a PDF or comic. Double-tap or pinch a fixed page to zoom. Drag down from the top toolbar to return to the library. Paged text supports the gesture from the page too.

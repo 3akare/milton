@@ -149,6 +149,8 @@ For other words, the US has a [free list of plain swaps](https://github.com/GSA/
 
 ## What to fix in Milton, in order
 
+**1 January 2027:** This list was made for version 0.5. The words in the app were then cleaned up on top of 0.9, so some lines below are already fixed or gone. See UX-18 in the [plan](../docs/implementation-plan.md).
+
 We checked each line below in the code on 31 December 2026 (commit `f445b94`). We did not run the app. All new lines are suggestions.
 
 **Fix the timer too.** Pop-up messages vanish after 2.1 seconds (`Milton.kt:232`). That is too short for an error with two or three sentences. One guide says never to put [a serious error in a message that closes itself](https://atlassian.design/components/flag/usage)†. Keep errors up until the reader closes them. Rows marked "timer" need this.

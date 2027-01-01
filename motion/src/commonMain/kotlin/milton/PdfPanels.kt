@@ -24,7 +24,7 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
     var checked by remember{mutableIntStateOf(0)}
     var readable by remember{mutableStateOf(false)}
     var done by remember{mutableStateOf(false)}
-    OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Search text")},singleLine=true)
+    OutlinedTextField(term,{term=it},Modifier.fillMaxWidth(),placeholder={Text("Word or phrase")},singleLine=true)
     LaunchedEffect(term){
         hits.clear()
         checked=0
@@ -53,14 +53,14 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
         done=true
     }
     val state=when{
-        term.trim().length<2->"Enter a word or phrase."
+        term.trim().length<2->""
         !done->"${hits.size} found  ·  checking page ${checked+1} of ${b.count}"
         hits.isEmpty()&&!readable->"No words found in this PDF."
         hits.isEmpty()->"No matches"
         hits.size>=500->"First ${hits.size} matches"
         else->"${hits.size} ${if(hits.size==1)"match" else "matches"}"
     }
-    Box(Modifier.padding(vertical=8.dp).semantics{liveRegion=LiveRegionMode.Polite}){Detail(state)}
+    if(state.isNotEmpty())Box(Modifier.padding(vertical=8.dp).semantics{liveRegion=LiveRegionMode.Polite}){Detail(state)}
     var shown by remember(term){mutableIntStateOf(40)}
     hits.take(shown).forEach{hit->
         Row(Modifier.fillMaxWidth().heightIn(min=52.dp).press("Page ${hit.page+1}. ${hit.snippet}",.985f){
@@ -72,7 +72,7 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
             Detail("${hit.page+1}",13)
         }
     }
-    if(hits.size>shown)Line("Show more results"){shown+=40}
+    if(hits.size>shown)Line("Show more"){shown+=40}
 }
 
 /** Two equal choices, used where a sheet has two views of the same thing. */
@@ -117,9 +117,9 @@ private class Hit(val page:Int,val range:IntRange,val snippet:String,val rects:L
     val slice=remember(s.page){mutableIntStateOf(s.page/9)}
     val first=slice.intValue*9
     Row(verticalAlignment=Alignment.CenterVertically){
-        Tap(Res.drawable.icarrowleft,"Earlier thumbnails"){slice.intValue=maxOf(slice.intValue-1,0)}
+        Tap(Res.drawable.icarrowleft,"Previous pages"){slice.intValue=maxOf(slice.intValue-1,0)}
         Detail("${first+1} – ${minOf(first+9,b.count)} of ${b.count}")
-        Tap(Res.drawable.icarrowright,"Later thumbnails"){slice.intValue=minOf(slice.intValue+1,(b.count-1)/9)}
+        Tap(Res.drawable.icarrowright,"Next pages"){slice.intValue=minOf(slice.intValue+1,(b.count-1)/9)}
     }
     val filter=if(s.tint&&pdf.printed)pageFilter(colors.current,s.theme) else null
     (first until minOf(first+9,b.count)).chunked(3).forEach{row->

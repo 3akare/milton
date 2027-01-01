@@ -270,7 +270,7 @@ class MainActivity:ComponentActivity(){
             }.filter{it.scheme=="content"}.distinct()
         }.getOrDefault(emptyList())
         if(files.isNotEmpty())ask(files)
-        else if(intent.action in listOf(Intent.ACTION_SEND,Intent.ACTION_SEND_MULTIPLE))state?.message="Share a book file as an attachment"
+        else if(intent.action in listOf(Intent.ACTION_SEND,Intent.ACTION_SEND_MULTIPLE))state?.message="Milton opens files, not links or text"
     }
     /** Requests that have not finished. They survive if Android ends the process meanwhile. */
     private val asked=mutableListOf<List<android.net.Uri>>()
@@ -319,7 +319,7 @@ class MainActivity:ComponentActivity(){
         val name=contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{
             if(it.moveToFirst())it.getString(0) else null
         }?:"Imported book"
-        val type=BookType.of(name,contentResolver.getType(uri))?:throw Refused("Milton can’t read this type of file yet")
+        val type=BookType.of(name,contentResolver.getType(uri))?:throw Refused("Milton can’t open this kind of file")
         val ext=type.suffix
         val limit=type.megabytes*1024*1024
         val f=File(arriving,UUID.randomUUID().toString()+"."+ext)
@@ -334,7 +334,7 @@ class MainActivity:ComponentActivity(){
                         val n=input.read(buf)
                         if(n<0)break
                         total+=n
-                        if(total>limit)throw Refused("This file is larger than the ${type.megabytes} MB limit for ${ext.uppercase()}")
+                        if(total>limit)throw Refused("This file is too big. The limit for ${ext.uppercase()} is ${type.megabytes} MB.")
                         output.write(buf,0,n)
                     }
                 }
@@ -369,7 +369,7 @@ class MainActivity:ComponentActivity(){
         val hash=digest(copy)
         returned(copy,hash)?.let{(home,title)->
             val again=index(home,title,hash)
-            handler.post{state?.message="Welcome back. Its notes were kept."}
+            handler.post{state?.message="Your notes and place are back"}
             return again
         }
         duplicate(copy,hash)?.let{return catalog.saved(it)?:index(it,prefs.getString("title:"+it.name,null)?:name,hash)}
@@ -434,7 +434,7 @@ class MainActivity:ComponentActivity(){
             try{index(f,prefs.getString("title:"+f.name,null)?:"Restored book")}
             catch(e:CancellationException){throw e}catch(_:Exception){bad++}
         }
-        val said="${result.books.size-bad} restored · ${result.already} already here"+if(bad>0)" · $bad unreadable" else ""
+        val said="${result.books.size-bad} restored · ${result.already} already here"+if(bad>0)" · $bad couldn’t be opened" else ""
         // Start again from what is saved, so nothing on screen is out of date.
         notice=said
         handler.post{live?.recreate()}
@@ -442,7 +442,7 @@ class MainActivity:ComponentActivity(){
     }
     /** Open one of Android's file choosers. A few phones have none, or it is switched off. */
     private fun ask(s:State,open:()->Unit){
-        try{open()}catch(_:android.content.ActivityNotFoundException){s.message="This phone’s file chooser is turned off"}
+        try{open()}catch(_:android.content.ActivityNotFoundException){s.message="Your phone’s Files app is off or missing"}
     }
     private suspend fun storage(s:State){
         s.bytes=withContext(Dispatchers.IO){shelf.listFiles().orEmpty().sumOf{it.length()}}
@@ -492,8 +492,8 @@ class MainActivity:ComponentActivity(){
                 }catch(e:CancellationException){throw e}catch(_:Exception){failed++}
             }
             storage(s)
-            s.scanInfo=listOfNotNull("$failed couldn’t be opened".takeIf{failed>0},"Can’t open ${lost.joinToString()}. Link it again.".takeIf{lost.isNotEmpty()}).joinToString("\n")
-            if(added>0)s.message="$added added to your library"
+            s.scanInfo=listOfNotNull("$failed ${if(failed==1)"file" else "files"} couldn’t be opened".takeIf{failed>0},"Can’t open ${lost.joinToString()}. Link it again.".takeIf{lost.isNotEmpty()}).joinToString("\n")
+            if(added>0)s.message="$added ${if(added==1)"book" else "books"} added"
         }catch(e:CancellationException){throw e}
         catch(_:Exception){s.scanInfo="Couldn’t check for new books"}
         finally{s.scanning=false}
@@ -526,7 +526,7 @@ class MainActivity:ComponentActivity(){
         s.selected=null
         engine.pool.clear()
         storage(s)
-        s.message="Local copy removed"
+        s.message="Book removed"
     }
     private var state:State?=null
     override fun onResume(){
@@ -567,7 +567,7 @@ class MainActivity:ComponentActivity(){
                 try{
                     startActivity(Intent.createChooser(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain")
                         .putExtra(Intent.EXTRA_PROCESS_TEXT,word).putExtra(Intent.EXTRA_PROCESS_TEXT_READONLY,true),"Look up"))
-                }catch(_:android.content.ActivityNotFoundException){s.message="No dictionary available"}
+                }catch(_:android.content.ActivityNotFoundException){s.message="No dictionary app found"}
             }
         }
         state=s
@@ -643,7 +643,11 @@ class MainActivity:ComponentActivity(){
                                 if(s.visit==visit)s.open(full,notes)
                             }
                         }catch(e:CancellationException){throw e}
-                        catch(_:Exception){s.message="Can’t open this copy. Try importing the original."}
+                        catch(_:Exception){
+                            // Adding the file again restores a missing copy. It cannot repair a damaged one.
+                            s.message=if(File(shelf,b.id).isFile)"Milton can’t open this book. It may be damaged."
+                                else "This book’s file is missing. Add it again to get your notes and place back."
+                        }
                     }
                 }
                 val restore=savedInstanceState?.getString("book")
@@ -706,13 +710,14 @@ class MainActivity:ComponentActivity(){
                             if(batch.size==1){
                                 // A newer request, or a book opened meanwhile, wins over a slow one.
                                 val open=turn==latest&&s.visit==visit
-                                s.message=if(existing!=null)"Already in your library" else if(open&&b.guess.isNotEmpty())"Read as ${b.guess} text. If letters look wrong, save the file as UTF-8." else if(open)"" else "Added to your library"
+                                s.message=if(existing!=null)"Already in your library" else if(open&&b.guess.isNotEmpty())"Read as ${b.guess} text. If letters look wrong, save the file as UTF-8 and add it again." else if(open)"" else "Added to your library"
                                 if(open)s.open(existing?:b)
                             }
                         }catch(e:CancellationException){throw e}
-                        catch(e:Exception){errors++;s.message=(e as? Refused)?.message?:"Couldn’t open this file. It may be damaged, protected or empty."}
+                        catch(e:Exception){errors++;s.message=(e as? Refused)?.message?:"Milton can’t open this file. It may be damaged, locked or empty."}
                     }
-                    if(batch.size>1)s.message="$added added · $errors skipped · ${batch.size-errors-added} already saved"
+                    if(batch.size>1)s.message=listOf(added to "added",batch.size-errors-added to "already here",errors to "couldn’t be opened")
+                        .filter{it.first>0}.joinToString(" · "){"${it.first} ${it.second}"}
                     asked.remove(batch)
                     storage(s)
                 }

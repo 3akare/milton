@@ -40,7 +40,7 @@ import milton.assets.*
                     Line("Back up library"){save()}
                     Line("Restore from a backup"){s.restore()}
                 }
-                Hint("Includes your books, notes and highlights. Restoring never removes anything.")
+                Hint("Milton doesn’t back up on its own. Restoring adds to your library and removes nothing.")
             }}
             Section("Storage"){
                 val imported=s.books.count{it.cover==0}
@@ -71,11 +71,11 @@ import milton.assets.*
         if(s.folders.isNotEmpty()&&!s.scanning)Line("Check for new books",Res.drawable.icsearch){s.scanFolder()}
         if(s.scanInfo.isNotEmpty())Detail(s.scanInfo)
         Line(if(s.folders.isEmpty())"Link a folder" else "Link another folder",Res.drawable.icplus){s.addFolder?.invoke()}
-        Hint("New books in a linked folder appear in Milton.")
+        Hint("New books in a linked folder are copied to Milton.")
     }
     if(s.lost.isNotEmpty()){
-        Text("Missing files",Modifier.padding(top=14.dp,bottom=4.dp))
+        Text("Missing books",Modifier.padding(top=14.dp,bottom=4.dp))
         s.lost.take(20).forEach{Detail(it)}
-        Hint("Import the file again to get its notes and place back.")
+        Hint("Add the file again to get your notes and place back.")
     }
 }

@@ -106,7 +106,7 @@ internal fun pageFilter(p:Palette,theme:Int):ColorFilter? {
                 overlay()
             }
         },contentAlignment=Alignment.Center){
-        if(failed)Detail("Page unavailable") else if(picture==null&&slow)CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp)
+        if(failed)Detail("This page didn’t open") else if(picture==null&&slow)CircularProgressIndicator(Modifier.size(26.dp),strokeWidth=2.dp)
     }
 }
 
