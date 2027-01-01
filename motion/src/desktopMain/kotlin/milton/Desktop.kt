@@ -268,8 +268,10 @@ fun main(args:Array<String>){
 internal fun present(pc:Computer){
     val saved=pc.shelf.keep["window"]?.split(',')?.mapNotNull{it.toIntOrNull()}?.takeIf{it.size==3}
     val icon=runCatching{ImageIO.read(Computer::class.java.getResourceAsStream("/milton.png")).toPainter()}.getOrNull()
+    // What the screen has left beside the taskbar or the Dock. A small laptop has less than Milton would like.
+    val room=java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
     application(exitProcessOnExit=false){
-        val frame=rememberWindowState(size=if(saved==null)DpSize(1180.dp,820.dp) else DpSize(saved[0].dp,saved[1].dp),position=WindowPosition(Alignment.Center),
+        val frame=rememberWindowState(size=DpSize(minOf(saved?.get(0)?:1180,room.width).dp,minOf(saved?.get(1)?:820,room.height).dp),position=WindowPosition(Alignment.Center),
             placement=if(saved?.get(2)==1)WindowPlacement.Maximized else WindowPlacement.Floating)
         fun leave(){
             if(frame.placement==WindowPlacement.Floating)pc.shelf.keep["window"]="${frame.size.width.value.toInt()},${frame.size.height.value.toInt()},0"
