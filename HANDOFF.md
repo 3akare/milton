@@ -9,8 +9,8 @@ Read this, then the [delivery tracker](docs/implementation-plan.md#delivery-trac
 
 - **Branch:** everything is on `main`, at the owner’s request of 1 January 2027: v0.9, the plain words and README from `claude/gallant-ramanujan-g1uhri`, the computer app, and the design review (UX-19). Work continues on `claude/pensive-faraday-812wfc`.
 - **Rolling test build:** [Milton.apk](https://github.com/3akare/milton/releases/download/test/Milton.apk), refreshed by each push whose checks pass.
-- **Now:** the [computer app](docs/computer.md), DESK-1. The owner said on 1 January 2027: “Build the desktop app first.”
-- **After it:** 0.9.1 (PERF-3, VOICE-5, LIB-2), then [books in the cloud](docs/cloud-sync.md).
+- **Computer app:** [published](https://github.com/3akare/milton/releases/tag/computer-v0.9) on 2 January 2027, after the owner’s yes. [How it is built](docs/computer.md), DESK-1. Waiting for the owner to try it on their own computer.
+- **Next:** 0.9.1 (PERF-3, VOICE-5, LIB-2), then [books in the cloud](docs/cloud-sync.md).
 - **Licence:** MIT ([LICENSE](LICENSE)). Bundled parts keep their own terms. The voice is under Open RAIL-M, which restricts some uses.
 - **Signing:** CI signs with the owner's permanent key ([signing](docs/cloud-build.md#ci-builds-and-releases)). v0.7 was the first release with it. The owner should keep an offline copy. Losing it ends updates for every installed copy.
 - **Phone evidence:** the only physical phone results are the owner's own reports. Everything else is host or emulator checks. The speed of the owner's phone is still unknown.
