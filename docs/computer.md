@@ -67,4 +67,6 @@ python3 prepare-voices.py --desktop   # the voice, PDFium and the scan reader fo
 
 **On GitHub's Windows Server 2025, macOS 26 and Ubuntu machines,** [run 53151535133](https://github.com/3akare/milton/actions/runs/53151535133): books open, a scan is read, the voice speaks through a pretend speaker, 1.5 and 2 times keep the pitch, a book reopens at its place, a backup restores, and each package installs, opens its library and a PDF, and stays open. The pictures of Windows and the Mac were looked at.
 
+**Published on 2 January 2027** as [computer-v0.9](https://github.com/3akare/milton/releases/tag/computer-v0.9), from eb92922 by [run 53222408632](https://github.com/3akare/milton/actions/runs/53222408632). All three machines passed. The three files were downloaded again and match the SHA-256 that GitHub lists.
+
 **Not checked:** a real speaker, because these machines have none. Dragging files onto the window. Restoring a backup made by a phone: both use the same code and format, and the computer's own backup restores. The first-time warnings of Windows and macOS. Windows 10. The owner's own computer.
